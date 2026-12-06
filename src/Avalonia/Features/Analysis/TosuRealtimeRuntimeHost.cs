@@ -36,10 +36,15 @@ public sealed class TosuRealtimeRuntimeHost : IDisposable
         Func<TimeSpan, IOverlayGameplayPollingTimer>? timerFactory = null,
         Action<Action>? lifecycleDispatch = null)
     {
+        ArgumentNullException.ThrowIfNull(applyTelemetry);
         _source = new TosuRealtimeTelemetrySource(readPayload, source);
         _polling = new OverlayGameplayPollingController(
             _source.ReadAsync,
-            applyTelemetry,
+            telemetry =>
+            {
+                PlayAccuracy.Observe(telemetry);
+                applyTelemetry(telemetry);
+            },
             interval,
             logBoundary,
             handleFailure,
@@ -49,6 +54,8 @@ public sealed class TosuRealtimeRuntimeHost : IDisposable
     }
 
     public bool IsRunning => _polling.IsRunning;
+
+    internal TosuPlayAccuracy PlayAccuracy { get; } = new();
 
     public bool IsRequestInFlight => _polling.IsRequestInFlight;
 
@@ -199,6 +206,8 @@ public sealed class TosuRealtimeRuntimeHost : IDisposable
         {
             Stop();
         }
+
+        PlayAccuracy.Reset();
     }
 
     private static void DispatchOnUi(Action action)

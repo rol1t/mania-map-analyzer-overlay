@@ -27,7 +27,12 @@ public static class HeadlessAnalysisKeyBuilder
             snapshot.Identity.StableKey,
             snapshot.Rate,
             CreateModsKey(snapshot.Mods),
-            snapshot.RawBeatmap.Length);
+            snapshot.RawBeatmap.Length,
+            snapshot.FinalAccuracy,
+            snapshot.FinalMsd,
+            snapshot.FinalJudgements,
+            snapshot.FinalClient,
+            snapshot.FinalOd);
     }
 
     public static HeadlessSceneKey BuildSceneKey(

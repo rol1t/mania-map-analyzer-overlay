@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
@@ -257,7 +259,7 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
             {
                 ReportWarning(
                     "Analyzer engine probe retry",
-                    $"Probe attempt {attempt + 1} for engine '{package.Id}' hit transient failure '{probeResult.FailureCode}'. Retrying after WebView navigation settles.");
+                    $"Probe attempt {attempt + 1} for engine '{package.Id}' hit transient failure '{probeResult.FailureCode}'. Retrying analyzer startup.");
                 try
                 {
                     await Task.Delay(600, cancellationToken).ConfigureAwait(false);
@@ -424,8 +426,10 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
                                 ? AnalyzerEngineDiagnosticSeverity.Warning
                                 : AnalyzerEngineDiagnosticSeverity.Information,
                         string.IsNullOrWhiteSpace(diagnostic.TechnicalDetails) ? null : new InvalidOperationException(diagnostic.TechnicalDetails)))).ToArray();
+                var workerCrash = result.Diagnostics.FirstOrDefault(diagnostic =>
+                    AnalyzerDiagnosticClassifier.Classify(diagnostic) == AnalyzerDiagnosticKind.WorkerCrashed);
                 return AnalyzerEngineProbeResult.Failure(
-                    "engine.probe_analysis_failed",
+                    workerCrash?.Code ?? "engine.probe_analysis_failed",
                     $"Analyzer engine '{bridge.Descriptor.Id}' probe returned outcome {result.Outcome}: {string.Join("; ", result.Diagnostics.Select(diagnostic => diagnostic.Code + ": " + diagnostic.Message))}",
                     null,
                     merged);
@@ -522,7 +526,8 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
                 descriptor.Id,
                 snapshot.Identity,
                 snapshot.RawBeatmap,
-                new AnalysisConfiguration(requestedAlgorithm, configurationVersion),
+                new AnalysisConfiguration(requestedAlgorithm, configurationVersion,
+                    snapshot.WithChartOptions(ImmutableDictionary<string, JsonElement>.Empty)),
                 profileId,
                 snapshot.Rate,
                 snapshot.Mods);
@@ -905,7 +910,8 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
         }
 
         var code = result.FailureCode ?? string.Empty;
-        if (string.Equals(code, "engine.runtime_reset", StringComparison.OrdinalIgnoreCase) ||
+        if (string.Equals(code, "WORKER_CRASHED", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(code, "engine.runtime_reset", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(code, "engine.runtime_disposed", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(code, "analysis.cancelled", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(code, "ANALYSIS_CANCELLED", StringComparison.OrdinalIgnoreCase) ||

@@ -15,13 +15,11 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 public sealed partial class AnalyzerEngineScriptBridge : IAnalyzerEngine, IAsyncDisposable
 {
     public const string NativeMessagePrefix = "analyzer-engine:";
-    public const string DefaultStaticRoot = "/ManiaMapAnalyzerOverlay/engines/";
     public const string DefaultUpstreamRoot = "/ManiaMapAnalyser/";
 
     private readonly AnalyzerEnginePackage _package;
     private readonly IAnalyzerScriptHost _scriptHost;
     private readonly IAnalyzerEngineDiagnosticSink _diagnosticSink;
-    private readonly string _staticRoot;
     private readonly string _upstreamRoot;
     private readonly object _sync = new();
     private readonly Dictionary<string, PendingAnalysis> _pending = new(StringComparer.Ordinal);
@@ -36,14 +34,12 @@ public sealed partial class AnalyzerEngineScriptBridge : IAnalyzerEngine, IAsync
     public AnalyzerEngineScriptBridge(
         AnalyzerEnginePackage package,
         IAnalyzerScriptHost scriptHost,
-        string? staticRoot = null,
         string? upstreamRoot = null,
         IAnalyzerEngineDiagnosticSink? diagnosticSink = null)
     {
         _package = package ?? throw new ArgumentNullException(nameof(package));
         _scriptHost = scriptHost ?? throw new ArgumentNullException(nameof(scriptHost));
         _diagnosticSink = diagnosticSink ?? new AppLoggerAnalyzerEngineDiagnosticSink();
-        _staticRoot = NormalizeRoot(staticRoot ?? DefaultStaticRoot);
         _upstreamRoot = NormalizeRoot(upstreamRoot ?? DefaultUpstreamRoot);
 
         if (!_package.IsAvailable || _package.Manifest is null || string.IsNullOrWhiteSpace(_package.Id))

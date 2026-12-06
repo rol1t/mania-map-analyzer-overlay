@@ -467,6 +467,7 @@
         realtimeProducer: producer,
         viewStateVersion: viewState && viewState.version,
         beatmapGeneration: viewState && viewState.beatmapGeneration,
+        analysisPending: viewState?.analysisPending === true,
       },
     };
   }
@@ -655,10 +656,18 @@
     const rc = rank(snapshot, "rc-dan") || {};
     const ln = rank(snapshot, "ln-dan") || {};
 
-    const star = difficulty.starLabel || formatNumber(difficulty.starRating, 2) || "—";
+    const star = difficulty.starLabel || (difficulty.starRating > 0 ? formatNumber(difficulty.starRating, 2) : "—");
     const unit = difficulty.unit || "SR";
     const starWithUnit = star === "—" ? star : (star.trim().toLowerCase().endsWith(unit.toLowerCase()) ? star : `${star} ${unit}`);
     text("overlay-summary-star", starWithUnit, "—");
+    const msd = byId("overlay-summary-msd");
+    const overall = (snapshot.skills || []).find(isOverallSkill);
+    if (msd) {
+      msd.hidden = overall == null || !Number.isFinite(overall.value);
+      text("overlay-summary-msd", msd.hidden ? "" :
+        `${formatNumber(overall.value, 2)} MSD · ${difficulty.msdProvider || "MinaCalc"}`, "");
+    }
+    renderPlayResult(snapshot);
 
     const provider = formatStarRatingProvider(difficulty.starRatingProvider || snapshot.sourceId);
     const algorithm = hasText(difficulty.starRatingAlgorithm)
@@ -703,6 +712,62 @@
     } else {
       document.documentElement.style.removeProperty("--overlay-comp-cover");
     }
+  }
+
+  function renderPlayResult(snapshot) {
+    const panel = byId("overlay-play-result");
+    if (!panel) return;
+    const state = String(snapshot.gameplay?.state || "").toLowerCase().replace(/[^a-z]/g, "");
+    const { performanceAccuracy, performanceMsd, performanceProvider, performanceRate,
+      performanceDan, performanceAccuracyTimeline } = snapshot.difficulty || {};
+    const rated = Number.isFinite(performanceMsd) && performanceMsd > 0;
+    const hasAccuracy = Number.isFinite(performanceAccuracy);
+    const onResults = ["result", "results", "resultscreen", "ranking"].includes(state);
+    panel.hidden = !rated && !(onResults && hasAccuracy);
+    if (panel.hidden) return;
+
+    const labels = window.__overlayHostConfig?.resultLabels || {};
+    const details = [];
+    if (hasAccuracy) details.push(formatNumber(performanceAccuracy * 100, 2) + "%");
+    if (Number.isFinite(performanceRate)) details.push(formatNumber(performanceRate, 2) + "×");
+    if (rated && performanceProvider) details.push(performanceProvider);
+    text("overlay-play-result-label", rated ? labels.latest || "Last play MSD" : labels.label || "Play MSD", "");
+    text("overlay-play-result-value", rated ? `${formatNumber(performanceMsd, 2)} MSD` : labels.unavailable || "Unavailable", "");
+    text("overlay-play-result-details", details.join(" · "), "");
+
+    const dan = byId("overlay-play-dan");
+    if (dan) {
+      dan.hidden = !performanceDan?.value;
+      text("overlay-play-dan-label", labels.dan || "Play DAN", "");
+      text("overlay-play-dan-value", dan.hidden ? "" : `≈ ${performanceDan.value}`, "");
+    }
+
+    renderPlayAccuracy(performanceAccuracyTimeline, labels.accuracyTimeline || "Accuracy over time");
+  }
+
+  function renderPlayAccuracy(timeline, label) {
+    const graph = byId("overlay-play-accuracy");
+    if (!graph) return;
+    const points = Array.isArray(timeline) ? timeline.filter(point =>
+      Number.isFinite(point?.timeMs) && point.timeMs >= 0 && Number.isFinite(point.accuracy) &&
+      point.accuracy >= 0 && point.accuracy <= 1) : [];
+    const end = points.at(-1)?.timeMs || 0;
+    graph.hidden = points.length < 2 || end <= 0;
+    if (graph.hidden) return;
+
+    const minimum = Math.min(...points.map(point => point.accuracy));
+    const floor = Math.min(0.95, Math.floor((minimum + 1e-9) * 20) / 20);
+    const coordinates = points.map(point => [
+      (500 * point.timeMs / end).toFixed(1),
+      (1 + 58 * (1 - point.accuracy) / (1 - floor)).toFixed(1),
+    ]);
+    byId("overlay-play-accuracy-line")?.setAttribute("points", coordinates.map(point => point.join(",")).join(" "));
+    const firstX = coordinates[0][0];
+    const path = `M${coordinates.map(point => point.join(",")).join(" L")} L500,60 L${firstX},60 Z`;
+    byId("overlay-play-accuracy-area")?.setAttribute("d", path);
+    text("overlay-play-accuracy-label", label, "");
+    text("overlay-play-accuracy-floor", `${Math.round(floor * 100)}%`, "");
+    text("overlay-play-accuracy-end", formatTimelineTime(end), "0:00");
   }
 
   function formatStarRatingProvider(value) {
@@ -1587,6 +1652,8 @@
       gameplay: [gameplay.state, gameplay.isPlaying, gameplay.isPaused, gameplay.isFocused],
       difficulty: [difficulty.starRating, difficulty.starLabel, difficulty.unit,
         difficulty.starRatingProvider, difficulty.starRatingAlgorithm, difficulty.lnPercent, difficulty.keys,
+        difficulty.msdProvider, difficulty.performanceProvider, difficulty.performanceMsd, difficulty.performanceAccuracy, difficulty.performanceRate,
+        difficulty.performanceDan?.value, difficulty.performanceAccuracyTimeline,
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "rice")),
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "ln")),
         timelineCursorMs(snapshot)],
@@ -1614,6 +1681,15 @@
     // the data signature is unchanged; otherwise an asynchronous source
     // error can remain visible until map time or another metric changes.
     renderBeatmapStatus(effectiveSnapshot && effectiveSnapshot.beatmap || {});
+    const viewState = window.__overlayLatestViewState;
+    const activeKey = beatmapKey(effectiveSnapshot);
+    const nativePending = viewState?.analysisPending === true && activeKey &&
+      activeKey === beatmapKey({ beatmap: viewState.beatmap || { id: viewState.beatmapId } });
+    const analyzed = effectiveSnapshot?.difficulty?.starRating > 0;
+    const loading = !analyzed && (effectiveSnapshot?.extensions?.analysisPending === true || Boolean(nativePending));
+    document.documentElement.classList.toggle("overlay-map-loading", loading);
+    document.documentElement.classList.toggle("overlay-map-ready", analyzed);
+    document.querySelector("[data-overlay-host-root]")?.setAttribute("aria-busy", String(loading));
     const signature = renderSignature(effectiveSnapshot);
     if (!force && signature === lastRenderSignature) return;
     lastRenderSignature = signature;

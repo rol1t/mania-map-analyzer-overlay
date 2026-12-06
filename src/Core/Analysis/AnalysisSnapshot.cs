@@ -71,6 +71,34 @@ public sealed record GameplaySnapshot
 
 public sealed record DifficultySnapshot
 {
+    public string MsdProvider { get; init; } = string.Empty;
+
+    public string PerformanceProvider { get; init; } = string.Empty;
+
+    public double? PerformanceRate
+    {
+        get; init;
+    }
+
+    public double? PerformanceMsd
+    {
+        get; init;
+    }
+
+    public double? PerformanceAccuracy
+    {
+        get; init;
+    }
+
+    public RankEstimate? PerformanceDan
+    {
+        get; init;
+    }
+    public IReadOnlyList<PlayAccuracyPoint>? PerformanceAccuracyTimeline
+    {
+        get; init;
+    }
+
     public double? StarRating
     {
         get; init;
@@ -159,6 +187,8 @@ public sealed record DifficultyTimelinePoint
         get; init;
     }
 }
+
+public sealed record PlayAccuracyPoint(int TimeMs, double Accuracy);
 
 public sealed record RankEstimate
 {

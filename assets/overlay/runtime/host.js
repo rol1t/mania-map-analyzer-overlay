@@ -11,19 +11,15 @@
   const disposers = [];
   let resizeObserver = null;
   let mutationObserver = null;
-  let reportFrame = 0;
-  let delayedReportTimer = 0;
-  let settledReportTimer = 0;
-  let lastReportedWidth = 0;
-  let lastReportedHeight = 0;
-  let dragGesture = null;
-  let lastPointerEndAt = 0;
-  let lastPointerDownAt = 0;
-  let nextDragGestureId = 1;
-  const pointerEventsSupported = typeof window.PointerEvent === "function";
-  const dragDownEventName = pointerEventsSupported ? "pointerdown" : "mousedown";
-  const dragMoveEventName = pointerEventsSupported ? "pointermove" : "mousemove";
-  const dragEndEventNames = pointerEventsSupported ? ["pointerup", "pointercancel"] : ["mouseup"];
+  let reportFrame = null;
+  let resizeGesture = null;
+  let sequence = 0;
+  let lastGeometry = "";
+  let lastEffectiveScale = 1;
+  let lastWheelAt = -Infinity;
+  let requestedPercent = config.scalePercent || 100;
+  let limit = config.viewportLimit;
+  const clampPercent = value => Math.max(50, Math.min(180, Math.round(value)));
 
   function send(message) {
     try {
@@ -47,206 +43,149 @@
     disposers.push(function () { target.removeEventListener(eventName, listener, options); });
   }
 
-  listen(window, "overlay:runtime-error", function (event) {
-    const detail = event && event.detail || {};
-    const operation = String(detail.operation || "Overlay runtime");
-    const message = String(detail.message || "Unknown runtime error");
+  function reportRuntimeError(operation, message) {
     try { send("overlay:error:" + encodeURIComponent(operation + " — " + message)); }
     catch (exception) { console.error("Reporting overlay runtime error failed", exception); }
+  }
+
+  listen(window, "overlay:runtime-error", function (event) {
+    const detail = event && event.detail || {};
+    reportRuntimeError(String(detail.operation || "Overlay runtime"), String(detail.message || "Unknown runtime error"));
   });
 
-  function getPointerId(event) {
-    const pointerId = Number(event.pointerId);
-    return pointerEventsSupported && Number.isInteger(pointerId) ? pointerId : 1;
-  }
+  listen(window, "error", function (event) {
+    if (typeof event.message === "string" && event.message) {
+      reportRuntimeError("JavaScript", event.error?.stack || event.message);
+    }
+  });
 
-  // WebView2 exposes screenX/screenY in CSS pixels, just like clientX/clientY.
-  // They are therefore converted to Avalonia physical pixels by the host using
-  // RenderScaling. Unlike client coordinates, they do not move when this HWND
-  // is repositioned underneath the pointer.
-  function getScreenPoint(event) {
-    const screenX = Number(event.screenX);
-    const screenY = Number(event.screenY);
-    return Number.isFinite(screenX) && Number.isFinite(screenY)
-      ? { screenX: screenX, screenY: screenY }
-      : null;
-  }
+  listen(window, "unhandledrejection", function (event) {
+    if (event.reason?.name !== "AbortError") {
+      reportRuntimeError("JavaScript", String(event.reason?.stack || event.reason || "Unhandled promise rejection"));
+    }
+  });
 
-  function getNextDragGestureId() {
-    const id = nextDragGestureId;
-    nextDragGestureId = nextDragGestureId >= Number.MAX_SAFE_INTEGER ? 1 : nextDragGestureId + 1;
-    return id;
-  }
+  function enableOverlayGestures() {
+    const handles = [];
+    for (const direction of ["n", "s", "w", "e", "nw", "se", "ne", "sw"]) {
+      const handle = document.createElement("div");
+      handle.className = "overlay-resize-handle";
+      handle.dataset.direction = direction;
+      handle.setAttribute("aria-hidden", "true");
+      document.body.appendChild(handle);
+      handles.push(handle);
+    }
+    disposers.push(function () { handles.forEach(handle => handle.remove()); });
 
-  function dragPayload(gesture, sequence, point) {
-    return JSON.stringify({
-      gestureId: gesture.gestureId,
-      pointerId: gesture.pointerId,
-      sequence: sequence,
-      screenX: point.screenX,
-      screenY: point.screenY,
-    });
-  }
-
-  function releaseDragCapture(gesture) {
-    if (!gesture || !gesture.captureTarget || !pointerEventsSupported ||
-      typeof gesture.captureTarget.releasePointerCapture !== "function") return;
-    try {
-      if (!gesture.captureTarget.hasPointerCapture || gesture.captureTarget.hasPointerCapture(gesture.pointerId)) {
-        gesture.captureTarget.releasePointerCapture(gesture.pointerId);
+    const pointerEvents = typeof window.PointerEvent === "function";
+    listen(window, pointerEvents ? "pointerdown" : "mousedown", function (event) {
+      if (event.button !== 0 || resizeGesture) return;
+      if (handles.includes(event.target)) {
+        const bounds = card.getBoundingClientRect();
+        if (bounds.width <= 0 || bounds.height <= 0) return;
+        const direction = event.target.dataset.direction;
+        resizeGesture = {
+          direction, screenX: event.screenX, screenY: event.screenY, pointerId: event.pointerId,
+          requestedPercent, effectivePercent: lastEffectiveScale * 100,
+          x: direction.includes("w") ? -bounds.width : direction.includes("e") ? bounds.width : 0,
+          y: direction.includes("n") ? -bounds.height : direction.includes("s") ? bounds.height : 0,
+        };
+        if (pointerEvents) event.target.setPointerCapture(event.pointerId);
+      } else if (card.contains(event.target)) {
+        send("overlay:native-drag");
+      } else {
+        return;
       }
-    } catch (exception) {
-      console.warn("Overlay pointer capture release failed", exception);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, passive: false });
+
+    function updateResize(event) {
+      const gesture = resizeGesture;
+      if (!gesture || event.pointerId !== gesture.pointerId) return;
+      const { x, y, screenX, screenY, effectivePercent } = gesture;
+      const movement = ((event.screenX - screenX) * x + (event.screenY - screenY) * y) / (x * x + y * y);
+      if (!Number.isFinite(movement)) return;
+      requestedPercent = movement === 0 ? gesture.requestedPercent : clampPercent(effectivePercent * (1 + movement));
+      queueSizeReport();
     }
-  }
 
-  function cancelLocalDrag() {
-    releaseDragCapture(dragGesture);
-    dragGesture = null;
-  }
-
-  function captureDragPointer(event) {
-    if (!pointerEventsSupported || !event.target || typeof event.target.setPointerCapture !== "function") {
-      return null;
+    function finishResize() {
+      if (!resizeGesture) return;
+      const { direction, requestedPercent: startPercent } = resizeGesture;
+      resizeGesture = null;
+      reportSize(direction, requestedPercent !== startPercent);
     }
-    try {
-      event.target.setPointerCapture(event.pointerId);
-      return event.target;
-    } catch (exception) {
-      console.warn("Overlay pointer capture failed", exception);
-      return null;
+
+    listen(window, pointerEvents ? "pointermove" : "mousemove", function (event) {
+      if (resizeGesture && event.pointerId === resizeGesture.pointerId && event.buttons === 0) {
+        finishResize();
+        return;
+      }
+      updateResize(event);
+    }, { capture: true });
+    listen(window, pointerEvents ? "pointerup" : "mouseup", function (event) {
+      if (!resizeGesture || event.pointerId !== resizeGesture.pointerId || event.button !== 0) return;
+      updateResize(event);
+      finishResize();
+      event.preventDefault();
+    }, { capture: true, passive: false });
+
+    listen(window, "blur", finishResize);
+    if (pointerEvents) {
+      const endCapture = function (event) {
+        if (event.pointerId === resizeGesture?.pointerId) finishResize();
+      };
+      listen(window, "pointercancel", endCapture);
+      listen(window, "lostpointercapture", endCapture, true);
     }
+
+    listen(document, "wheel", function (event) {
+      if (!event.ctrlKey || resizeGesture || event.deltaY === 0) return;
+      event.preventDefault();
+      const now = Date.now();
+      if (now - lastWheelAt < 70) return;
+      lastWheelAt = now;
+      const effectivePercent = Math.round(lastEffectiveScale * 100);
+      const next = clampPercent(event.deltaY < 0 ? requestedPercent + 5 : Math.min(requestedPercent, effectivePercent) - 5);
+      if (next === requestedPercent) return;
+      requestedPercent = next;
+      reportSize("", true);
+    }, { capture: true, passive: false });
   }
 
-  function endDrag(event) {
-    const gesture = dragGesture;
-    if (!gesture) return;
-    if (event && getPointerId(event) !== gesture.pointerId) return;
-    const point = event && getScreenPoint(event) || { screenX: gesture.screenX, screenY: gesture.screenY };
-    const sequence = gesture.sequence + 1;
-    gesture.sequence = sequence;
-    gesture.screenX = point.screenX;
-    gesture.screenY = point.screenY;
-    send("overlay:drag:end:" + dragPayload(gesture, sequence, point));
-    if (pointerEventsSupported && event && event.type.indexOf("pointer") === 0) lastPointerEndAt = Date.now();
-    cancelLocalDrag();
-  }
+  function reportSize(direction = "", commit = false) {
+    if (reportFrame !== null) cancelAnimationFrame(reportFrame);
+    reportFrame = null;
 
-  function beginDrag(event) {
-    if (event.button !== undefined && event.button !== 0) return;
-    const isMouse = event.type.indexOf("mouse") === 0;
-    if (isMouse && Date.now() - lastPointerDownAt < 500) return;
-    if (!isMouse) lastPointerDownAt = Date.now();
-    const bounds = card && card.getBoundingClientRect();
-    const reason = !card ? "missing-card" : !card.contains(event.target) ? "outside-card" : "accepted";
-    send("overlay:pointerdown:" + JSON.stringify({
-      eventType: event.type,
-      reason: reason,
-      target: event.target && event.target.nodeName || "unknown",
-      cardLeft: bounds ? bounds.left : null,
-      cardTop: bounds ? bounds.top : null,
-      cardRight: bounds ? bounds.right : null,
-      cardBottom: bounds ? bounds.bottom : null,
-      screenX: Number(event.screenX),
-      screenY: Number(event.screenY),
-    }));
-    if (event.type.indexOf("mouse") === 0 && dragGesture) return;
-    if (event.type.indexOf("mouse") === 0 && Date.now() - lastPointerEndAt < 500) return;
-    if (reason !== "accepted") return;
-    const point = getScreenPoint(event);
-    const pointerId = getPointerId(event);
-    if (!point || !Number.isInteger(pointerId) || pointerId < 0) return;
-    if (dragGesture) endDrag(null);
-
-    const gesture = {
-      gestureId: getNextDragGestureId(),
-      pointerId: pointerId,
-      sequence: 0,
-      screenX: point.screenX,
-      screenY: point.screenY,
-      captureTarget: null,
-    };
-    if (!send("overlay:drag:start:" + dragPayload(gesture, 0, point))) return;
-    dragGesture = gesture;
-    dragGesture.captureTarget = captureDragPointer(event);
-    event.preventDefault();
-  }
-
-  function moveDrag(event) {
-    const gesture = dragGesture;
-    if (!gesture || getPointerId(event) !== gesture.pointerId) return;
-    const point = getScreenPoint(event);
-    if (!point) return;
-    const sequence = gesture.sequence + 1;
-    gesture.sequence = sequence;
-    gesture.screenX = point.screenX;
-    gesture.screenY = point.screenY;
-    if (!send("overlay:drag:move:" + dragPayload(gesture, sequence, point))) {
-      cancelLocalDrag();
-      return;
+    // offsetWidth/Height are independent of the transform and viewport.
+    // Apply the same transform that we measure, then report viewport CSS px.
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    if (width <= 0 || height <= 0) return;
+    const scale = requestedPercent / 100;
+    lastEffectiveScale = limit ? Math.min(scale, limit.width / (width + 1), limit.height / (height + 1)) : scale;
+    const scaleValue = String(lastEffectiveScale);
+    if (scaleValue !== card.style.getPropertyValue("--overlay-render-scale")) {
+      card.style.setProperty("--overlay-render-scale", scaleValue);
     }
-    event.preventDefault();
-  }
-
-  function beginNativeDrag(event) {
-    if (event.button !== undefined && event.button !== 0) return;
-    if (!card || !card.contains(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-    send("overlay:native-drag");
-  }
-
-  function reportSize() {
-    reportFrame = 0;
-    if (!card) return;
     const bounds = card.getBoundingClientRect();
-    const style = getComputedStyle(card);
-    const scaling = Math.max(1, window.devicePixelRatio || 1);
-    const width = Math.ceil(bounds.width * scaling);
-    const height = Math.ceil(bounds.height * scaling);
-    if (width === lastReportedWidth && height === lastReportedHeight) return;
-    lastReportedWidth = width;
-    lastReportedHeight = height;
-    send("overlay:size:"
-      + width + ","
-      + height + ","
-      + ((Number.parseFloat(style.borderTopLeftRadius) || 0) * scaling));
+    const renderedWidth = Math.ceil(bounds.width);
+    const renderedHeight = Math.ceil(bounds.height);
+    const geometry = [requestedPercent, renderedWidth, renderedHeight].join(":");
+    if (geometry === lastGeometry && !commit) return;
+    const message = [
+      "overlay", "geometry", config.layoutId, ++sequence, geometry, direction, commit ? "1" : "0",
+    ].join(":");
+    if (send(message)) lastGeometry = geometry;
   }
 
   function queueSizeReport() {
-    if (reportFrame || delayedReportTimer) return;
-    const scaleAt = Number(window.__overlayScaleWheelAt || 0);
-    const remaining = scaleAt > 0 ? 550 - (Date.now() - scaleAt) : 0;
-    if (remaining > 0) {
-      delayedReportTimer = window.setTimeout(function () {
-        delayedReportTimer = 0;
-        queueSizeReport();
-      }, remaining);
-      return;
-    }
-    reportFrame = requestAnimationFrame(reportSize);
+    if (!overlayMode || !card || reportFrame !== null) return;
+    reportFrame = requestAnimationFrame(() => reportSize(resizeGesture?.direction));
   }
 
-  // A renderer pass mutates text/visibility synchronously, but WebView2 can
-  // commit the resulting grid reflow one compositor tick later. Take one
-  // immediate measurement and one settled measurement; both are idempotent
-  // and the native side ignores sub-pixel noise, so this does not make the
-  // HWND resize on every telemetry tick.
-  function queueSettledSizeReport() {
-    queueSizeReport();
-    if (settledReportTimer) return;
-    settledReportTimer = window.setTimeout(function () {
-      settledReportTimer = 0;
-      queueSizeReport();
-    }, 120);
-  }
-
-  // Renderer updates can change the card height without changing the
-  // observed root's border box in WebView2's offscreen compositor. Expose a
-  // debounced, idempotent measurement hook so a new Pause Coach section can
-  // request one explicit native size reconciliation.
-  window.__overlayHostQueueSizeReport = queueSettledSizeReport;
+  window.__overlayHostQueueSizeReport = queueSizeReport;
 
   if (card) {
     card.setAttribute("unselectable", "on");
@@ -254,28 +193,9 @@
     card.onselectstart = function () { return false; };
 
     if (overlayMode) {
-      listen(window, dragDownEventName, beginNativeDrag, { capture: true, passive: false });
-      listen(document, "wheel", function (event) {
-        if (!event.ctrlKey) return;
-        event.preventDefault();
-        const now = Date.now();
-        if (now - (window.__overlayScaleWheelAt || 0) < 160) return;
-        window.__overlayScaleWheelAt = now;
-        send(`overlay:scale:${event.deltaY < 0 ? "5" : "-5"}`);
-      }, { capture: true, passive: false });
-       const bounds = card.getBoundingClientRect();
-       send("overlay:runtime-ready:" + JSON.stringify({
-         overlayMode: overlayMode,
-         pointerEventsSupported: pointerEventsSupported,
-         cardLeft: bounds.left,
-         cardTop: bounds.top,
-         cardRight: bounds.right,
-         cardBottom: bounds.bottom,
-         devicePixelRatio: Number(window.devicePixelRatio || 1),
-       }));
+      enableOverlayGestures();
     }
 
-    listen(window, "resize", queueSizeReport);
     listen(window, "overlay:gameplay-state", function (event) {
       const state = event && event.detail || {};
       if (typeof state.isPlaying === "boolean") send(`overlay:play:${state.isPlaying ? "1" : "0"}`);
@@ -285,35 +205,35 @@
       }
     });
 
-    if (window.ResizeObserver) {
-      resizeObserver = new ResizeObserver(queueSizeReport);
-      resizeObserver.observe(card);
-    } else if (window.MutationObserver) {
-      // ResizeObserver already tracks layout changes. Observing every text and
-      // child mutation as well makes each realtime poll schedule another HWND
-      // size negotiation, even when the rendered card dimensions are stable.
-      mutationObserver = new MutationObserver(queueSizeReport);
-      mutationObserver.observe(card, { attributes: true, childList: true, characterData: true, subtree: true });
+    if (overlayMode) {
+      if (window.ResizeObserver) {
+        resizeObserver = new ResizeObserver(queueSizeReport);
+        resizeObserver.observe(card, { box: "border-box" });
+      } else if (window.MutationObserver) {
+        mutationObserver = new MutationObserver(queueSizeReport);
+        mutationObserver.observe(card, { attributes: true, childList: true, characterData: true, subtree: true });
+      }
+      listen(window, "resize", queueSizeReport);
+      queueSizeReport();
     }
-    queueSizeReport();
-    window.setTimeout(queueSizeReport, 120);
-    window.setTimeout(queueSizeReport, 600);
   }
 
   window.__overlayHostRuntime = {
+    setViewportLimit: function (layoutId, width, height) {
+      if (layoutId !== config.layoutId) return;
+      limit = { width, height };
+      queueSizeReport();
+    },
     dispose: function () {
-      endDrag(null);
       disposers.splice(0).forEach(function (dispose) {
         try { dispose(); }
         catch (exception) { console.error("Disposing overlay event listener failed", exception); }
       });
       if (resizeObserver) resizeObserver.disconnect();
       if (mutationObserver) mutationObserver.disconnect();
-      if (reportFrame) cancelAnimationFrame(reportFrame);
-      if (delayedReportTimer) clearTimeout(delayedReportTimer);
-      if (settledReportTimer) clearTimeout(settledReportTimer);
+      if (reportFrame !== null) cancelAnimationFrame(reportFrame);
       if (window.__overlayHostSend === send) delete window.__overlayHostSend;
-      if (window.__overlayHostQueueSizeReport === queueSettledSizeReport) delete window.__overlayHostQueueSizeReport;
+      if (window.__overlayHostQueueSizeReport === queueSizeReport) delete window.__overlayHostQueueSizeReport;
     },
   };
 })();

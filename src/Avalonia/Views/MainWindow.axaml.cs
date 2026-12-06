@@ -13,12 +13,12 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform;
-using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ManiaMapAnalyzerOverlay.Application;
 using ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Etterna;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 using ManiaMapAnalyzerOverlay.Avalonia.Models;
 using ManiaMapAnalyzerOverlay.Avalonia.Platform;
@@ -26,29 +26,23 @@ using ManiaMapAnalyzerOverlay.Avalonia.Services;
 using ManiaMapAnalyzerOverlay.Avalonia.ViewModels;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
 using ManiaMapAnalyzerOverlay.RealtimeAnalysis;
-using ManiaMapAnalyzerOverlay.ReplayAnalysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Views;
 
 public partial class MainWindow : Window
 {
     private const string BaseUrl = "http://127.0.0.1:24050";
-    private const string FullscreenEditorUrl = BaseUrl + "/api/ingame?edit=true";
     private static readonly Uri _tosuBaseUri = new(BaseUrl);
 
     private readonly OverlayPresetCatalog _presetCatalog = new();
     private readonly AnalyzerAdapterCatalog _analyzerCatalog = new();
     private readonly OverlayPresentationService _presentation;
-    private readonly FullscreenOverlayService _fullscreen = new();
     private readonly UpdateService _updates = new();
     private readonly WindowsOverlayController _windowsOverlay;
     private readonly SemaphoreSlim _presentationGate = new(1, 1);
-    private readonly SemaphoreSlim _overlayScaleGate = new(1, 1);
     private readonly AnalyzerEngineCatalog _analyzerEngineCatalog = new();
     private readonly AnalyzerEnginePackageDeployer _analyzerEngineDeployer = new();
     private readonly EffectiveAnalysisConfigurationStore _effectiveAnalysisStore = new();
-    private readonly ReplayAnalysisSession _replayAnalysisSession = new();
-    private readonly OverlayDragSession _overlayDragSession = new();
     private readonly TosuRealtimeRuntimeHost _overlayRealtimeHost;
     private readonly IOverlayWindow _overlayWindow;
     private readonly OverlayRuntimeCoordinator _runtimeCoordinator = new();
@@ -60,26 +54,20 @@ public partial class MainWindow : Window
     private NativeWebView Browser { get; set; } = null!;
     private long _browserNavigationGeneration;
     private MainViewModel? _model;
-    private CancellationTokenSource? _previewPresentationCancellation;
     private AnalyzerCoordinator? _analyzerCoordinator;
     private HeadlessAnalysisController? _headlessAnalysisController;
+    private EtternaBeatmapSource? _etternaSource;
     private AnalyzerEngineSupervisorState? _lastSupervisorState;
     private AnalysisSnapshot? _lastAnalyzerSnapshot;
     private bool _initialized;
     private bool _overlayMode;
     private bool _overlayWidgetSized;
-    private bool _overlayUsesAuthoritativeSize;
-    private double? _overlayRenderedBaseHeight;
-    private bool _overlayScaleUpdateInProgress;
-    private int _queuedOverlayScaleDelta;
-    private int _overlayScaleQueueRunning;
     private bool _overlayPlayStateKnown;
     private bool _overlayNativePlayStateKnown;
     private bool _overlayIsPlaying;
     private bool? _overlayIsPaused;
     private bool _overlaySuppressedByPolicy;
     private string _overlayVisibilityPolicy = OverlayVisibilityPolicy.Always;
-    private bool _overlayInteractive;
     // WebView callbacks can arrive while the native window is processing an
     // input message. Keep native drag startup serialized and defer it to the
     // Avalonia UI queue so WM_NCLBUTTONDOWN is never entered re-entrantly.
@@ -99,19 +87,22 @@ public partial class MainWindow : Window
     private bool _updatingLanguageSelector;
     private bool _isClosing;
     private readonly Dictionary<string, string> _lastGameplayTraceBySource = new(StringComparer.OrdinalIgnoreCase);
-    private bool _showingLoggedError;
     private bool _overlayWindowVisible = true;
     private PixelPoint _normalPosition;
     private Size _normalClientSize;
     private NativeWebView? _headlessBrowser;
     private TaskCompletionSource<bool>? _headlessBrowserReady;
-    private CancellationTokenSource? _overlayLayoutReconciliationCancellation;
-    private long _overlayLayoutReconciliationGeneration;
+    private long _nextOverlayLayoutId;
+    private long _activeOverlayLayoutId;
+    private long _lastOverlayGeometrySequence;
+    private Size? _overlayViewportLimit;
+    private Size? _lastOverlayClientSize;
 
     public MainWindow()
     {
         AppLogger.ErrorRaised += AppLogger_ErrorRaised;
         InitializeComponent();
+        _widgetRecoveryTimer.Tick += WidgetRecoveryTimer_Tick;
         _overlaySurfaceLiveness = new OverlaySurfaceLivenessMonitor(
             TimeSpan.FromSeconds(1),
             RecoverFrozenOverlaySurface,
@@ -144,33 +135,17 @@ public partial class MainWindow : Window
         _presentation = new OverlayPresentationService(_presetCatalog, _analyzerCatalog);
         _presentationDelivery = new OverlayPresentationDeliveryController(
             PublishNativePauseCoachSnapshotToBrowserAsync,
-            WriteFullscreenViewStateAsync,
-            _fullscreen.ClearViewState,
-            desktopPublishFailed: exception => AppLogger.Error("Publishing native Pause Coach snapshot", exception, userVisible: false),
-            fullscreenPublishFailed: exception => AppLogger.Error("Publishing fullscreen view state", exception, userVisible: false),
+            _ => Task.CompletedTask,
+            () => { },
+            desktopPublishFailed: exception => ReportWidgetFailure(L("widget_error.runtime"), exception.ToString()),
             desktopPublishTimeout: TimeSpan.FromSeconds(1));
         _windowsOverlay = new WindowsOverlayController(this);
         _overlayWindow = new WindowsOverlayWindowAdapter(_windowsOverlay);
         _windowsOverlay.ExitRequested += (_, _) => LeaveOverlayMode();
         _windowsOverlay.ClickThroughChanged += enabled => Browser.IsHitTestVisible = !enabled;
-        _windowsOverlay.InteractionChanged += interactive =>
-        {
-            _overlayInteractive = interactive;
-            if (!interactive)
-            {
-                CancelOverlayGestures();
-            }
-
-            if (_overlayMode)
-            {
-                // Mouse edge/corner resizing is intentionally disabled for
-                // the overlay. Its size is controlled by Ctrl+wheel scale
-                // changes and by the rendered widget's own size reports.
-                CanResize = false;
-            }
-
-            UpdateOverlayVisibility();
-        };
+        _windowsOverlay.InteractionChanged += _ => UpdateOverlayVisibility();
+        PositionChanged += (_, _) => UpdateOverlayViewport();
+        ScalingChanged += (_, _) => UpdateOverlayViewport();
         _windowsOverlay.OsuProcessChanged += running =>
         {
             if (running || !_overlayMode)
@@ -210,7 +185,6 @@ public partial class MainWindow : Window
             }
         };
         _overlaySurfaceWatchdogTimer.Start();
-        Deactivated += (_, _) => CancelOverlayGestures();
         Opened += async (_, _) =>
         {
             try
@@ -237,14 +211,18 @@ public partial class MainWindow : Window
     {
         _isClosing = true;
         AppLogger.ErrorRaised -= AppLogger_ErrorRaised;
+        _widgetRecoveryTimer.Stop();
+        _widgetError?.Close();
         _overlaySurfaceWatchdogTimer.Stop();
         _overlaySurfaceLiveness.Reset();
         _offscreenFrameObserver.Dispose();
         BeginNativePresentationSession();
-        SetFullscreenViewStatePresentation(false);
         _overlayRealtimeHost.Dispose();
-        _previewPresentationCancellation?.Cancel();
-        _previewPresentationCancellation?.Dispose();
+        if (_etternaSource is not null)
+        {
+            _ = ObserveControllerDisposeAsync(_etternaSource.DisposeAsync().AsTask());
+        }
+
         _windowsOverlay.Dispose();
         _updates.Dispose();
         if (_analyzerCoordinator is not null)
@@ -270,7 +248,6 @@ public partial class MainWindow : Window
             _headlessBrowser = null;
         }
 
-        CancelOverlayLayoutReconciliation();
         _model?.Dispose();
         _runtimeCoordinator.TransitionApplied -= ShadowRuntimeCoordinator_TransitionApplied;
         _runtimeCoordinator.ViewStateChanged -= RuntimeCoordinator_ViewStateChanged;
@@ -398,17 +375,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        AppLogger.Warning(
-            "Recovering frozen overlay surface",
-            "The offscreen WebView stopped producing frames. Recreating its presentation surface and replaying the latest state.");
-
-        _overlaySurfaceLiveness.Reset();
-        _offscreenFrameObserver.Detach();
-        RecreateOverlayBrowser();
-        Browser.IsHitTestVisible = !_windowsOverlay.IsClickThrough;
-        BrowserHost.Child = Browser;
-        Navigate(AnalysisUrl);
-        ScheduleOverlayLayoutReconciliation();
+        ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.frozen"));
     }
 
     private static async Task ObserveControllerDisposeAsync(Task disposeTask)
@@ -425,6 +392,11 @@ public partial class MainWindow : Window
 
     private void AppLogger_ErrorRaised(object? sender, AppLogEntry entry)
     {
+        if (!entry.UserVisible)
+        {
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             var statusPrefix = entry.Level == "WARN"
@@ -432,29 +404,9 @@ public partial class MainWindow : Window
                 : L("status.error_prefix");
             var status = statusPrefix + entry.Operation + " — " + entry.Message;
             _model?.SetStatus(status);
-            if (!entry.UserVisible || !_initialized || _overlayMode || _showingLoggedError)
+            if (_initialized)
             {
-                return;
-            }
-
-            _showingLoggedError = true;
-            try
-            {
-                ShowMessagePage(
-                    L("dialog.error.title"),
-                    entry.Operation + Environment.NewLine +
-                    entry.Message +
-                    (entry.Exception is null
-                        ? string.Empty
-                        : Environment.NewLine + Environment.NewLine +
-                          L("dialog.error.exception_type") + entry.Exception.GetType().FullName) +
-                    Environment.NewLine + Environment.NewLine +
-                    L("dialog.error.log_path") + AppLogger.LogPath,
-                    true);
-            }
-            finally
-            {
-                _showingLoggedError = false;
+                ShowErrorPopup(entry.Operation, entry.Message, entry.Exception);
             }
         });
     }
@@ -467,6 +419,11 @@ public partial class MainWindow : Window
             return null;
         }
 
+        if (_etternaSource?.ReadGameplay() is { } etterna)
+        {
+            return etterna;
+        }
+
         TosuRealtimePayloadResult result = await model.Tosu
             .GetGameplayPayloadResultAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -476,6 +433,16 @@ public partial class MainWindow : Window
                 ? $"; status={(int)code}"
                 : string.Empty;
             LogNativePollBoundary($"payload-{result.FailureKind}{status}", result.Detail);
+            if (result.StatusCode == System.Net.HttpStatusCode.InternalServerError)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_etternaSource?.Current is null)
+                    {
+                        model.SetActiveGameClient(null);
+                    }
+                });
+            }
         }
 
         return result.Payload;
@@ -502,7 +469,6 @@ public partial class MainWindow : Window
             _model.SetStatus(L("dialog.language_resource_error"));
             ShowMessagePage(L("dialog.error.title"), L("dialog.language_resource_error"), true);
         }
-        CustomCssService.EnsureExists();
         _model.Tosu.StateChanged += Tosu_StateChanged;
         _windowsOverlay.RegisterHotkeys();
         SetControlsEnabled(false);
@@ -513,7 +479,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        SynchronizeFullscreenState();
         await _model.StartAsync();
         _overlayRealtimeHost.Attach(_model.Tosu);
         if (_model.Tosu.IsRunning)
@@ -542,7 +507,12 @@ public partial class MainWindow : Window
         try
         {
             var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-            var beatmapSource = new TosuBeatmapSource(httpClient, _tosuBaseUri);
+            _etternaSource = new EtternaBeatmapSource(new TosuBeatmapSource(httpClient, _tosuBaseUri)
+            {
+                PlayAccuracy = _overlayRealtimeHost.PlayAccuracy
+            });
+            _etternaSource.Start();
+            var beatmapSource = _etternaSource;
             _headlessBrowser ??= CreateHeadlessBrowser();
             var scriptHostFactory = () => new WebViewAnalyzerScriptHost(() =>
                 _headlessBrowser ?? throw new InvalidOperationException("The headless analyzer WebView is unavailable."));
@@ -630,6 +600,11 @@ public partial class MainWindow : Window
             }
             else
             {
+                if (_etternaSource?.Current is null)
+                {
+                    _model?.SetActiveGameClient(null);
+                }
+
                 if (_initialized && _overlayMode)
                 {
                     ReturnToLauncherAfterGameExit(
@@ -645,7 +620,7 @@ public partial class MainWindow : Window
 
     private void ReturnToLauncherAfterGameExit(string statusKey)
     {
-        if (!_overlayMode)
+        if (!_overlayMode || _etternaSource?.Current is not null)
         {
             return;
         }
@@ -751,6 +726,10 @@ public partial class MainWindow : Window
         {
             _lastSupervisorState = state;
             UpdateHeadlessStatusUi(state);
+            if (state.IsFallback)
+            {
+                ReportWidgetFailure(L("widget_error.analyzer"), state.Message, restartAnalyzer: true);
+            }
         });
     }
 
@@ -796,6 +775,19 @@ public partial class MainWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
+            if (e.Beatmap.EtternaDifficulty is not null)
+            {
+                _model?.SetActiveGameClient("etterna");
+            }
+
+            if (e.Outcome == AnalysisOutcome.Failed)
+            {
+                ReportWidgetFailure(L("widget_error.analyzer"),
+                    e.Diagnostics.Count == 0 ? L("status.headless_failed") :
+                        string.Join(Environment.NewLine, e.Diagnostics.Select(diagnostic => $"{diagnostic.Code}: {diagnostic.Message}")),
+                    restartAnalyzer: e.Diagnostics.Any(AnalyzerDiagnosticClassifier.IsTransientEngineFailure));
+            }
+
             var status = FormatHeadlessResultStatus(e);
             if (status is not null)
             {
@@ -864,7 +856,7 @@ public partial class MainWindow : Window
             : $" Diagnostics: {string.Join(", ", state.Diagnostics.Take(3).Select(diagnostic => diagnostic.Code))}";
         var statusMessage = state.Status switch
         {
-            AnalyzerEngineSupervisorStatus.Ready => UiText.Format("status.headless_ready", state.EngineId ?? "unknown") + diagnosticsSummary,
+            AnalyzerEngineSupervisorStatus.Ready => UiText.Format("status.headless_ready", state.EngineId ?? "unknown"),
             AnalyzerEngineSupervisorStatus.Fallback => UiText.Format("status.headless_fallback", state.Message) + diagnosticsSummary,
             AnalyzerEngineSupervisorStatus.ProbeFailed => UiText.Format("status.headless_probe_failed", state.Message),
             AnalyzerEngineSupervisorStatus.Error => UiText.Format("status.headless_error", state.Message),
@@ -978,36 +970,6 @@ public partial class MainWindow : Window
         };
     }
 
-    private void SynchronizeFullscreenState()
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        var enabled = _fullscreen.ReadEnabled(_model.Settings.FullscreenOverlayEnabled);
-        if (enabled && !ActiveAnalyzer.Descriptor.SupportsFullscreen)
-        {
-            if (_fullscreen.IsSupported)
-            {
-                _fullscreen.SetEnabled(false);
-            }
-
-            enabled = false;
-        }
-        _model.Settings.FullscreenOverlayEnabled = enabled;
-        if (enabled)
-        {
-            _fullscreen.EnsureProfile(
-                _model.Settings,
-                ActiveAnalyzer.Descriptor,
-                _model.Settings.FullscreenOverlayStyleVersion < 1);
-            _model.Settings.FullscreenOverlayStyleVersion = 1;
-        }
-        _model.SaveSettings();
-        UpdateFullscreenButton();
-    }
-
     private void ApplyLanguage()
     {
         if (_model is null)
@@ -1017,19 +979,18 @@ public partial class MainWindow : Window
 
         Title = L("window.title");
         BrandText.Text = L("app.brand");
-        AnalysisButton.Content = L("button.map_analysis");
-        AppearanceButton.Content = L("button.appearance");
-        ReplayButton.Content = L("button.replay");
-        MappingButton.Content = L("button.mapping");
-        HelpButton.Content = L("button.help");
+        _model.RefreshActiveGameClientLabel();
+        SkinLabel.Text = L("launcher.skin");
+        DefaultSkin.Content = L("launcher.skin_default");
+        RadarSkin.Content = L("launcher.skin_radar");
+        SkinSelector.SelectedItem = OverlayPresentationService.ResolveLayout(_model.Settings) == "companella-radar"
+            ? RadarSkin
+            : DefaultSkin;
         OverlayButton.Content = L("button.overlay");
-        DashboardButton.Content = L("button.tosu_panel");
-        LanguageMenuLabel.Text = L("button.language");
+        CopyPngButton.Content = L("widget_png.button");
+        RefreshWidgetPngButton();
         SetComponentPreparationState(_componentPreparationFailed);
-        ExitButton.Content = L("button.exit");
         RefreshLanguageSelector();
-        UpdatePreviewScaleText();
-        UpdateFullscreenButton();
     }
 
     private string LocalizeResourceOrText(string value)
@@ -1081,24 +1042,29 @@ public partial class MainWindow : Window
 
     private void SetControlsEnabled(bool enabled, bool keepRestart = false)
     {
-        AnalysisButton.IsEnabled = enabled;
-        AppearanceButton.IsEnabled = enabled;
-        ReplayButton.IsEnabled = enabled;
-        MappingButton.IsEnabled = enabled;
-        HelpButton.IsEnabled = enabled;
-        PreviewScaleDownButton.IsEnabled = enabled;
-        PreviewScaleUpButton.IsEnabled = enabled;
+        SkinSelector.IsEnabled = enabled;
         OverlayButton.IsEnabled = enabled;
-        FullscreenButton.IsEnabled = enabled && _fullscreen.IsSupported && ActiveAnalyzer.Descriptor.SupportsFullscreen;
-        DashboardButton.IsEnabled = enabled;
         RestartButton.IsEnabled = enabled || keepRestart;
     }
 
-    private void UpdatePreviewScaleText()
+    private async void SkinSelector_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (PreviewScaleText is not null && _model is not null)
+        if (_model is null || SkinSelector.SelectedItem is not ComboBoxItem { Tag: string id } ||
+            OverlayPresentationService.ResolveLayout(_model.Settings) == id)
         {
-            PreviewScaleText.Content = _model.Settings.OverlayScalePercent + "%";
+            return;
+        }
+
+        try
+        {
+            _model.Settings.OverlayPresetId = id;
+            _model.Settings.OverlayLayoutMode = id;
+            _model.SaveSettings();
+            await ApplyPresentationAsync();
+        }
+        catch (Exception exception)
+        {
+            AppLogger.Error("Applying widget skin", exception);
         }
     }
 
@@ -1106,17 +1072,19 @@ public partial class MainWindow : Window
     {
         try
         {
+            var destination = new Uri(url);
+            _analysisNavigationRequested = ActiveAnalyzer.MatchesAnalysisUri(destination);
             // A navigation/reinjection invalidates any call targeting the
             // previous document. Keep the latest native snapshot so the new
             // document can replay it after NavigationCompleted in either
             // launcher-preview or overlay mode.
             InvalidateBrowserNavigation();
 
-            Browser.Navigate(new Uri(url));
+            Browser.Navigate(destination);
         }
         catch (Exception exception)
         {
-            AppLogger.Error($"Navigating browser to '{url}'", exception);
+            ReportWidgetFailure(L("widget_error.runtime"), exception.ToString());
         }
     }
 
@@ -1133,6 +1101,7 @@ public partial class MainWindow : Window
             // NavigateToString also replaces the document. Invalidate any
             // pending analysis navigation so its continuation cannot mark
             // this error page as a ready analyzer document.
+            _analysisNavigationRequested = false;
             InvalidateBrowserNavigation();
             Browser.NavigateToString(html, new Uri(BaseUrl));
         }
@@ -1154,14 +1123,18 @@ public partial class MainWindow : Window
             var browser = Browser;
             long navigationGeneration = Volatile.Read(ref _browserNavigationGeneration);
 
+            if (!e.IsSuccess && _analysisNavigationRequested && ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source))
+            {
+                ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"));
+                return;
+            }
+
             var analysisDocumentReady = e.IsSuccess && ActiveAnalyzer.MatchesAnalysisUri(Browser.Source);
             if (analysisDocumentReady)
             {
                 var presentationApplied = await ApplyPresentationAsync(
                     _model?.Settings ?? new LauncherSettings(),
                     _overlayMode,
-                    updateFullscreen: true,
-                    reportErrors: false,
                     CancellationToken.None);
                 if (!ReferenceEquals(browser, Browser) ||
                     navigationGeneration != Volatile.Read(ref _browserNavigationGeneration))
@@ -1170,24 +1143,8 @@ public partial class MainWindow : Window
                 }
                 if (!presentationApplied)
                 {
-                    // WebView2 can complete navigation while its composition
-                    // controller is still replacing the root visual target
-                    // (notably during osu! minimize/restore). Do not mark the
-                    // document ready in that interval: a publisher call would
-                    // otherwise be accepted by a page with no renderer.
                     SetNativeBrowserReady(false);
-                    _ = RetryBrowserPresentationAsync();
                     return;
-                }
-                if (_overlayMode)
-                {
-                    await FitOverlayWindowToRenderedWidgetAsync();
-                    if (!ReferenceEquals(browser, Browser) ||
-                        navigationGeneration != Volatile.Read(ref _browserNavigationGeneration))
-                    {
-                        return;
-                    }
-                    ScheduleOverlayLayoutReconciliation();
                 }
             }
 
@@ -1208,7 +1165,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            AppLogger.Error("Handling browser navigation", exception);
+            ReportWidgetFailure(L("widget_error.runtime"), exception.ToString());
         }
     }
 
@@ -1216,11 +1173,16 @@ public partial class MainWindow : Window
 
     private void Browser_WebMessageReceived(object? sender, WebMessageReceivedEventArgs e)
     {
+        if (!ReferenceEquals(sender, Browser))
+        {
+            return;
+        }
+
         try
         {
             HandleBrowserWebMessage(e);
         }
-        catch (Exception exception) { AppLogger.Error("Handling browser overlay message", exception); }
+        catch (Exception exception) { ReportWidgetFailure(L("widget_error.runtime"), exception.ToString()); }
     }
 
     private void HandleBrowserWebMessage(WebMessageReceivedEventArgs e)
@@ -1238,13 +1200,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (message.StartsWith("overlay:runtime-ready:", StringComparison.Ordinal) ||
-            message.StartsWith("overlay:pointerdown:", StringComparison.Ordinal))
-        {
-            HandleOverlayDiagnostic(message);
-            return;
-        }
-
         if (message.StartsWith(AnalyzerEngineScriptBridge.NativeMessagePrefix, StringComparison.Ordinal))
         {
             // WebViewAnalyzerScriptHost already subscribes to Browser.WebMessageReceived and forwards
@@ -1259,7 +1214,7 @@ public partial class MainWindow : Window
 
         if (message.StartsWith("overlay:error:", StringComparison.Ordinal))
         {
-            AppLogger.Error("Overlay runtime", Uri.UnescapeDataString(message[14..]));
+            ReportWidgetFailure(L("widget_error.runtime"), Uri.UnescapeDataString(message[14..]));
             return;
         }
         if (TryHandleGameplayStateTrace(message))
@@ -1287,12 +1242,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        const string dragPrefix = "overlay:drag:";
-        if (message.StartsWith(dragPrefix, StringComparison.Ordinal))
-        {
-            HandleOverlayDragMessage(message[dragPrefix.Length..]);
-            return;
-        }
         if (message == "overlay:play:1")
         {
             if (!_overlayNativePlayStateKnown)
@@ -1339,106 +1288,11 @@ public partial class MainWindow : Window
             _windowsOverlay.SetOsuFocused(false);
             return;
         }
-        const string scalePrefix = "overlay:scale:";
-        if (message.StartsWith(scalePrefix, StringComparison.Ordinal) &&
-            int.TryParse(message[scalePrefix.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var delta))
+        if (message.StartsWith(OverlayGeometry.Prefix, StringComparison.Ordinal) &&
+            OverlayGeometry.TryRead(message[OverlayGeometry.Prefix.Length..], _activeOverlayLayoutId,
+                _lastOverlayGeometrySequence, out var geometry))
         {
-            QueueOverlayScaleAdjustment(delta);
-            return;
-        }
-        const string sizePrefix = "overlay:size:";
-        if (!message.StartsWith(sizePrefix, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        var values = message[sizePrefix.Length..].Split(',');
-        if (values.Length == 3 && int.TryParse(values[0], out var width) && int.TryParse(values[1], out var height) &&
-            float.TryParse(values[2], NumberStyles.Float, CultureInfo.InvariantCulture, out _))
-        {
-            ResizeOverlayToWidget(width, height);
-        }
-    }
-
-    private void HandleOverlayDragMessage(string message)
-    {
-        var separator = message.IndexOf(':');
-        if (separator <= 0 || separator == message.Length - 1)
-        {
-            AppLogger.Warning(
-                "Reading overlay drag message",
-                "The overlay drag bridge sent a message without a valid action or payload.");
-            return;
-        }
-
-        var action = message[..separator];
-        if (action is not ("start" or "move" or "end"))
-        {
-            AppLogger.Warning("Reading overlay drag message", $"Unknown overlay drag action '{action}'.");
-            return;
-        }
-
-        if (!TryReadOverlayDragPayload(message[(separator + 1)..], out var gestureId, out var pointerId,
-                out var sequence, out var screenX, out var screenY))
-        {
-            return;
-        }
-
-        AppLogger.Debug(
-            "Overlay drag bridge",
-            $"Received {action} gesture={gestureId} pointer={pointerId} sequence={sequence} screen=({screenX:0.##},{screenY:0.##}) active={_overlayDragSession.IsActive}.");
-
-        switch (action)
-        {
-            case "start":
-                if (!_windowsOverlay.IsInteractionAllowed)
-                {
-                    CancelOverlayGestures();
-                    return;
-                }
-
-                if (!_overlayDragSession.Start(gestureId, pointerId, sequence, screenX, screenY, Position, RenderScaling))
-                {
-                    AppLogger.Warning("Overlay drag bridge", $"Rejected start gesture={gestureId} pointer={pointerId} sequence={sequence}.");
-                }
-                break;
-            case "move":
-                if (!_windowsOverlay.IsInteractionAllowed)
-                {
-                    CancelOverlayGestures();
-                    return;
-                }
-
-                if (_overlayDragSession.TryMove(
-                        gestureId,
-                        pointerId,
-                        sequence,
-                        screenX,
-                        screenY,
-                        out var position))
-                {
-                    // Deliberately update Position only. Changing ClientSize
-                    // here would feed the browser's size observer back into
-                    // the overlay scale debounce path.
-                    Position = position;
-                }
-                else
-                {
-                    AppLogger.Debug("Overlay drag bridge", $"Ignored move gesture={gestureId} pointer={pointerId} sequence={sequence}.");
-                }
-
-                break;
-            case "end":
-                if (_overlayDragSession.End(gestureId, pointerId, sequence))
-                {
-                    SaveOverlayBounds();
-                }
-                else
-                {
-                    AppLogger.Debug("Overlay drag bridge", $"Ignored end gesture={gestureId} pointer={pointerId} sequence={sequence}.");
-                }
-
-                break;
+            ApplyOverlayGeometry(geometry);
         }
     }
 
@@ -1465,7 +1319,6 @@ public partial class MainWindow : Window
                         return;
                     }
 
-                    CancelOverlayGestures();
                     _windowsOverlay.BeginDrag();
                 }
                 catch (Exception exception)
@@ -1483,62 +1336,6 @@ public partial class MainWindow : Window
             Volatile.Write(ref _overlayNativeDragPending, 0);
             AppLogger.Error("Queueing native overlay drag", exception, userVisible: false);
         }
-    }
-
-    private static void HandleOverlayDiagnostic(string message)
-    {
-        var separator = message.IndexOf(':', "overlay:".Length);
-        if (separator < 0 || separator == message.Length - 1)
-        {
-            return;
-        }
-
-        var kind = message["overlay:".Length..separator];
-        try
-        {
-            using var document = JsonDocument.Parse(message[(separator + 1)..]);
-            AppLogger.Info("Overlay runtime diagnostic", $"{kind}: {document.RootElement}");
-        }
-        catch (JsonException exception)
-        {
-            AppLogger.Warning("Overlay runtime diagnostic", $"Malformed {kind} diagnostic.", exception);
-        }
-    }
-
-    private static bool TryReadOverlayDragPayload(
-        string payload,
-        out long gestureId,
-        out long pointerId,
-        out long sequence,
-        out double screenX,
-        out double screenY)
-    {
-        gestureId = 0;
-        pointerId = 0;
-        sequence = 0;
-        screenX = 0;
-        screenY = 0;
-        try
-        {
-            using var document = JsonDocument.Parse(payload);
-            var root = document.RootElement;
-            return root.ValueKind == JsonValueKind.Object &&
-                   root.TryGetProperty("gestureId", out var gestureElement) && gestureElement.TryGetInt64(out gestureId) &&
-                   root.TryGetProperty("pointerId", out var pointerElement) && pointerElement.TryGetInt64(out pointerId) &&
-                   root.TryGetProperty("sequence", out var sequenceElement) && sequenceElement.TryGetInt64(out sequence) &&
-                   root.TryGetProperty("screenX", out var screenXElement) && screenXElement.TryGetDouble(out screenX) &&
-                   root.TryGetProperty("screenY", out var screenYElement) && screenYElement.TryGetDouble(out screenY);
-        }
-        catch (JsonException exception)
-        {
-            AppLogger.Warning("Reading overlay drag message", "The overlay drag bridge sent malformed JSON.", exception);
-            return false;
-        }
-    }
-
-    private void CancelOverlayGestures()
-    {
-        _overlayDragSession.Cancel();
     }
 
     private bool TryHandleGameplayStateTrace(string message)
@@ -1591,6 +1388,8 @@ public partial class MainWindow : Window
     private void InvalidateBrowserNavigation()
     {
         Interlocked.Increment(ref _browserNavigationGeneration);
+        _activeOverlayLayoutId = 0;
+        _overlayViewportLimit = null;
         SetNativeBrowserReady(false);
     }
 
@@ -1741,14 +1540,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        await ApplyPresentationAsync(_model.Settings, _overlayMode, updateFullscreen: true, reportErrors: true, CancellationToken.None);
+        await ApplyPresentationAsync(_model.Settings, _overlayMode, CancellationToken.None);
     }
 
     private async Task<bool> ApplyPresentationAsync(
         LauncherSettings settings,
         bool presentationOverlayMode,
-        bool updateFullscreen,
-        bool reportErrors,
         CancellationToken cancellationToken)
     {
         var entered = false;
@@ -1757,10 +1554,27 @@ public partial class MainWindow : Window
         {
             await _presentationGate.WaitAsync(cancellationToken);
             entered = true;
-            var analyzer = _presentation.ResolveAnalyzer(settings.AnalyzerProviderId);
-            var scripts = _presentation.Build(settings, presentationOverlayMode);
-            await Browser.InvokeScript(scripts.SetupScript);
-            await Browser.InvokeScript(scripts.ObserverScript);
+            var browser = Browser;
+            var navigation = Volatile.Read(ref _browserNavigationGeneration);
+            var layoutId = presentationOverlayMode ? ++_nextOverlayLayoutId : 0;
+            Size? limit = presentationOverlayMode
+                ? OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), RenderScaling)
+                : null;
+            var scripts = _presentation.Build(settings, presentationOverlayMode, layoutId, limit);
+            await browser.InvokeScript(scripts.SetupScript);
+            if (!ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
+            {
+                return false;
+            }
+
+            _activeOverlayLayoutId = layoutId;
+            _lastOverlayGeometrySequence = 0;
+            _overlayViewportLimit = limit;
+            await browser.InvokeScript(scripts.ObserverScript);
+            if (!ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
+            {
+                return false;
+            }
             try
             {
                 var bridgeCapability = await Browser.InvokeScript(
@@ -1784,30 +1598,6 @@ public partial class MainWindow : Window
                 AppLogger.Warning("Invoking overlay bridge self-test", exception.Message, exception);
             }
 
-            var presentationState = await Browser.InvokeScript(
-                "JSON.stringify({layout:document.documentElement.className,replayNode:!!document.getElementById('overlay-replay'),card:!!document.querySelector('.main-card')})");
-            AppLogger.Info(
-                "Overlay presentation state",
-                presentationState ?? "The WebView returned no presentation state.");
-            var replayLayoutState = await Browser.InvokeScript(
-                "(function(){var n=document.getElementById('overlay-replay');if(!n)return 'replayNode=missing';var r=n.getBoundingClientRect(),s=getComputedStyle(n);return JSON.stringify({hidden:n.hidden,display:s.display,visibility:s.visibility,opacity:s.opacity,top:r.top,height:r.height,bottom:r.bottom,offsetParent:!!n.offsetParent,overflow:getComputedStyle(document.querySelector('.main-card')||document.body).overflow});})()");
-            AppLogger.Info(
-                "Overlay replay layout state",
-                replayLayoutState ?? "The WebView returned no replay layout state.");
-            if (updateFullscreen && settings.FullscreenOverlayEnabled)
-            {
-                _fullscreen.WriteRuntime(
-                    settings,
-                    analyzer.Descriptor,
-                    scripts.FullscreenSetupScript,
-                    scripts.FullscreenObserverScript);
-                SetFullscreenViewStatePresentation(true);
-                SubmitCurrentFullscreenViewState();
-            }
-            else if (updateFullscreen)
-            {
-                SetFullscreenViewStatePresentation(false);
-            }
             if (presentationOverlayMode && _overlayMode)
             {
                 // Setup can replace presentation markup without navigating.
@@ -1825,18 +1615,7 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            AppLogger.Error("Applying overlay presentation", exception, userVisible: false);
-            if (reportErrors && _model is not null)
-            {
-                _model.SetStatus(L("dialog.configuration_error") + ": " + exception.Message);
-                if (exception is FileNotFoundException or DirectoryNotFoundException)
-                {
-                    ShowMessagePage(
-                        L("appearance.resources_missing"),
-                        exception.Message,
-                        true);
-                }
-            }
+            ReportWidgetFailure(L("widget_error.presentation_failed"), exception.ToString());
         }
         finally
         {
@@ -1847,54 +1626,6 @@ public partial class MainWindow : Window
         }
 
         return applied;
-    }
-
-    private async Task RetryBrowserPresentationAsync()
-    {
-        // A failed composition-controller attach is transient. Retry a few
-        // times without navigating again so the current document keeps its
-        // native collector and the latest snapshot can be replayed when the
-        // renderer becomes ready.
-        for (var attempt = 0; attempt < 4; attempt++)
-        {
-            try
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(250 * (attempt + 1)));
-                if (_isClosing || !ActiveAnalyzer.MatchesAnalysisUri(Browser.Source))
-                {
-                    return;
-                }
-
-                if (!await ApplyPresentationAsync(
-                        _model?.Settings ?? new LauncherSettings(),
-                        _overlayMode,
-                        updateFullscreen: true,
-                        reportErrors: false,
-                        CancellationToken.None))
-                {
-                    continue;
-                }
-
-                SetNativeBrowserReady(true);
-                SetNativePresentationVisible(
-                    _overlayMode ? _overlayWindowVisible && Opacity > 0 : IsVisible);
-                if (_overlayMode)
-                {
-                    await FitOverlayWindowToRenderedWidgetAsync();
-                    ScheduleOverlayLayoutReconciliation();
-                }
-
-                return;
-            }
-            catch (Exception exception)
-            {
-                AppLogger.Debug("Retrying browser presentation", exception.Message);
-            }
-        }
-
-        AppLogger.Warning(
-            "Retrying browser presentation",
-            "The WebView document did not become ready after transient composition failures.");
     }
 
     private void ApplyOverlayWindowAppearance(bool osuMinimized)
@@ -1933,476 +1664,36 @@ public partial class MainWindow : Window
         });
     }
 
-    private async Task AdjustScaleAsync(int delta)
-    {
-        var entered = false;
-        try
-        {
-            await _overlayScaleGate.WaitAsync();
-            entered = true;
-            _overlayScaleUpdateInProgress = true;
-            if (_model is null)
-            {
-                return;
-            }
-
-            var currentPercent = Math.Clamp(_model.Settings.OverlayScalePercent, 50, 180);
-            var next = Math.Clamp(currentPercent + delta, 50, 180);
-            if (next == currentPercent)
-            {
-                return;
-            }
-
-            _model.Settings.OverlayScalePercent = next;
-            _model.SaveSettings();
-            UpdatePreviewScaleText();
-            if (_overlayMode)
-            {
-                // Give WebView the target viewport before replacing the
-                // presentation scripts. Otherwise CSS zoom is applied while
-                // the old viewport is still active and the first layout pass
-                // can clip the rightmost column.
-                PrepareOverlayClientSizeForScale(currentPercent, next);
-            }
-            await ApplyPresentationAsync();
-            if (_overlayMode)
-            {
-                await FitOverlayWindowToRenderedWidgetAsync();
-                SaveOverlayBounds();
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Adjusting overlay scale", exception);
-        }
-        finally
-        {
-            _overlayScaleUpdateInProgress = false;
-            if (entered)
-            {
-                _overlayScaleGate.Release();
-            }
-        }
-    }
-
-    private void QueueOverlayScaleAdjustment(int delta)
-    {
-        if (delta == 0)
-        {
-            return;
-        }
-
-        Interlocked.Add(ref _queuedOverlayScaleDelta, delta);
-        if (Interlocked.Exchange(ref _overlayScaleQueueRunning, 1) == 0)
-        {
-            _ = DrainOverlayScaleAdjustmentsAsync();
-        }
-    }
-
-    private async Task DrainOverlayScaleAdjustmentsAsync()
-    {
-        try
-        {
-            while (_overlayMode)
-            {
-                var delta = Interlocked.Exchange(ref _queuedOverlayScaleDelta, 0);
-                if (delta == 0)
-                {
-                    break;
-                }
-
-                await AdjustScaleAsync(delta);
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Applying queued overlay scale", exception);
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _overlayScaleQueueRunning, 0);
-            if (_overlayMode && Volatile.Read(ref _queuedOverlayScaleDelta) != 0 &&
-                Interlocked.Exchange(ref _overlayScaleQueueRunning, 1) == 0)
-            {
-                _ = DrainOverlayScaleAdjustmentsAsync();
-            }
-        }
-    }
-
-    private async void PreviewScaleDown_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await AdjustScaleAsync(-5);
-        }
-        catch (Exception exception) { AppLogger.Error("Decreasing preview scale", exception); }
-    }
-
-    private async void PreviewScaleUp_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            await AdjustScaleAsync(5);
-        }
-        catch (Exception exception) { AppLogger.Error("Increasing preview scale", exception); }
-    }
-
-    private async void Analysis_Click(object? sender, RoutedEventArgs e)
-    {
-        Navigate(AnalysisUrl);
-        await Task.CompletedTask;
-    }
-
-    private async void Replay_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        ReplayAnalysisRequest? replayRequest = null;
-        bool replayTerminalEventPublished = false;
-        try
-        {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-            {
-                Title = L("replay.import.title"),
-                AllowMultiple = false,
-                FileTypeFilter =
-                [
-                    new FilePickerFileType(L("replay.import.file_type"))
-                    {
-                        Patterns = ["*.osr"]
-                    }
-                ]
-            });
-            var file = files.FirstOrDefault();
-            if (file is null)
-            {
-                return;
-            }
-
-            await using var input = await file.OpenReadAsync();
-            using var buffer = new MemoryStream();
-            await input.CopyToAsync(buffer);
-            _replayAnalysisSession.Import(buffer.ToArray(), file.Name);
-            _model.SetStatus(UiText.Format("replay.import.selected", file.Name));
-
-            if (_headlessAnalysisController is null)
-            {
-                _model.SetStatus(L("replay.import.no_beatmap_source"));
-                return;
-            }
-
-            var beatmap = await _headlessAnalysisController.BeatmapSource.GetCurrentAsync();
-            OverlayRuntimeState runtime = _runtimeCoordinator.Current;
-            long beatmapGeneration = string.Equals(
-                    runtime.BeatmapId,
-                    beatmap.Identity.Id,
-                    StringComparison.Ordinal)
-                ? runtime.BeatmapGeneration
-                : 0;
-            replayRequest = _replayAnalysisSession.CreateRequest(beatmap, beatmapGeneration);
-            await _runtimeCoordinator.DispatchAsync(sequence => new ReplayAnalysisRequestStarted(
-                sequence,
-                replayRequest.RequestId,
-                replayRequest.BeatmapGeneration,
-                replayRequest.BeatmapId,
-                replayRequest.BeatmapHash));
-
-            AnalysisResult result;
-            try
-            {
-                result = await _replayAnalysisSession.AnalyzeAsync(replayRequest);
-            }
-            catch (OperationCanceledException)
-            {
-                await PublishReplayCancellationAsync(replayRequest, "Replay analysis was cancelled.");
-                replayTerminalEventPublished = true;
-                throw;
-            }
-            catch (ReplayAnalysisException exception)
-            {
-                await PublishReplayFailureAsync(replayRequest, exception.Code, exception.Message);
-                replayTerminalEventPublished = true;
-                throw;
-            }
-            catch (Exception exception)
-            {
-                await PublishReplayFailureAsync(replayRequest, "replay.unexpected", exception.Message);
-                replayTerminalEventPublished = true;
-                throw;
-            }
-
-            ReplayOverlaySnapshot? replaySnapshot = HeadlessSnapshotConverter.ToReplaySnapshot(result);
-            if (result.Outcome == AnalysisOutcome.Cancelled)
-            {
-                await PublishReplayCancellationAsync(
-                    replayRequest,
-                    result.Diagnostics.FirstOrDefault()?.Message);
-            }
-            else if (result.Outcome == AnalysisOutcome.Failed || replaySnapshot is null)
-            {
-                await PublishReplayFailureAsync(
-                    replayRequest,
-                    result.Diagnostics.FirstOrDefault()?.Code ?? "replay.analysis_failed",
-                    result.Diagnostics.FirstOrDefault()?.Message ?? "Replay analysis did not produce a result.");
-            }
-            else
-            {
-                await _runtimeCoordinator.DispatchAsync(sequence => new ReplayAnalysisCompleted(
-                    sequence,
-                    replayRequest.RequestId,
-                    replayRequest.BeatmapGeneration,
-                    replayRequest.BeatmapId,
-                    replayRequest.BeatmapHash,
-                    replaySnapshot));
-            }
-
-            replayTerminalEventPublished = true;
-            AppLogger.Info(
-                "Replay import",
-                $"file={file.Name}; outcome={result.Outcome}; metrics={result.Metrics.Count}; " +
-                $"replayData={replaySnapshot?.HasData.ToString() ?? "false"}; " +
-                $"columns={replaySnapshot?.Columns.Count.ToString() ?? "0"}");
-            var diagnostic = result.Diagnostics.FirstOrDefault();
-            if (result.Outcome == AnalysisOutcome.Success)
-            {
-                _model.SetStatus(UiText.Format("replay.import.success", file.Name));
-            }
-            else
-            {
-                _model.SetStatus(
-                    UiText.Format(
-                        "replay.import.failed",
-                        diagnostic?.Message ?? result.Outcome.ToString()));
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            if (replayRequest is not null && !replayTerminalEventPublished)
-            {
-                await PublishReplayCancellationAsync(replayRequest, "Replay analysis was cancelled.");
-            }
-        }
-        catch (ReplayAnalysisException exception)
-        {
-            if (replayRequest is not null && !replayTerminalEventPublished)
-            {
-                await PublishReplayFailureAsync(replayRequest, exception.Code, exception.Message);
-            }
-
-            AppLogger.Warning("Importing replay", exception.Message, exception);
-            _model.SetStatus(UiText.Format("replay.import.failed", exception.Message));
-        }
-        catch (Exception exception)
-        {
-            if (replayRequest is not null && !replayTerminalEventPublished)
-            {
-                await PublishReplayFailureAsync(replayRequest, "replay.unexpected", exception.Message);
-            }
-
-            AppLogger.Error("Importing replay", exception);
-            _model.SetStatus(UiText.Format("replay.import.failed", exception.Message));
-        }
-    }
-
-    private Task PublishReplayFailureAsync(
-        ReplayAnalysisRequest request,
-        string failureCode,
-        string? failureMessage)
-    {
-        return _runtimeCoordinator.DispatchAsync(sequence => new ReplayAnalysisRequestFailed(
-            sequence,
-            request.RequestId,
-            failureCode,
-            failureMessage,
-            request.BeatmapGeneration,
-            request.BeatmapId,
-            request.BeatmapHash));
-    }
-
-    private Task PublishReplayCancellationAsync(
-        ReplayAnalysisRequest request,
-        string? cancellationMessage)
-    {
-        return _runtimeCoordinator.DispatchAsync(sequence => new ReplayAnalysisRequestCancelled(
-            sequence,
-            request.RequestId,
-            cancellationMessage,
-            request.BeatmapGeneration,
-            request.BeatmapId,
-            request.BeatmapHash));
-    }
-
-    private void Dashboard_Click(object? sender, RoutedEventArgs e) => Navigate(BaseUrl + "/");
-
-    private async void Appearance_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_model is null)
-        {
-            return;
-        }
-
-        var dialog = new AppearanceDialog(_model.Settings);
-        dialog.PreviewChanged += AppearancePreviewChanged;
-        bool accepted;
-        try
-        {
-            accepted = await dialog.ShowDialog<bool>(this);
-        }
-        catch (Exception exception)
-        {
-            StopAppearancePreview();
-            AppLogger.Error("Opening overlay appearance dialog", exception);
-            return;
-        }
-        finally
-        {
-            dialog.PreviewChanged -= AppearancePreviewChanged;
-        }
-        StopAppearancePreview();
-        if (!accepted)
-        {
-            await ApplyPresentationAsync();
-            return;
-        }
-        if (dialog.OpenAnalyzerSettings)
-        {
-            var selectedAnalyzer = _presentation.ResolveAnalyzer(dialog.AnalyzerProviderId);
-            var settingsUri = selectedAnalyzer.GetSettingsUri(_tosuBaseUri);
-            if (settingsUri is not null)
-            {
-                Navigate(settingsUri.ToString());
-            }
-
-            return;
-        }
-        var analyzerChanged = !string.Equals(
-            _model.Settings.AnalyzerProviderId,
-            dialog.AnalyzerProviderId,
-            StringComparison.OrdinalIgnoreCase);
-        _model.Settings.AnalyzerProviderId = dialog.AnalyzerProviderId;
-        if (analyzerChanged)
-        {
-            _analyzerCoordinator?.Switch(_model.Settings.AnalyzerProviderId);
-        }
-
-        _model.Settings.OverlayLayoutMode = dialog.LayoutMode;
-        _model.Settings.OverlayPresetId = dialog.PresetId;
-        _model.Settings.OverlayScalePercent = dialog.ScalePercent;
-        _model.Settings.OverlayOpacityPercent = dialog.OpacityPercent;
-        _model.Settings.OverlayVisibilityPolicyOverride = dialog.VisibilityPolicy;
-        UpdatePreviewScaleText();
-        var restartForFullscreen = false;
-        if (_model.Settings.FullscreenOverlayEnabled && !ActiveAnalyzer.Descriptor.SupportsFullscreen)
-        {
-            if (_fullscreen.IsSupported)
-            {
-                _fullscreen.SetEnabled(false);
-            }
-
-            _model.Settings.FullscreenOverlayEnabled = false;
-            restartForFullscreen = true;
-        }
-        else if (_model.Settings.FullscreenOverlayEnabled)
-        {
-            _fullscreen.EnsureProfile(_model.Settings, ActiveAnalyzer.Descriptor, true);
-            restartForFullscreen = true;
-        }
-        _model.SaveSettings();
-        if (restartForFullscreen)
-        {
-            await _model.RestartAsync();
-        }
-
-        Navigate(AnalysisUrl);
-    }
-
-    private void AppearancePreviewChanged(LauncherSettings previewSettings)
-    {
-        if (_model is null || !ActiveAnalyzer.MatchesAnalysisUri(Browser.Source))
-        {
-            return;
-        }
-
-        _previewPresentationCancellation?.Cancel();
-        _previewPresentationCancellation?.Dispose();
-        var cancellation = new CancellationTokenSource();
-        _previewPresentationCancellation = cancellation;
-        _ = ApplyAppearancePreviewAsync(previewSettings, cancellation.Token);
-    }
-
-    private async Task ApplyAppearancePreviewAsync(LauncherSettings previewSettings, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await ApplyPresentationAsync(
-                previewSettings,
-                presentationOverlayMode: false,
-                updateFullscreen: false,
-                reportErrors: false,
-                cancellationToken);
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Applying live appearance preview", exception, userVisible: false);
-        }
-    }
-
-    private void StopAppearancePreview()
-    {
-        _previewPresentationCancellation?.Cancel();
-        _previewPresentationCancellation?.Dispose();
-        _previewPresentationCancellation = null;
-    }
-
-    private async void Mapping_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var dialog = new AnalysisMappingDialog();
-            var accepted = await dialog.ShowDialog<bool>(this);
-            if (!accepted)
-            {
-                return;
-            }
-
-            if (_headlessAnalysisController is null)
-            {
-                return;
-            }
-
-            await _headlessAnalysisController.ReloadConfigurationAsync();
-            var widgetCount = _headlessAnalysisController.CurrentConfiguration.Widgets.Length;
-            _model?.SetStatus(L("mapping.title") + ": " + widgetCount + " widget(s)");
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Opening analysis mapping dialog", exception);
-        }
-    }
-
-    private async void Help_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var dialog = new DocumentationDialog("overview");
-            await dialog.ShowDialog(this);
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Opening documentation", exception);
-        }
-    }
-
     private async void Restart_Click(object? sender, RoutedEventArgs e)
     {
-        if (_model is null)
+        if (_model is not { } model || _manualRestartInProgress || _recoveringWidget)
         {
             return;
         }
 
+        _manualRestartInProgress = true;
+        _widgetRecoveryTimer.Stop();
+        _widgetRecovery.Reset();
+        try
+        {
+            await RestartComponentsAsync(model);
+        }
+        catch (Exception exception)
+        {
+            AppLogger.Error("Restarting launcher components", exception);
+        }
+        finally
+        {
+            _manualRestartInProgress = false;
+            if (CanRecoverWidget() && _widgetRecovery.IsPending)
+            {
+                _widgetRecoveryTimer.Start();
+            }
+        }
+    }
+
+    private async Task RestartComponentsAsync(MainViewModel model)
+    {
         SetComponentPreparationState(_componentPreparationFailed);
         SetControlsEnabled(false);
         ShowMessagePage(L("dialog.prepare_tosu.title"), L("dialog.prepare_tosu.message"), false);
@@ -2411,12 +1702,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        await _model.RestartAsync();
-        var running = _model.Tosu.IsRunning;
+        await model.RestartAsync();
+        var running = model.Tosu.IsRunning;
         if (running)
         {
             SetComponentPreparationState(false);
-            _model.SetStatus(L("status.tosu_running"), true);
+            model.SetStatus(L("status.tosu_running"), true);
         }
         else
         {
@@ -2487,9 +1778,7 @@ public partial class MainWindow : Window
         _normalPosition = Position;
         _normalClientSize = ClientSize;
         _overlayMode = true;
-        CancelOverlayLayoutReconciliation();
         _overlayWidgetSized = false;
-        _overlayRenderedBaseHeight = null;
         _overlayPlayStateKnown = false;
         _overlayNativePlayStateKnown = false;
         _lastGameplayTraceBySource.Clear();
@@ -2504,13 +1793,9 @@ public partial class MainWindow : Window
         _lastNativePollBoundaryDiagnostic = string.Empty;
         _lastNativePollBoundaryDiagnosticAt = default;
         _overlaySuppressedByPolicy = false;
-        _overlayScaleUpdateInProgress = false;
-        Interlocked.Exchange(ref _queuedOverlayScaleDelta, 0);
         _overlayVisibilityPolicy = ResolveOverlayVisibilityPolicy();
         PostShadowRuntimeEvent(sequence => new VisibilityPolicyChanged(sequence, _overlayVisibilityPolicy));
         PostShadowRuntimeEvent(sequence => new OverlayModeChanged(sequence, true));
-        _overlayInteractive = false;
-        CancelOverlayGestures();
         Opacity = 1;
         Toolbar.IsVisible = false;
         RootGrid.RowDefinitions[0].Height = new GridLength(0);
@@ -2530,40 +1815,31 @@ public partial class MainWindow : Window
         RecreateOverlayBrowser();
         ApplyOverlayWindowAppearance(_overlayWindow.IsMinimized);
 
-        var requestedPreset = string.IsNullOrWhiteSpace(_model.Settings.OverlayPresetId) ||
-                              (_model.Settings.OverlayPresetId == "default" && _model.Settings.OverlayLayoutMode != "default")
-            ? _model.Settings.OverlayLayoutMode
-            : _model.Settings.OverlayPresetId;
-        var layout = OverlayPresentationService.NormalizeLayout(requestedPreset);
-        _overlayUsesAuthoritativeSize = layout != "custom";
+        var layout = OverlayPresentationService.ResolveLayout(_model.Settings);
         var scale = Math.Clamp(_model.Settings.OverlayScalePercent, 50, 180) / 100d;
-        var baseWidth = layout switch
-        {
-            "companella" => 900d,
-            "companella-replay" => 900d,
-            "companella-glass" => 920d,
-            "companella-radar" => 1080d,
-            _ => 900d
-        };
+        var baseWidth = OverlayPresentationService.GetBaseWidth(layout);
         var baseHeight = layout switch
         {
             // Companella reserves room for the difficulty timeline before
             // the first settled WebView measurement arrives.
             "companella" => 560d,
-            "companella-replay" => 760d,
-            "companella-glass" => 720d,
             "companella-radar" => 720d,
             _ => 700d
         };
-        var width = baseWidth * scale;
-        var height = baseHeight * scale;
-        ClientSize = new Size(width, height);
-        _overlayWidgetSized = _overlayUsesAuthoritativeSize;
-        var working = Screens.ScreenFromWindow(this)?.WorkingArea ?? Screens.Primary?.WorkingArea ?? new PixelRect(0, 0, 1920, 1080);
-        var savedVisible = _model.Settings.OverlayX > -30000 && _model.Settings.OverlayY > -30000;
-        Position = savedVisible
+        PixelPoint? savedPosition = _model.Settings.OverlayX > -30000 && _model.Settings.OverlayY > -30000
             ? new PixelPoint(_model.Settings.OverlayX, _model.Settings.OverlayY)
-            : new PixelPoint(working.Right - (int)Math.Ceiling(width * RenderScaling) - 18, working.Y + 18);
+            : null;
+        var savedScreen = savedPosition is { } saved ? Screens.ScreenFromPoint(saved) : null;
+        var workArea = savedScreen?.WorkingArea ?? GetOverlayWorkArea();
+        var dpiScale = savedScreen?.Scaling ?? RenderScaling;
+        var initialSize = OverlaySizingModel.FitSize(
+            new Size(baseWidth * scale, baseHeight * scale),
+            OverlaySizingModel.ViewportLimit(workArea, dpiScale));
+        ClientSize = initialSize;
+        _lastOverlayClientSize = initialSize;
+        var initialPosition = savedPosition ??
+            new PixelPoint(workArea.Right - (int)Math.Ceiling(initialSize.Width * dpiScale) - 18, workArea.Y + 18);
+        Position = OverlaySizingModel.FitPosition(initialPosition, initialSize, initialSize, workArea, dpiScale);
         // Keep the native HWND alive while applying Avalonia chrome/size changes
         // that may recreate it. Synchronize visibility and native state only on
         // the final handle so a hidden window is not lost during recreation.
@@ -2575,12 +1851,6 @@ public partial class MainWindow : Window
         UpdateOverlayVisibility();
         BrowserHost.Child = Browser;
         Navigate(AnalysisUrl);
-        // The first WebView2 composition/layout pass can complete after
-        // NavigationCompleted (especially while the transparent HWND is being
-        // recreated). Keep a small, cancellable reconciliation window so the
-        // initial overlay does not depend on a user resize to receive the
-        // final card bounds.
-        ScheduleOverlayLayoutReconciliation();
     }
 
     private void LeaveOverlayMode()
@@ -2591,13 +1861,11 @@ public partial class MainWindow : Window
         }
 
         SaveOverlayBounds();
-        CancelOverlayLayoutReconciliation();
-        _overlayInteractive = false;
-        CancelOverlayGestures();
         // Mark the Avalonia side as launcher mode before native teardown so
         // controller callbacks from clearing minimized/focus state cannot
         // re-enter overlay visibility or transparency logic.
         _overlayMode = false;
+        _lastOverlayClientSize = null;
         // Release the native click-through/disabled state before detaching the
         // overlay WebView. Detaching a protected child HWND can otherwise leave
         // the restored launcher top-level HWND disabled until the next native
@@ -2616,8 +1884,6 @@ public partial class MainWindow : Window
         BrowserHost.IsHitTestVisible = true;
         TransparencyLevelHint = new[] { WindowTransparencyLevel.None };
         _overlayWidgetSized = false;
-        _overlayUsesAuthoritativeSize = false;
-        _overlayRenderedBaseHeight = null;
         _overlayPlayStateKnown = false;
         _overlayNativePlayStateKnown = false;
         _lastGameplayTraceBySource.Clear();
@@ -2631,21 +1897,19 @@ public partial class MainWindow : Window
         _lastNativePollBoundaryDiagnostic = string.Empty;
         _lastNativePollBoundaryDiagnosticAt = default;
         _overlaySuppressedByPolicy = false;
-        _overlayScaleUpdateInProgress = false;
-        Interlocked.Exchange(ref _queuedOverlayScaleDelta, 0);
         Volatile.Write(ref _overlayNativeDragPending, 0);
         _overlayVisibilityPolicy = OverlayVisibilityPolicy.Always;
         PostShadowRuntimeEvent(sequence => new VisibilityPolicyChanged(sequence, _overlayVisibilityPolicy));
         PostShadowRuntimeEvent(sequence => new OverlayModeChanged(sequence, false));
         Opacity = 1;
         Toolbar.IsVisible = true;
-        RootGrid.RowDefinitions[0].Height = new GridLength(150);
+        RootGrid.RowDefinitions[0].Height = GridLength.Auto;
         SystemDecorations = SystemDecorations.Full;
         CanResize = true;
         Topmost = false;
         ShowInTaskbar = true;
         MinWidth = 650;
-        MinHeight = 740;
+        MinHeight = 550;
         Position = _normalPosition;
         ClientSize = _normalClientSize;
         SetOverlayWindowVisibility(true);
@@ -2697,270 +1961,75 @@ public partial class MainWindow : Window
         });
     }
 
-    private void ResizeOverlayToWidget(int physicalWidth, int physicalHeight)
+    private PixelRect GetOverlayWorkArea() =>
+        Screens.ScreenFromWindow(this)?.WorkingArea ?? Screens.Primary?.WorkingArea ?? new PixelRect(0, 0, 1920, 1080);
+
+    private void ApplyOverlayGeometry(OverlayGeometry geometry)
     {
-        if (!_overlayMode || _overlayScaleUpdateInProgress ||
-            physicalWidth is < 120 or > 2400 || physicalHeight is < 80 or > 3200)
+        if (_model is null || _isClosing)
         {
             return;
         }
 
-        if (_overlayInteractive)
+        _lastOverlayGeometrySequence = geometry.Sequence;
+        var target = geometry.ClientSize;
+        var previous = _lastOverlayClientSize ?? ClientSize;
+        var position = OverlaySizingModel.FitPosition(
+            Position, previous, target, GetOverlayWorkArea(), RenderScaling, geometry.Direction);
+        _lastOverlayClientSize = target;
+        if (ClientSize != target)
         {
-            // In the interactive overlay the size report can briefly contain
-            // the previous width while the browser is reflowing. Do not let
-            // that stale width change the native window; a report with the
-            // current width can still carry a real height change.
-            var currentPhysicalWidth = ClientSize.Width * RenderScaling;
-            if (Math.Abs(physicalWidth - currentPhysicalWidth) > 8)
-            {
-                return;
-            }
-
-            physicalWidth = (int)Math.Round(currentPhysicalWidth);
+            ClientSize = target;
         }
 
-        var position = Position;
-        var targetSize = new Size(physicalWidth / RenderScaling, physicalHeight / RenderScaling);
-        if (_model is not null)
+        if (Position != position)
         {
-            var scale = Math.Clamp(_model.Settings.OverlayScalePercent, 50, 180) / 100d;
-            _overlayRenderedBaseHeight = targetSize.Height / scale;
+            Position = position;
         }
 
-        const double sizeTolerance = 2.0;
-        if (Math.Abs(ClientSize.Width - targetSize.Width) <= sizeTolerance &&
-            Math.Abs(ClientSize.Height - targetSize.Height) <= sizeTolerance)
+        _model.Settings.OverlayScalePercent = geometry.ScalePercent;
+        if (geometry.Commit)
+        {
+            SaveOverlayBounds();
+        }
+
+        if (!_overlayWidgetSized)
         {
             _overlayWidgetSized = true;
             UpdateOverlayVisibility();
-            return;
         }
-
-        ClientSize = targetSize;
-        Position = position;
-        _overlayWidgetSized = true;
-        UpdateOverlayVisibility();
-        SaveOverlayBounds();
     }
 
-    private void PrepareOverlayClientSizeForScale(int currentScalePercent, int nextScalePercent)
+    private async void UpdateOverlayViewport()
     {
-        if (!_overlayMode || _model is null || ClientSize.Width <= 0 || ClientSize.Height <= 0)
+        if (!_overlayMode || _isClosing || _activeOverlayLayoutId == 0)
         {
             return;
         }
 
-        var currentScale = Math.Clamp(currentScalePercent, 50, 180) / 100d;
-        var nextScale = Math.Clamp(nextScalePercent, 50, 180) / 100d;
-        var requestedPreset = string.IsNullOrWhiteSpace(_model.Settings.OverlayPresetId) ||
-                              (_model.Settings.OverlayPresetId == "default" && _model.Settings.OverlayLayoutMode != "default")
-            ? _model.Settings.OverlayLayoutMode
-            : _model.Settings.OverlayPresetId;
-        var layout = OverlayPresentationService.NormalizeLayout(requestedPreset);
-        var baseWidth = layout switch
-        {
-            "companella" => 900d,
-            "companella-replay" => 900d,
-            "companella-glass" => 920d,
-            "companella-radar" => 1080d,
-            _ => ClientSize.Width / currentScale
-        };
-        var baseHeight = _overlayRenderedBaseHeight ?? ClientSize.Height / currentScale;
-        var targetSize = new Size(
-            Math.Ceiling(baseWidth * nextScale),
-            Math.Ceiling(baseHeight * nextScale));
-        const double sizeTolerance = 2.0;
-        if (Math.Abs(ClientSize.Width - targetSize.Width) <= sizeTolerance &&
-            Math.Abs(ClientSize.Height - targetSize.Height) <= sizeTolerance)
+        var limit = OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), RenderScaling);
+        if (_overlayViewportLimit == limit)
         {
             return;
         }
 
-        var position = Position;
-        ClientSize = targetSize;
-        Position = position;
-    }
-
-    private void ScheduleOverlayLayoutReconciliation()
-    {
-        if (!_overlayMode || _isClosing)
-        {
-            return;
-        }
-
-        var cancellation = new CancellationTokenSource();
-        var previous = Interlocked.Exchange(
-            ref _overlayLayoutReconciliationCancellation,
-            cancellation);
-        previous?.Cancel();
-        var generation = Interlocked.Increment(ref _overlayLayoutReconciliationGeneration);
-        _ = ReconcileOverlayLayoutAsync(cancellation, generation);
-    }
-
-    private void CancelOverlayLayoutReconciliation()
-    {
-        Interlocked.Increment(ref _overlayLayoutReconciliationGeneration);
-        var cancellation = Interlocked.Exchange(
-            ref _overlayLayoutReconciliationCancellation,
-            null);
-        cancellation?.Cancel();
-    }
-
-    private async Task ReconcileOverlayLayoutAsync(
-        CancellationTokenSource cancellation,
-        long generation)
-    {
+        _overlayViewportLimit = limit;
+        var layoutId = _activeOverlayLayoutId;
         try
         {
-            // Use a few settled compositor frames instead of resizing on every
-            // telemetry update. The later passes cover slow WebView2 startup
-            // and the native HWND recreation that can happen on overlay entry.
-            foreach (var delay in new[] { 120, 420, 900, 1_600 })
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(delay), cancellation.Token);
-                if (cancellation.IsCancellationRequested ||
-                    generation != Volatile.Read(ref _overlayLayoutReconciliationGeneration) ||
-                    !_overlayMode ||
-                    _isClosing)
-                {
-                    return;
-                }
-
-                await FitOverlayWindowToRenderedWidgetAsync();
-            }
-        }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-        {
-            // Expected when leaving/re-entering overlay or replacing its WebView.
+            await Browser.InvokeScript(FormattableString.Invariant(
+                $"window.__overlayHostRuntime?.setViewportLimit({layoutId},{limit.Width},{limit.Height});"));
         }
         catch (Exception exception)
         {
-            AppLogger.Debug("Reconciling initial overlay layout", exception.Message);
-        }
-        finally
-        {
-            if (ReferenceEquals(
-                    Volatile.Read(ref _overlayLayoutReconciliationCancellation),
-                    cancellation))
+            if (_activeOverlayLayoutId == layoutId && _overlayViewportLimit == limit)
             {
-                Interlocked.CompareExchange(
-                    ref _overlayLayoutReconciliationCancellation,
-                    null,
-                    cancellation);
+                _overlayViewportLimit = null;
             }
 
-            cancellation.Dispose();
+            AppLogger.Debug("Updating overlay work area", exception.Message);
         }
     }
-
-    private async Task FitOverlayWindowToRenderedWidgetAsync()
-    {
-        if (!_overlayMode || _model is null)
-        {
-            return;
-        }
-
-        var entered = false;
-        try
-        {
-            await _presentationGate.WaitAsync();
-            entered = true;
-            // A scale change can leave the browser one layout frame behind the
-            // Avalonia SizeChanged event. Force a reflow and measure twice: the
-            // second pass observes the final width after the first ClientSize
-            // update, preventing the rightmost widget from being clipped.
-            for (var pass = 0; pass < 2; pass++)
-            {
-                await Browser.InvokeScript("window.dispatchEvent(new Event('resize'));");
-                await Task.Delay(pass == 0 ? 50 : 40);
-                var result = await Browser.InvokeScript(
-                    "(function(){var card=document.querySelector('[data-overlay-host-root]');" +
-                    "if(!card)return null;var r=card.getBoundingClientRect();" +
-                    "return JSON.stringify({width:r.width,height:r.height});})()");
-                if (!TryReadRenderedOverlaySize(result, out var targetSize))
-                {
-                    return;
-                }
-
-                var scale = Math.Clamp(_model.Settings.OverlayScalePercent, 50, 180) / 100d;
-                _overlayRenderedBaseHeight = targetSize.Height / scale;
-                var position = Position;
-                const double sizeTolerance = 2.0;
-                if (Math.Abs(ClientSize.Width - targetSize.Width) > sizeTolerance ||
-                    Math.Abs(ClientSize.Height - targetSize.Height) > sizeTolerance)
-                {
-                    ClientSize = targetSize;
-                    Position = position;
-                }
-
-                _overlayWidgetSized = true;
-                UpdateOverlayVisibility();
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Fitting overlay window to rendered widget", exception, userVisible: false);
-        }
-        finally
-        {
-            if (entered)
-            {
-                _presentationGate.Release();
-            }
-        }
-    }
-
-    private static bool TryReadRenderedOverlaySize(string? json, out Size size)
-    {
-        size = default;
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var outer = JsonDocument.Parse(json);
-            if (outer.RootElement.ValueKind == JsonValueKind.String)
-            {
-                var innerJson = outer.RootElement.GetString();
-                if (string.IsNullOrWhiteSpace(innerJson))
-                {
-                    return false;
-                }
-
-                using var inner = JsonDocument.Parse(innerJson);
-                return TryReadRenderedOverlaySize(inner.RootElement, out size);
-            }
-
-            return TryReadRenderedOverlaySize(outer.RootElement, out size);
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static bool TryReadRenderedOverlaySize(JsonElement root, out Size size)
-    {
-        size = default;
-        if (root.ValueKind != JsonValueKind.Object ||
-            !root.TryGetProperty("width", out var widthElement) ||
-            !root.TryGetProperty("height", out var heightElement) ||
-            !widthElement.TryGetDouble(out var width) ||
-            !heightElement.TryGetDouble(out var height) ||
-            !double.IsFinite(width) || !double.IsFinite(height) ||
-            width is < 120 or > 2400 || height is < 80 or > 3200)
-        {
-            return false;
-        }
-
-        size = new Size(Math.Ceiling(width), Math.Ceiling(height));
-        return true;
-    }
-
-    private static bool IsCloseToPhysicalWidth(int actual, int expected) => Math.Abs(actual - expected) <= 3;
 
     private void SetOverlaySuppressedByPlay(bool isPlaying, bool? isPaused)
     {
@@ -3032,6 +2101,7 @@ public partial class MainWindow : Window
         }
 
         _shadowPresentationReady = ready;
+        RefreshWidgetPngButton();
         UpdateOverlaySurfaceLiveness();
         PostShadowRuntimeEvent(sequence => new PresentationAvailabilityChanged(
             sequence,
@@ -3070,6 +2140,11 @@ public partial class MainWindow : Window
         if (transition.Event is RealtimeTelemetryReceived realtimeEvent)
         {
             RequestHeadlessPollForRealtime(realtimeEvent.Telemetry);
+        }
+        else if (transition.Event is AnalysisRequestFailed failure)
+        {
+            ReportWidgetFailure(L("widget_error.analyzer"), $"{failure.FailureCode}: {failure.FailureMessage}",
+                restartAnalyzer: failure.FailureCode is "analysis_supervisor_unavailable" or "analysis_no_result");
         }
 
         OverlayRuntimeState previous = transition.Previous;
@@ -3141,7 +2216,8 @@ public partial class MainWindow : Window
                 .Where(static mod => !string.IsNullOrWhiteSpace(mod))
                 .Select(static mod => mod.Trim().ToUpperInvariant())
                 .OrderBy(static mod => mod, StringComparer.Ordinal));
-        string hint = string.Join('|', beatmapId, telemetry.Sample.BeatmapHash?.Trim() ?? string.Empty, mods);
+        string hint = string.Join('|', beatmapId, telemetry.Sample.BeatmapHash?.Trim() ?? string.Empty, mods,
+            telemetry.Sample.State == RealtimePlayState.Results ? "results" : string.Empty);
         if (string.Equals(hint, _lastHeadlessPollHint, StringComparison.Ordinal))
         {
             return;
@@ -3234,6 +2310,11 @@ public partial class MainWindow : Window
 
     private void ApplyNativeRealtimeTelemetry(RealtimeTelemetryUpdate telemetry)
     {
+        if (telemetry.Diagnostics.GameClient is { } client)
+        {
+            _model?.SetActiveGameClient(client);
+        }
+
         PostShadowRuntimeEvent(sequence => new RealtimeTelemetryReceived(sequence, telemetry));
         _overlayNativePlayStateKnown = true;
         bool? isPlaying = telemetry.Snapshot.State switch
@@ -3316,34 +2397,6 @@ public partial class MainWindow : Window
             }
         });
         return completion.Task;
-    }
-
-    private Task WriteFullscreenViewStateAsync(OverlayViewState viewState)
-    {
-        _fullscreen.WriteViewState(viewState);
-        return Task.CompletedTask;
-    }
-
-    private void SetFullscreenViewStatePresentation(bool enabled)
-    {
-        if (!enabled)
-        {
-            _presentationDelivery.SetFullscreenPresentationEnabled(false);
-            return;
-        }
-
-        _presentationDelivery.SetFullscreenPresentationEnabled(true);
-    }
-
-    private void SubmitCurrentFullscreenViewState()
-    {
-        OverlayRuntimeState runtime = _runtimeCoordinator.Current;
-        if (runtime.LatestRealtime is null && runtime.LatestAnalysis is null)
-        {
-            return;
-        }
-
-        _presentationDelivery.SubmitFullscreen(_runtimeCoordinator.CurrentViewState);
     }
 
     private async Task PublishNativePauseCoachSnapshotToBrowserCoreAsync(OverlayViewState viewState)
@@ -3479,13 +2532,8 @@ public partial class MainWindow : Window
             return OverlayVisibilityPolicy.Normalize(_model.Settings.OverlayVisibilityPolicyOverride);
         }
 
-        var requestedPreset = string.IsNullOrWhiteSpace(_model.Settings.OverlayPresetId) ||
-                              (_model.Settings.OverlayPresetId == "default" && _model.Settings.OverlayLayoutMode != "default")
-            ? _model.Settings.OverlayLayoutMode
-            : _model.Settings.OverlayPresetId;
-        var requestedLayout = OverlayPresentationService.NormalizeLayout(requestedPreset);
-        var effectivePresetId = requestedLayout == "custom" ? requestedPreset : requestedLayout;
-        return OverlayVisibilityPolicy.Normalize(_presetCatalog.Get(effectivePresetId).VisibilityPolicy);
+        var layout = OverlayPresentationService.ResolveLayout(_model.Settings);
+        return OverlayVisibilityPolicy.Normalize(_presetCatalog.Get(layout).VisibilityPolicy);
     }
 
     private void SaveOverlayBounds()
@@ -3502,60 +2550,6 @@ public partial class MainWindow : Window
         _model.SaveSettings();
     }
 
-    private async void Fullscreen_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_model is null || !_fullscreen.IsSupported || !ActiveAnalyzer.Descriptor.SupportsFullscreen)
-        {
-            return;
-        }
-
-        var enable = !_fullscreen.ReadEnabled(_model.Settings.FullscreenOverlayEnabled);
-        var confirmed = await ConfirmAsync(L("dialog.fullscreen.title"),
-            enable
-                ? L("dialog.fullscreen.enable")
-                : L("dialog.fullscreen.disable"));
-        if (!confirmed)
-        {
-            return;
-        }
-
-        try
-        {
-            _fullscreen.SetEnabled(enable);
-            _model.Settings.FullscreenOverlayEnabled = enable;
-            if (enable)
-            {
-                _model.Settings.FullscreenOverlayStyleVersion = 1;
-                _fullscreen.EnsureProfile(_model.Settings, ActiveAnalyzer.Descriptor, true);
-            }
-            _model.SaveSettings();
-            UpdateFullscreenButton();
-            await _model.RestartAsync();
-            if (enable)
-            {
-                Navigate(FullscreenEditorUrl);
-                await InfoAsync(L("dialog.fullscreen.enabled"),
-                    UiText.Format("dialog.fullscreen.enabled_message", ActiveAnalyzer.Descriptor.Name));
-            }
-            else
-            {
-                Navigate(AnalysisUrl);
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Configuring fullscreen overlay", exception);
-            await InfoAsync(L("dialog.configuration_error"), exception.Message);
-        }
-    }
-
-    private void UpdateFullscreenButton()
-    {
-        var enabled = _model?.Settings.FullscreenOverlayEnabled == true;
-        FullscreenButton.Content = enabled ? L("button.fullscreen_on") : L("button.fullscreen_off");
-        FullscreenButton.Background = new SolidColorBrush(Color.Parse(enabled ? "#2A7E5B" : "#59432A"));
-    }
-
     private async Task<bool> ConfirmAsync(string title, string message)
     {
         var dialog = new MessageDialog(title, message, L("button.yes"), L("button.no"));
@@ -3568,5 +2562,4 @@ public partial class MainWindow : Window
         await dialog.ShowDialog<bool>(this);
     }
 
-    private void Exit_Click(object? sender, RoutedEventArgs e) => Close();
 }

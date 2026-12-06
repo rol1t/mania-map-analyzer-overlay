@@ -1,4 +1,5 @@
 ﻿using System;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 
@@ -12,7 +13,12 @@ public sealed record HeadlessBeatmapKey(
     string StableKey,
     double Rate,
     string Mods,
-    int RawBeatmapLength);
+    int RawBeatmapLength,
+    double? FinalAccuracy = null,
+    double? FinalMsd = null,
+    TosuScoreJudgements? FinalJudgements = null,
+    string? FinalClient = null,
+    double? FinalOd = null);
 
 /// <summary>
 /// Immutable typed scene generation identity. It intentionally omits the raw

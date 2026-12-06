@@ -11,6 +11,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly SettingsStore _settingsStore;
     private string _status = UiText.Get("status.tosu_not_running");
     private bool _isRunning;
+    private string? _gameClient;
 
     public MainViewModel()
     {
@@ -56,6 +57,25 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     }
 
     public string TosuPath => Tosu.ExecutablePath ?? string.Empty;
+
+    public string ActiveGameClient => UiText.Format("launcher.active_client", _gameClient switch
+    {
+        "stable" => "osu!stable",
+        "lazer" => "osu!lazer",
+        "etterna" => "Etterna",
+        _ => "—"
+    });
+
+    internal void SetActiveGameClient(string? client)
+    {
+        if (!string.Equals(_gameClient, client, StringComparison.Ordinal))
+        {
+            _gameClient = client;
+            RefreshActiveGameClientLabel();
+        }
+    }
+
+    internal void RefreshActiveGameClientLabel() => OnPropertyChanged(nameof(ActiveGameClient));
 
     public async Task StartAsync()
     {

@@ -8,7 +8,13 @@
 public sealed record RealtimeSourceDiagnostics(
     string StateName,
     int? StateNumber,
-    bool? Paused);
+    bool? Paused)
+{
+    public string? GameClient
+    {
+        get; init;
+    }
+}
 
 /// <summary>
 /// One normalized realtime update delivered from an infrastructure adapter to

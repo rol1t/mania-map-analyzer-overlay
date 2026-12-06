@@ -267,6 +267,39 @@ html.overlay-layout-companella .overlay-comp-muted {
   color:#9297a8!important;
 }
 
+html.overlay-layout-companella .overlay-play-result:not([hidden]) {
+  display:block;
+  margin-top:8px;
+  padding:8px 12px;
+  border:1px solid rgba(147,219,190,.3);
+  border-radius:7px;
+  background:rgba(26,55,49,.82);
+  color:#d3eae2;
+  font-size:13px;
+}
+
+.overlay-play-result-rating {
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:4px 14px;
+}
+
+html:not(.overlay-layout-companella-radar) .overlay-play-dan,
+html:not(.overlay-layout-companella-radar) .overlay-play-accuracy {
+  display:none;
+}
+
+.overlay-play-result-label {
+  font-weight:600;
+}
+
+#overlay-play-result-value {
+  color:#b7f3da;
+  font-size:22px;
+  font-variant-numeric:tabular-nums;
+}
+
 html.overlay-layout-companella .overlay-comp-summary {
   grid-column:1!important;
   grid-row:3!important;
@@ -749,8 +782,18 @@ html.overlay-layout-companella .overlay-comp-summary-rating .overlay-comp-summar
   font-size:clamp(24px,var(--overlay-type-rating),34px)!important;
 }
 
-html.launcher-overlay-host {
+html.launcher-overlay-host:not(.launcher-transparent-overlay) {
   zoom:var(--overlay-host-scale);
+}
+
+html.launcher-transparent-overlay [data-overlay-host-root] {
+  position:fixed!important;
+  top:0!important;
+  left:0!important;
+  box-sizing:border-box!important;
+  transform:scale(var(--overlay-render-scale,var(--overlay-host-scale)))!important;
+  transform-origin:top left!important;
+  transition:none!important;
 }
 
 html.overlay-layout-companella {
@@ -879,4 +922,94 @@ html.overlay-layout-companella .overlay-comp-detail {
 html.overlay-layout-companella .overlay-difficulty-timeline {
   background:linear-gradient(180deg,rgba(14,31,40,.72),rgba(7,13,22,.66))!important;
   backdrop-filter:blur(8px)!important;
+}
+
+/* Reserve the same tracks for complete, partial, and pending chart data. */
+html.overlay-layout-companella .main-card[data-overlay-host-root] {
+  box-sizing:border-box!important;
+  height:588px!important;
+  min-height:588px!important;
+  max-height:588px!important;
+  grid-template-rows:32px 60px 92px 184px 148px!important;
+  grid-auto-rows:0!important;
+}
+
+html.overlay-layout-companella .main-card > #overlay-difficulty-timeline {
+  grid-column:1!important;
+  grid-row:5!important;
+}
+
+html.overlay-layout-companella:not(.overlay-layout-companella-radar) .overlay-play-result:not([hidden]) {
+  margin-top:4px;
+  padding:3px 10px;
+}
+
+html.overlay-layout-companella .main-card:has(> #overlay-difficulty-timeline:not([hidden])) > .overlay-host-details {
+  visibility:hidden;
+}
+
+html.overlay-layout-companella .main-card > .mode-tag-group {
+  position:absolute!important;
+}
+
+html.overlay-layout-companella.overlay-map-loading .main-card > #overlay-comp-chart,
+html.overlay-layout-companella.overlay-map-loading .main-card > #overlay-difficulty-timeline {
+  position:relative!important;
+  display:grid!important;
+  visibility:visible!important;
+  height:100%!important;
+  min-height:0!important;
+  box-sizing:border-box!important;
+  border-radius:7px;
+  background:rgba(34,38,53,.53)!important;
+}
+
+.overlay-map-loading .overlay-comp-summary-item > *,
+.overlay-map-loading #overlay-comp-chart > *,
+.overlay-map-loading #overlay-difficulty-timeline > *,
+.overlay-map-loading .overlay-host-details {
+  visibility:hidden!important;
+}
+
+.overlay-map-loading .overlay-comp-summary-item::before,
+.overlay-map-loading #overlay-comp-chart::before,
+.overlay-map-loading #overlay-difficulty-timeline::before {
+  content:"";
+  position:absolute;
+  inset:24% 18%;
+  border-radius:5px;
+  background:linear-gradient(105deg,#394053 15%,#4a536c 45%,#394053 70%);
+  background-size:220% 100%;
+  animation:overlay-skeleton-shimmer 1.4s ease-in-out 3;
+}
+
+.overlay-map-loading .overlay-comp-summary-item::before {
+  inset:36% 28% 36% 15%;
+}
+
+@keyframes overlay-skeleton-shimmer {
+  from { background-position:120% 0; }
+  to { background-position:-120% 0; }
+}
+
+.overlay-map-ready .overlay-comp-summary-item > *,
+.overlay-map-ready #overlay-comp-chart,
+.overlay-map-ready #overlay-difficulty-timeline {
+  animation:overlay-map-reveal 180ms ease-out;
+}
+
+@keyframes overlay-map-reveal {
+  from { opacity:.4; }
+  to { opacity:1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-map-loading .overlay-comp-summary-item::before,
+  .overlay-map-loading #overlay-comp-chart::before,
+  .overlay-map-loading #overlay-difficulty-timeline::before,
+  .overlay-map-ready .overlay-comp-summary-item > *,
+  .overlay-map-ready #overlay-comp-chart,
+  .overlay-map-ready #overlay-difficulty-timeline {
+    animation:none;
+  }
 }

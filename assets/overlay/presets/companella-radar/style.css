@@ -3,6 +3,13 @@ html.overlay-layout-companella-radar {
   --overlay-host-width:1080px;
 }
 
+html.overlay-layout-companella.overlay-layout-companella-radar .main-card[data-overlay-host-root] {
+  height:688px!important;
+  min-height:688px!important;
+  max-height:688px!important;
+  grid-template-rows:32px 20px 390px 150px!important;
+}
+
 html.overlay-layout-companella-radar .main-card {
   grid-template-columns:minmax(460px,1.05fr) minmax(0,1.45fr)!important;
   gap:12px 16px!important;
@@ -29,8 +36,17 @@ html.overlay-layout-companella-radar .status-row {
   grid-row:1!important;
 }
 
-html.overlay-layout-companella-radar .overlay-comp-meta {
-  grid-row:2!important;
+html.overlay-layout-companella-radar .main-card > .overlay-comp-meta {
+  display:contents!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-map {
+  position:relative;
+  grid-column:1 / -1;
+  grid-row:2;
+  z-index:1;
+  color:#c8cad4;
+  font-size:13px;
 }
 
 html.overlay-layout-companella-radar .overlay-comp-chart {
@@ -194,12 +210,123 @@ html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-
   font-size:43px!important;
 }
 
-html.overlay-layout-companella-radar .overlay-difficulty-timeline {
-  grid-column:1 / -1!important;
+html.overlay-layout-companella-radar .main-card > #overlay-difficulty-timeline {
+  grid-column:1!important;
   grid-row:4!important;
   height:150px!important;
   min-height:150px!important;
   max-height:150px!important;
   border-color:rgba(166,125,255,.28)!important;
   background:rgba(31,27,39,.66)!important;
+}
+
+html.overlay-layout-companella.overlay-layout-companella-radar .main-card > #overlay-difficulty-timeline,
+html.overlay-layout-companella.overlay-layout-companella-radar .main-card > .overlay-host-details {
+  grid-row:4!important;
+}
+
+html.overlay-layout-companella-radar .main-card .overlay-play-result:not([hidden]) {
+  position:relative;
+  z-index:2;
+  grid-column:2;
+  grid-row:4;
+  align-self:stretch;
+  display:grid;
+  align-content:start;
+  gap:6px;
+  min-width:0;
+  min-height:150px;
+  margin:0;
+  padding:9px 13px;
+  box-sizing:border-box;
+  border-color:rgba(101,204,177,.32);
+  background:linear-gradient(155deg,rgba(29,46,52,.91),rgba(24,24,37,.82));
+}
+
+.overlay-layout-companella-radar .overlay-play-result-head {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px 16px;
+}
+
+.overlay-layout-companella-radar .overlay-play-result-rating,
+.overlay-layout-companella-radar .overlay-play-dan:not([hidden]) {
+  display:grid;
+  justify-items:start;
+  gap:2px;
+}
+
+.overlay-layout-companella-radar .overlay-play-result-label {
+  color:#c4d4da;
+  font-size:11px;
+  line-height:1.2;
+}
+
+.overlay-layout-companella-radar #overlay-play-result-value,
+.overlay-layout-companella-radar #overlay-play-dan-value {
+  font-size:21px;
+  line-height:1.15;
+}
+
+.overlay-layout-companella-radar #overlay-play-dan-value {
+  color:#e3d7fc;
+}
+
+.overlay-layout-companella-radar #overlay-play-result-details {
+  font-size:11px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy:not([hidden]) {
+  display:grid;
+  gap:2px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-plot {
+  display:grid;
+  grid-template-columns:35px minmax(0,1fr);
+  gap:5px;
+  height:42px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-scale,
+.overlay-layout-companella-radar .overlay-play-accuracy-times {
+  display:flex;
+  justify-content:space-between;
+  color:#b1c5ce;
+  font-size:10px;
+  line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-scale {
+  flex-direction:column;
+  align-items:flex-end;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-times {
+  margin-left:40px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-plot svg {
+  width:100%;
+  height:100%;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-grid {
+  fill:none;
+  stroke:rgba(205,229,243,.18);
+  vector-effect:non-scaling-stroke;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-line {
+  fill:none;
+  stroke:#a2e9cc;
+  stroke-linejoin:round;
+  stroke-width:1.6px;
+  vector-effect:non-scaling-stroke;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-area {
+  fill:rgba(112,213,178,.14);
 }

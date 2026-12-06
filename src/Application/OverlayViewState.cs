@@ -52,6 +52,11 @@ public sealed record OverlayViewState
 
     public string BeatmapId { get; init; } = string.Empty;
 
+    public bool AnalysisPending
+    {
+        get; init;
+    }
+
     public BeatmapSnapshot Beatmap { get; init; } = new();
 
     public GameplaySnapshot Gameplay { get; init; } = new();

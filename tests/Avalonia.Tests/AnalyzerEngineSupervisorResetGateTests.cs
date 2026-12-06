@@ -83,6 +83,45 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     }
 
     [Fact]
+    public async Task RetriesWorkerCrashDuringStartupWithoutManualRestart()
+    {
+        CreatePackage();
+        var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
+        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
+        var host = new TrackingFakeScriptHost();
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host,
+            diagnosticSink: _diagnosticSink, deploymentDirectory: _deploymentDirectory);
+        var timeout = TimeSpan.FromSeconds(5);
+
+        var start = supervisor.StartAsync();
+        var firstBootstrap = await WaitForScriptWithTimeoutAsync(host, timeout);
+        host.Publish(AnalyzerEngineScriptBridge.NativeMessagePrefix + JsonSerializer.Serialize(new
+        {
+            protocol = "test.headless",
+            protocolVersion = 1,
+            type = "runtime.ready",
+            status = "error",
+            error = new
+            {
+                code = "WORKER_CRASHED",
+                message = "Worker was terminated."
+            }
+        }));
+
+        var secondBootstrap = await WaitForScriptWithTimeoutAsync(host, timeout);
+        Assert.NotEqual(firstBootstrap, secondBootstrap);
+        Assert.Equal(AnalyzerEngineSupervisorStatus.Bootstrapping, supervisor.CurrentState.Status);
+        host.Publish(ReadyMessage());
+        var probe = await WaitForScriptWithTimeoutAsync(host, timeout);
+        host.Publish(ResultMessage(ReadCorrelationId(probe), "ok", """{"difficulty.star":{"id":"difficulty.star","value":5.0}}"""));
+
+        var state = await WaitWithTimeoutAsync(start, timeout);
+        Assert.True(state.IsReady);
+        Assert.False(state.IsFallback);
+        Assert.Contains(state.Diagnostics, diagnostic => diagnostic.Code == "WORKER_CRASHED");
+    }
+
+    [Fact]
     public async Task NotifyDuringDeploying_IsIgnored()
     {
         var packageDirectory = CreatePackage();

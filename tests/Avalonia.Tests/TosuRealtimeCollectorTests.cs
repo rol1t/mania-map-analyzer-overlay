@@ -13,6 +13,20 @@ public sealed class TosuRealtimeCollectorTests
     private static readonly DateTimeOffset _start = new(2026, 8, 23, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
+    [InlineData("""{ "client": "lazer", "game": { "focused": true } }""", "lazer")]
+    [InlineData("""{ "client": "stable" }""", "stable")]
+    [InlineData("""{ "client": "etterna" }""", "etterna")]
+    [InlineData("""{ "settings": { "client": { "version": "b20240121cuttingedge" } } }""", "stable")]
+    [InlineData("""{ "client": "unknown" }""", null)]
+    public void ReportsTheActiveGameClientFromTelemetry(string payload, string? expected)
+    {
+        var update = NewCollector().Process(Raw(payload), receivedAt: _start);
+
+        Assert.NotNull(update);
+        Assert.Equal(expected, update.Diagnostics.GameClient);
+    }
+
+    [Theory]
     [InlineData("native-http")]
     [InlineData("websocket")]
     public void LazerPlayPauseUsesFullTosuPayloadAndKeepsSession(string source)

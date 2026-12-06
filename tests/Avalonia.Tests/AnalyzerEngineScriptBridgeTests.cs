@@ -45,18 +45,24 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         var bootstrap = await _host.WaitForScriptAsync();
 
         Assert.Contains("const documentUrl =", bootstrap);
-        Assert.Contains("const runtimeUrl = new URL(\"/ManiaMapAnalyzerOverlay/engines/test-headless/runtime.mjs\", documentUrl).href", bootstrap);
+        Assert.Contains("script.src = createModuleUrl(\"runtime.mjs\")", bootstrap);
+        Assert.Contains("const workerUrl = createModuleUrl(\"worker.mjs\")", bootstrap);
         Assert.Contains("script.type = \"module\"", bootstrap);
-        Assert.Contains("const runtimeSource =", bootstrap);
-        Assert.Contains("const protocolSource =", bootstrap);
-        Assert.Contains("const workerSource =", bootstrap);
-        Assert.Contains("const createModuleUrl =", bootstrap);
-        Assert.Contains("const protocolBlobUrl = createModuleUrl(protocolSource)", bootstrap);
-        Assert.Contains("revokeModuleUrls", bootstrap);
+        Assert.Contains("URL.revokeObjectURL", bootstrap);
+        Assert.DoesNotContain("/engines/test-headless/worker.mjs", bootstrap);
         Assert.DoesNotContain("data:text/javascript", bootstrap);
         Assert.Contains("__maniaMapAnalyzerOverlayHeadlessRuntimeModule", bootstrap);
         Assert.Contains("ManiaMapAnalyser", bootstrap);
         Assert.Contains("globalThis.location.href", bootstrap);
+        const string modulesMarker = "const modules = ";
+        var start = bootstrap.IndexOf(modulesMarker, StringComparison.Ordinal) + modulesMarker.Length;
+        var lineEnd = bootstrap.IndexOf('\n', start);
+        using var modules = JsonDocument.Parse(bootstrap[start..lineEnd].TrimEnd('\r', ';'));
+        var graph = modules.RootElement;
+        AssertImport("runtime.mjs", "./protocol.mjs", "protocol.mjs");
+        AssertImport("worker.mjs", "./score/rating.mjs", "score/rating.mjs");
+        AssertImport("score/rating.mjs", "../coefficients.mjs", "coefficients.mjs");
+        Assert.Empty(graph.GetProperty("coefficients.mjs").GetProperty("imports").EnumerateArray());
         _host.Publish(ReadyMessage());
 
         var requestScript = await _host.WaitForScriptAsync();
@@ -72,6 +78,15 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         Assert.Equal(0, result.Metrics["feature.zero"].Value.GetInt32());
         Assert.False(result.Metrics["feature.false"].Value.GetBoolean());
         Assert.Empty(_diagnosticSink.Entries);
+
+        void AssertImport(string modulePath, string specifier, string importedPath)
+        {
+            var module = graph.GetProperty(modulePath);
+            var import = Assert.Single(module.GetProperty("imports").EnumerateArray());
+            Assert.Equal(importedPath, import.GetProperty("path").GetString());
+            var source = module.GetProperty("source").GetString()!;
+            Assert.Equal(specifier, source[import.GetProperty("start").GetInt32()..import.GetProperty("end").GetInt32()]);
+        }
     }
 
     [Fact]
@@ -251,7 +266,7 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
 
         var first = deployer.Deploy(firstPackage, tosuDirectory);
         Assert.False(first.ReplacedExisting);
-        Assert.Equal("runtime-v1", File.ReadAllText(Path.Combine(first.TargetDirectory, "runtime.mjs")));
+        Assert.Equal(firstPackage.ReadRuntimeScript(), File.ReadAllText(Path.Combine(first.TargetDirectory, "runtime.mjs")));
 
         File.WriteAllText(Path.Combine(firstPackageDirectory, "runtime.mjs"), "runtime-v2");
         var secondPackage = Assert.Single(new AnalyzerEngineCatalog(_rootDirectory).Available());
@@ -274,8 +289,12 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
     {
         var packageDirectory = Path.Combine(_rootDirectory, directoryName);
         Directory.CreateDirectory(packageDirectory);
-        File.WriteAllText(Path.Combine(packageDirectory, "runtime.mjs"), "runtime-v1");
-        File.WriteAllText(Path.Combine(packageDirectory, "worker.mjs"), "worker");
+        Directory.CreateDirectory(Path.Combine(packageDirectory, "score"));
+        File.WriteAllText(Path.Combine(packageDirectory, "runtime.mjs"), "import './protocol.mjs'");
+        File.WriteAllText(Path.Combine(packageDirectory, "protocol.mjs"), "export const protocol = 'test'");
+        File.WriteAllText(Path.Combine(packageDirectory, "worker.mjs"), "import {\n    score\n} from \"./score/rating.mjs\"");
+        File.WriteAllText(Path.Combine(packageDirectory, "score", "rating.mjs"), "export { score } from '../coefficients.mjs'");
+        File.WriteAllText(Path.Combine(packageDirectory, "coefficients.mjs"), "export const score = 1");
         File.WriteAllText(Path.Combine(packageDirectory, "manifest.json"), """
             {
               "manifestSchemaVersion": 1,

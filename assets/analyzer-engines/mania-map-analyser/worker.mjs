@@ -10,6 +10,7 @@ import {
     isRecord,
 } from "./protocol.mjs";
 import { normalizePipelineResult } from "./normalizer.mjs";
+import { ratePlay, scoreGoalForPlay } from "./score-performance.mjs";
 
 const DEFAULT_PIPELINE_PATH = "js/pipeline/runAnalysisPipeline.js";
 const DEFAULT_RICE_ALGORITHM_PATH = "js/rework/sunnyAlgorithm.js";
@@ -270,8 +271,10 @@ async function handleAnalyze(message) {
             request.options,
             speedRate,
         );
+        const rawText = await resolveChartText(request);
+        throwIfStale(correlationId, job);
         let pipelineResult = await pipeline({
-            rawText: request.rawText,
+            rawText,
             estimatorAlgorithm: request.requestedAlgorithm,
             options: pipelineOptions,
             rate: speedRate,
@@ -282,7 +285,7 @@ async function handleAnalyze(message) {
 
         const timelineEnrichment = await enrichDifficultyTimelineGraphs(
             pipelineResult,
-            request,
+            { ...request, rawText },
             pipelineOptions,
         );
         throwIfStale(correlationId, job);
@@ -303,7 +306,45 @@ async function handleAnalyze(message) {
             diagnostics.push(...postProcessing.diagnostics);
         }
 
+        let performanceMsd = null;
+        if (Number.isFinite(request.options?.finalAccuracy)) {
+            try {
+                const summary = pipelineResult.parsedSummary ?? {};
+                const goal = scoreGoalForPlay({
+                    accuracy: request.options.finalAccuracy,
+                    counts: request.options.finalJudgements,
+                    client: request.options.finalClient,
+                    mods: request.mods,
+                    keyCount: summary.columnCount ?? pipelineResult.rework?.columnCount,
+                    holdRatio: summary.lnRatio ?? pipelineResult.rework?.lnRatio,
+                    od: request.options.finalOd ?? Number(rawText.match(/^OverallDifficulty\s*:\s*([\d.]+)/m)?.[1]),
+                    rate: speedRate,
+                });
+                if (goal !== null) {
+                    const { analyzeEtternaFromText } = await import(
+                        resolveModuleUrl(configuration.baseUrl, "js/ett/calc.js").toString()
+                    );
+                    const options = {
+                        musicRate: speedRate,
+                        etternaVersion: pipelineResult.ettResult?.etternaVersion ?? pipelineOptions.etternaVersion,
+                        keyOverride: pipelineOptions.keyOverride,
+                        cvtFlag: pipelineOptions.cvtFlag,
+                    };
+                    performanceMsd = await ratePlay(analyzeEtternaFromText, rawText, options, goal);
+                }
+            } catch (exception) {
+                diagnostics.push(createDiagnostic({
+                    code: "SCORE_MSD_FAILED",
+                    message: String(exception?.message ?? exception),
+                    stage: "etterna",
+                    severity: "warning",
+                }));
+            }
+            throwIfStale(correlationId, job);
+        }
+
         const normalized = normalizePipelineResult(pipelineResult, {
+            performanceMsd,
             requestedAlgorithm: request.requestedAlgorithm,
             includeRawResult: request.includeRawResult === true,
             companella,
@@ -354,6 +395,22 @@ async function handleAnalyze(message) {
             }),
         }));
     }
+}
+
+async function resolveChartText(request) {
+    const difficulty = request.options?.etternaChartDifficulty;
+    if (typeof difficulty !== "string" || request.rawText.includes("[HitObjects]")) {
+        return request.rawText;
+    }
+
+    const { convertSmSscToOsuText } = await import(
+        resolveModuleUrl(configuration.baseUrl, "js/parser/smSscToOsuConverter.js").toString()
+    );
+    return convertSmSscToOsuText({
+        text: request.rawText,
+        format: /#NOTEDATA/i.test(request.rawText) ? "ssc" : "sm",
+        difficulty: difficulty || null,
+    }).osuText;
 }
 
 async function loadPipeline() {

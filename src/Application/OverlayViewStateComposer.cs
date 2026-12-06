@@ -18,7 +18,7 @@ public static class OverlayViewStateComposer
 
         AnalysisSnapshot? analysis = runtime.LatestAnalysis;
         RealtimeAnalysisSnapshot? realtime = runtime.LatestRealtime;
-        string beatmapId = FirstNonEmpty(realtime?.BeatmapId, analysis?.Beatmap.Id, runtime.BeatmapId);
+        string beatmapId = FirstNonEmpty(realtime?.BeatmapId, runtime.BeatmapId, analysis?.Beatmap.Id);
         // The reducer intentionally retains the previous completed analysis
         // through transient song-select ids. Never project its difficulty or
         // skills onto a different realtime map while it is being retained.
@@ -27,6 +27,10 @@ public static class OverlayViewStateComposer
              string.IsNullOrWhiteSpace(beatmapId) ||
              string.Equals(analysis.Beatmap.Id, beatmapId, StringComparison.Ordinal));
         AnalysisSnapshot? presentationAnalysis = analysisMatchesBeatmap ? analysis : null;
+        var request = runtime.AnalysisRequest;
+        bool analysisPending = presentationAnalysis is null && !string.IsNullOrWhiteSpace(beatmapId) &&
+            (request is null || !string.Equals(request.BeatmapId, beatmapId, StringComparison.Ordinal) ||
+                request.Status is AnalysisRequestStatus.Running or AnalysisRequestStatus.Pending);
         ReplayOverlaySnapshot? replay = ResolveReplay(runtime, presentationAnalysis, beatmapId);
         var gameplay = runtime.GameplayStateKnown
             ? new GameplaySnapshot
@@ -49,6 +53,7 @@ public static class OverlayViewStateComposer
                     ? "headless"
                     : "application",
             BeatmapId = beatmapId,
+            AnalysisPending = analysisPending,
             Beatmap = presentationAnalysis?.Beatmap is { } beatmap &&
                       (string.IsNullOrWhiteSpace(beatmap.Id) || string.Equals(beatmap.Id, beatmapId, StringComparison.Ordinal))
                 ? beatmap

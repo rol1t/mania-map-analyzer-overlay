@@ -9,15 +9,11 @@
 
 ## Features
 
-- Automatic tosu and [ManiaMapAnalyser](https://github.com/LeoBlackMT/osumania_map_analyser) setup, compatibility checks, hash verification, and lifecycle management.
-- Works with osu!stable and osu!lazer; lazer compatibility offsets are checked during setup.
-- Live SR, BPM, Set/Map IDs, DAN/Reform estimate, numeric difficulty, LN%, key count, pattern bars, Etterna skills, difficulty graphs, and the optional Replay / Pause Coach cards.
-- Lightweight transparent overlay for windowed or borderless osu!, with automatic hiding while a map is being played.
-- Four readability-first translucent layouts with live preview: Default, Glass, Radar, and Replay, plus Custom CSS for user variants.
-- Resizable overlay with DPI-aware rendering; resize by dragging an edge/corner or with `Ctrl` + mouse wheel.
-- Optional tosu In-Game Overlay integration for osu!stable exclusive fullscreen on Windows.
-- Startup update checks for the launcher and bundled analysis components; settings and custom CSS are preserved.
-- English and Russian UI; choose a language from the selector. Language names and translations are loaded from `Assets/localization/manifest.json` and the referenced JSON files.
+- Live beatmap analysis for osu!stable, osu!lazer, and Etterna through the ManiaMapAnalyser desktop bridge.
+- Two widget skins, Default and Radar, with a live preview, MSD skillsets, dan estimates, and the difficulty timeline.
+- Score-specific MinaCalc rating after a completed osu!mania play. The displayed value is an estimate based on the final game accuracy and the played rate.
+- Transparent desktop widget with proportional resizing and automatic hiding during play.
+- Automatic tosu and ManiaMapAnalyser setup, update checks, and English and Russian launcher UI.
 
 ## Installation and first launch
 
@@ -45,303 +41,48 @@ Errors are shown in the launcher and written with their operation and full stack
 
 ## Overlay controls
 
-Use **Overlay** for windowed or borderless osu!. Use **Stable FS** only when osu!stable is running in exclusive fullscreen.
+Use **Overlay** to switch from the launcher preview to a floating widget for a windowed or borderless game.
 
 | Action | Control |
 |---|---|
 | Toggle click-through/input | `Ctrl+Shift+F9` |
 | Leave overlay mode | `Ctrl+Shift+F10` |
 | Move the widget | Drag the center while osu! is inactive and input is enabled |
-| Resize the widget | Drag an edge/corner while osu! is inactive, or hold `Ctrl` and use the mouse wheel |
+| Resize the widget | Drag an edge or corner while input is enabled, or use `Ctrl` + mouse wheel |
+
+The widget scales as you drag and fits within the current monitor's work area. It applies the saved scale again when there is enough room on the monitor.
 
 When osu! is inactive, the desktop overlay becomes an ordinary activatable edit window and appears in the taskbar/task switcher so WebView2 can receive drag and resize input reliably. When osu! is the active window, the overlay returns to a protected tool-window state and interaction is disabled so an accidental click cannot focus the widget or minimize the game. Disable the overlay when it is not needed to keep resource use low.
 
-For osu!stable exclusive fullscreen, enable **Stable FS**, confirm the tosu restart, and use tosu's in-game editor (`Ctrl+Shift+Space`) to position the official in-game overlay. The launcher applies the selected layout and scale to that overlay.
+## Skins
 
-## Appearance and CSS
+Select **Default** for skill bars or **Radar** for the skill chart. Both use the same analysis data. Older Radar settings continue to select Radar. Removed built-in and custom presets open with Default. The app leaves previously saved custom preset and CSS files on disk.
 
-Open **Appearance** to choose `Default`, `Glass`, `Radar`, `Replay`, or `Custom CSS`, then adjust the scale and opacity. Default is the balanced base layout, Glass uses a spacious two-column hierarchy, Radar presents the shared skill metrics as a map-shape chart beside large summary cards, and Replay adds large replay metrics plus a realtime Pause Coach block. The visual variants inherit one shared template and runtime, so they do not duplicate analysis logic. Settings saved with retired Horizontal, Focus, Neon, or standalone Pause Coach presets are migrated automatically. See [`docs/PAUSE_COACH.md`](docs/PAUSE_COACH.md) for telemetry provenance and limitations.
+Both skins display **Last play MSD** for the selected chart, with the saved play's accuracy and rate. The overlay remembers the most recent rated play for each chart across restarts, including plays at different rates. A play without a rating leaves the saved result in place. If there is no saved rating and the new play falls below the supported score goal, the results screen shows **Unavailable**. The chart's MSD is displayed separately in the difficulty summary.
 
-The same window has independent **Hide widget** checkboxes for menus/outside a map, active gameplay, and pause. Every combination is supported. Once applied, this user choice takes precedence over the selected preset's manifest policy; installations without an explicit choice continue to use `manifest.json`.
+Radar places the result beside the difficulty timeline. It also shows the estimated DAN for the play and a chart of cumulative in-game accuracy over map time when tosu recorded a trace. The graph and DAN are saved with the rated result. Results saved before these fields were added still display their original MSD, accuracy and rate. The compact Default result stays under the map title.
 
-Overlay visibility is configured per preset in `manifest.json`. Supported values are
-`always`, `outside-play`, `outside-only`, `during-play`, `during-and-paused`,
-`outside-and-during-play`, `paused-only`, and `never`. All shipped built-in presets use
-`outside-play`. User presets can override this value without changing application code. A preset may also declare `basePresetId` to inherit its template and prepend its base stylesheet before local overrides; inheritance cycles and missing bases are rejected.
+Each built-in skin reserves fixed space for its metrics, results and graphs, so switching maps keeps the window size at the selected scale. While analysis is pending, the metric and graph slots display loading placeholders. The launcher shows which active game client is supplying map data.
 
-To add or edit a language, add its JSON file and manifest entry under `Assets/localization`. UI code uses only localization keys, so changing a translation does not require recompiling the application.
+After a widget or analyzer error, the launcher queues recovery after one second. Click the error notification to copy its details. On Windows with WebView2, click **Copy PNG** in the launcher to copy the current widget card, including its charts and saved result. Press `Ctrl+V` in a chat or an image editor to paste it.
 
-For custom styling, open `overlay-custom.css` from the Appearance window. The editable copy is kept in the per-user application data directory and survives updates. Copy-ready examples are available in:
+For osu!mania the overlay converts final judgements to a score goal using Mania Tracker's published calibration and rates the chart at that goal with local MinaCalc. On 6–8K the goal uses ScoreV2 accuracy while the local engine remains MinaCalc.
 
-- [`docs/css/compact-companella-inspired.css`](docs/css/compact-companella-inspired.css) — compact wide card with cover-art tint and analysis bars.
-- [`docs/css/minimal-glass.css`](docs/css/minimal-glass.css) — minimal glass-style colors, borders, and typography.
+## Etterna
 
-CSS can restyle and rearrange existing analyser elements; it cannot add a new live data source. The built-in Companella preset supplies its additional summary cards directly. Useful selectors include `.card.main-card`, `.star-block`, `.cluster-item`, `.ett-skill-item`, `.body-graph-wrap`, and `.mode-tag`.
+1. Install the ManiaMapAnalyser desktop shell and its Etterna Lua bridge by following the [upstream bridge setup](https://github.com/LeoBlackMT/osumania_map_analyser/blob/main/docs/shell-guide.md).
+2. Start the desktop shell alongside this overlay. This overlay listens for Etterna chart selections on the local shell WebSocket on port 24061. Keep the overlay's tosu and ManiaMapAnalyser components running to host the analysis engine.
+3. Select an Etterna chart. The bridge supplies the selected difficulty and rate. The overlay uses the upstream SM/SSC converter and switches back to tosu when the Etterna source disconnects or reports that Etterna has exited.
 
-## Creating user presets
+For Etterna's own score-specific rating, set `MMA_ETTERNA_ROOT` to the absolute path of your Etterna installation before launching the overlay. Copy [mania_overlay_result.lua](assets/etterna/mania_overlay_result.lua) into both the `ScreenGameplay decorations` and `ScreenEvaluation decorations` folders of your Etterna theme. In each folder's `default.lua`, add `t[#t + 1] = LoadActor("mania_overlay_result.lua")` before `return t`. This reads the game's Overall SSR and Wife accuracy from each newly completed play. The packaged copy is under `Assets/etterna` in the overlay's extracted runtime assets.
 
-User presets are ordinary resource folders. Shipped presets are embedded in the single-file launcher and materialized in its versioned per-user runtime store; user presets remain separate and editable. The launcher discovers each `manifest.json`, reads the referenced HTML and CSS files, and uses the same package for the Appearance preview and the in-game overlay.
+## Mania Tracker ratings
 
-The **Custom CSS** option is a separate convenience path: it edits the global per-user `overlay-custom.css` file. A manifest-backed user preset is a self-contained package with its own name, template, stylesheet, and visibility policy. Use a user preset when you want to share a complete layout rather than only restyle the currently selected layout.
-
-### 1. Create the preset folder
-
-Create one folder per preset in the per-user data directory:
-
-| Platform | User preset directory |
-|---|---|
-| Windows | `%LOCALAPPDATA%\ManiaMapAnalyzerOverlay\presets` |
-| Linux | `$XDG_DATA_HOME/ManiaMapAnalyzerOverlay/presets`, or `~/.local/share/ManiaMapAnalyzerOverlay/presets` when `XDG_DATA_HOME` is not set |
-| macOS (not currently shipped) | `~/Library/Application Support/ManiaMapAnalyzerOverlay/presets` |
-
-For example, a Windows preset named `my-preset` has this layout:
-
-```text
-%LOCALAPPDATA%\ManiaMapAnalyzerOverlay\presets\my-preset\
-  manifest.json
-  template.html
-  style.css
-```
-
-The folder name is only an organizational convenience. The `id` in the manifest is the stable identity shown to the application. Keep it unique and use lowercase letters, numbers, and hyphens. A user preset with the same `id` as a shipped preset intentionally overrides that shipped preset, so use a new id unless overriding is what you want.
-
-The launcher reads built-in resources first and user resources afterwards. A malformed user preset is not silently accepted: the error and stack trace are written to `application.log`; if no valid resources are available, the Appearance window shows its missing-resources state instead of pretending that the preset loaded.
-
-### 2. Add `manifest.json`
-
-This is the smallest useful manifest:
-
-```json
-{
-  "id": "my-preset",
-  "name": "My Preset",
-  "description": "A compact custom layout.",
-  "template": "template.html",
-  "stylesheet": "style.css",
-  "visibilityPolicy": "always"
-}
-```
-
-The JSON reader accepts normal JSON plus comments and trailing commas. Paths are relative to the preset folder. Absolute paths and `..` path escapes are not valid preset resources and will not be loaded; keep every referenced file inside the preset directory.
-
-Manifest fields:
-
-| Field | Required | Description |
-|---|---:|---|
-| `id` | Yes | Stable unique identifier. It is used for selection and override matching. |
-| `name` | Yes* | English display name in the Appearance selector. |
-| `nameRu` | No | Russian display name. The English `name` is used as a fallback. |
-| `description` | No | English description shown below the selector. |
-| `descriptionRu` | No | Russian description, with the English description as fallback. |
-| `template` | No | Relative HTML file; defaults to `template.html`. |
-| `stylesheet` | No | Relative CSS file; defaults to `style.css`. |
-| `requiredCssMarker` | No | Literal text that must occur in the stylesheet. Useful for detecting an incomplete or wrong CSS file. |
-| `visibilityPolicy` | No | Controls when the overlay is visible; defaults to `always`. See the table below. |
-| `script` | No | Reserved metadata. Preset JavaScript is not executed by the current runtime. |
-| `requiresScriptPermission` | No | Reserved metadata for a future trusted-script permission flow; it does not enable scripts today. |
-| `supportsFullscreen` | No | Compatibility metadata. The active analyser/host controls fullscreen support in the current release. |
-| `minWidth`, `minHeight` | No | Package metadata reserved for future layout constraints; current resizing is controlled by the launcher. |
-
-`requiredCssMarker` is a literal substring check, not a CSS selector parser. For example, set it to `html.launcher-overlay-host .my-preset` and keep that exact text in `style.css`.
-
-The catalog rejects a manifest with an empty `id`. It is also important to provide a non-empty `name`: the current JSON parser tolerates a missing name, but the selector then has no useful display label.
-
-### 3. Define the HTML template
-
-The template contains static markup that is inserted into the existing analyser card. Only top-level elements carrying `data-overlay-preset-node` are inserted. Other top-level elements are ignored, which prevents an accidental document wrapper from replacing the host page.
-
-```html
-<section class="my-preset" data-overlay-preset-node>
-  <header class="my-preset__header">
-    <strong class="my-preset__title">Custom analysis</strong>
-    <span class="my-preset__hint">Live values stay in the analyser card</span>
-  </header>
-
-  <div class="my-preset__body">
-    <!-- Use CSS to position or restyle the existing analyser elements. -->
-  </div>
-</section>
-```
-
-Important template rules:
-
-- The source analyser card (`.main-card`) remains the host. A user template adds marked nodes; it does not automatically replace the source analyser DOM.
-- `data-overlay-preset-node` is required on every top-level node that should be inserted. Put nested content inside that node.
-- `data-overlay-slot="source-card"` is currently informational only; it does not provide a separate slot API.
-- Inline `<script>` elements and scripts referenced from the template do not execute. Do not depend on template JavaScript for rendering or data access.
-- Keep IDs and classes unique to the preset. The launcher removes previously inserted preset nodes before applying a new preset, so stale marked nodes are not retained.
-- Use semantic HTML and avoid large images or animated backgrounds if the overlay must run on a low-end PC.
-
-### 4. Style the template with `style.css`
-
-The complete stylesheet is loaded as an external resource. It is never generated from a C# string, so users can inspect, version, and share it. The following root classes are supplied by the launcher:
-
-| Selector | Meaning |
-|---|---|
-| `html.launcher-overlay-host` | The overlay document root. Use this as the safest scope for preset rules. |
-| `html.launcher-transparent-overlay` | Present while the transparent in-game overlay host is active. |
-| `html.overlay-osu-focused` | Present while osu! is the active window. |
-| `html.overlay-layout-companella` | The Default, Glass, or Radar built-in layout. |
-| `html.overlay-layout-companella-glass` | The Glass built-in layout. |
-| `html.overlay-layout-companella-radar` | The Radar built-in layout. |
-| `html.overlay-layout-companella-replay` | The Replay built-in layout. |
-| `html.overlay-layout-custom` | Any user preset id, or the `Custom CSS` layout. |
-
-The launcher also exposes `--overlay-host-scale` and `--overlay-preset-width`. Use responsive CSS instead of assuming one monitor size:
-
-```css
-html.launcher-overlay-host .my-preset {
-  box-sizing: border-box;
-  width: min(100%, var(--overlay-preset-width, 760px));
-  min-width: 0;
-  padding: clamp(8px, 1.2vw, 18px);
-  font-size: clamp(12px, 1.25vw, 20px);
-  color: #f4f7ff;
-  background: rgb(12 18 30 / 84%);
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 12px;
-}
-
-html.launcher-overlay-host .my-preset__header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35em 0.8em;
-  align-items: baseline;
-}
-
-html.launcher-overlay-host .my-preset__title {
-  font-size: clamp(16px, 1.8vw, 28px);
-}
-
-html.launcher-overlay-host .my-preset__hint {
-  opacity: 0.72;
-  font-size: clamp(11px, 1.05vw, 16px);
-}
-```
-
-The analyser's own stylesheet can be more specific than a user rule. Scope rules to `html.launcher-overlay-host` and use `!important` only where necessary. Useful current source-card selectors include `.card.main-card`, `.star-block`, `.star-value`, `.star-meta`, `.cluster-item`, `.cluster-track`, `.cluster-fill`, `.ett-skill-item`, `.ett-skill-track`, `.ett-skill-fill`, `.body-graph-wrap`, `.mode-tag-group`, and `.mode-tag`. These selectors belong to the active analyser and may change when the analyser changes; keep source-specific rules isolated and prefer your own `.my-preset__*` classes for new structure.
-
-The preset folder is not mounted as a web server. A relative `url(...)` in injected CSS is resolved by the analyser document, not automatically beside `style.css`. Prefer gradients, data URIs, or the runtime cover variable used by Companella (`--overlay-comp-cover`) instead of assuming that a neighboring image file can be loaded by a relative URL.
-
-### 5. Visibility policies
-
-Set `visibilityPolicy` in the manifest to choose when a preset is displayed:
-
-| Value | Visible when |
-|---|---|
-| `always` | The launcher/overlay host is available. |
-| `outside-play` | No map is actively playing, including the song-selection/menu state and the paused state. |
-| `outside-only` | Only the menu/song-selection state; hidden during play and pause. |
-| `during-play` | A map is actively playing and is not paused. |
-| `during-and-paused` | Any active attempt, including pause; hidden in menus. |
-| `outside-and-during-play` | Menus and active gameplay; hidden only on pause. |
-| `paused-only` | A map is playing and paused. |
-| `never` | Never shown. Useful for disabling a preset without deleting its files. |
-
-Visibility is evaluated from the analyser-neutral gameplay snapshot (`isPlaying` and `isPaused`). A minimized osu! window is treated as an editing state, so the overlay remains visible regardless of the selected policy. Focus state controls interaction and click-through behavior, not this policy decision. All shipped built-in presets use `outside-play`. The Appearance checkboxes store a user override; without one, a user preset can choose a different policy without changing application code. Unknown values are normalized to `always`; inspect `application.log` when diagnosing an unexpected visibility result.
-
-Until the first gameplay snapshot arrives, the desktop overlay stays visible for every policy except `never`. This keeps the edit surface available while tosu is starting or temporarily unavailable; the configured policy is applied as soon as a valid gameplay state is received.
-
-### 6. Live data and the built-in preset renderer
-
-The application keeps analyser integration behind a versioned, domain-level snapshot. The snapshot can contain beatmap metadata, gameplay state, star rating, LN percentage, key count, rank estimates, skill metrics, an optional `replay` block, and an optional realtime `pauseCoach` block. A preset should not read the tosu WebSocket or ManiaMapAnalyser DOM directly.
-
-For reference, the normalized domain fields are grouped as follows: `beatmap` (`id`, `setId`, artist, title, version, mapper, BPM, OD, HP, and background URL), `gameplay` (`state`, `isPlaying`, `isPaused`, `isFocused`), `difficulty` (third-party star estimate, estimator provider and actual algorithm, unit, LN percentage, and keys), `ranks` (system id, label, display value, and numeric value), `skills` (id, label, display value, normalized value, and detail), `replay` (UR, mean/median/SD, early/late, per-column bias/UR, sections, and pattern insights; see below), and `pauseCoach` (session state, data quality, bounded recent/overall metrics, reconstructed recent section, evidence-backed insights and diagnostics; per-column and canonical live pattern data remain explicitly unavailable unless Tosu supplies reliable correlation). Star estimates are not produced by osu!'s official difficulty calculator; the built-in cards show the actual selected analyzer algorithm beside the value. These fields describe the application contract; arbitrary user templates cannot bind to them directly until a renderer exposes a specific element or API.
-
-The built-in preset family updates a fixed set of IDs. Those IDs are:
-
-```text
-overlay-summary-star
-overlay-summary-star-meta
-overlay-summary-bpm
-overlay-summary-set
-overlay-summary-map
-overlay-summary-rc-dan
-overlay-summary-rc-dan-value
-overlay-summary-ln-dan
-overlay-comp-mapper
-overlay-comp-version
-overlay-comp-chart
-```
-
-The shipped `companella-replay` preset is a first-party duplicate of `companella` that adds replay integration as a reference implementation. Its additional live IDs are:
-
-```text
-overlay-replay              (container, visible in Replay; shows provisional placeholders before data)
-overlay-replay-ur           (replay.timing.ur)
-overlay-replay-score        (live play.score)
-overlay-replay-map-time     (live beatmap.time.live)
-overlay-replay-accuracy     (live play.accuracy)
-overlay-replay-mean         (replay.timing.meanMs)
-overlay-replay-median       (replay.timing.medianMs)
-overlay-replay-sample       (replay.timing.sampleCount)
-overlay-replay-earlylate    (early/late)
-overlay-replay-fidelity     (replay.fidelity.*)
-overlay-replay-columns      (per-column bias/UR, replay.column.{n}.*)
-overlay-replay-insights     (pattern insights, replay.pattern.* / replay.insights.*)
-```
-
-The replay block is `null` when no post-play `.osr` is available; the renderer keeps `overlay-replay` hidden in that case and falls back to map-only display. Live provisional telemetry (`TosuLiveReplaySource`) never populates per-column/LN fields.
-
-The same preset also hosts the provisional pause coach, rendered only when `snapshot.pauseCoach` is present. The renderer uses safe `textContent` and existing number formatting and keeps the block hidden when absent. Its stable IDs are:
-
-```text
-overlay-pause-coach         (container, hidden when snapshot.pauseCoach is absent)
-overlay-pause-status        (status/margin — fidelity + timing.timingMargin)
-overlay-pause-bias          (aggregate bias — timing.meanMs/driftMs)
-overlay-pause-ur            (aggregate UR — timing.unstableRate)
-overlay-pause-recent        (recent hit/miss — performance.recentHits/recentMisses)
-overlay-pause-insights      (aggregate insights — pauseCoach.insights.*)
-```
-
-The pause coach is strictly aggregate-only. It derives provisional timing from the latest `HitErrorArray` and cumulative judgement counts captured at the playing → paused transition; it never emits per-column, per-object, finger, or LN conclusions. Insights are conservative and require a minimum sample threshold. The exact post-play `.osr` replay remains authoritative for per-column, pattern, and LN analysis — do not treat the provisional aggregate as ground truth.
-
-Therefore:
-
-1. To create a Companella variant with live summary cards and charts, override the user preset with id `companella` and edit its template/CSS.
-2. To add replay analysis, duplicate `companella` as `companella-replay` (or copy its `overlay-replay` markup/CSS into your own preset) and keep the `overlay-replay-*` IDs listed above. The renderer populates them from `snapshot.replay` when `replay.*` metrics are present. With tosu running, the shipped preset shows provisional live score, map time, aggregate UR and recent timing data immediately; exact per-column/pattern/LN values require a post-play `.osr` import.
-3. To create a new id such as `my-preset` without replay, use CSS to rearrange and style the existing analyser card, or provide static additional markup. The current renderer does not populate arbitrary new IDs with snapshot values.
-4. A general user-defined renderer/plugin API is not part of this release. Do not assume that adding JavaScript to a manifest will create new live data fields.
-
-Live replay and pause-coach fields are intentionally provisional and aggregate-only. The adapter reads only documented tosu v2 fields: `beatmap.time.live`, `play.score`, `play.accuracy`, `play.unstableRate`, and `play.hitErrorArray`. It does not infer columns, per-object timing, finger assignments, or LN events from polling. Both the replay header and the pause-coach header display `provisional` until an exact replay-file result is available. For pause coaching, exact `.osr` remains authoritative; provisional aggregates are hints only and must not be presented as per-column or LN diagnostics.
-
-This boundary is intentional: the domain model stays independent from a particular tosu widget, while the shipped analyser adapter translates source data into the normalized snapshot.
-
-### 7. JavaScript and security
-
-User preset JavaScript is disabled in the current runtime. The `script` and `requiresScriptPermission` manifest fields are reserved for a future explicit permission flow, and `<script>` tags in `template.html` are inert. This prevents an imported preset from silently executing arbitrary code or downloading content. Analyzer adapter JavaScript is application-supplied trusted infrastructure, not a user-preset extension point.
-
-Do not work around this restriction by embedding remote URLs, `javascript:` links, or executable content in a preset. If a future release adds opt-in scripts, its permission prompt and security policy will be documented here before the feature is usable.
-
-### 8. Preview, overlay, and scaling behavior
-
-After creating or changing a preset, reopen **Appearance** so the catalog is refreshed, select the preset, and click **Apply**. The preview uses the same template and stylesheet as the desktop overlay. The preview host is opaque for readability; the in-game host becomes transparent and adds the runtime resize/input layer separately.
-
-The launcher applies DPI-aware scaling and keeps the selected preset width within the preview window. Prefer `clamp()`, `min()`, `max-width`, flexbox, and grid for responsive layouts. Avoid hard-coded viewport coordinates, unbounded fixed widths, and rasterized text. The user can still resize the overlay with an edge/corner drag or `Ctrl` + mouse wheel while osu! is inactive.
-
-### 9. Troubleshooting checklist
-
-- **The preset is not listed:** verify that the folder is under the per-user `presets` directory and contains a valid `manifest.json` with a non-empty `id` and `name`. Reopen **Appearance** and inspect `application.log` for the exact parse or discovery error.
-- **The old/default layout appears:** check that `template` and `stylesheet` point to files inside the preset folder, and that the selected id is not accidentally shadowed by another folder with the same id.
-- **The template is missing:** add `data-overlay-preset-node` to the top-level element that should be inserted. Unmarked top-level elements are intentionally ignored.
-- **CSS has no visible effect:** scope it with `html.launcher-overlay-host`, check CSS specificity, and use `!important` only for rules overridden by the analyser stylesheet. If `requiredCssMarker` is set, make sure the exact marker text exists in the file.
-- **Live values do not appear in a new preset:** this is expected for arbitrary ids in the current release. Use the existing analyser DOM, or override id `companella` for the built-in summary/chart renderer.
-- **Visibility is wrong:** verify `visibilityPolicy` and remember that `outside-play` includes the paused state, while `during-play` excludes it.
-- **The app reports a configuration error:** read the operation and stack trace in `application.log`; malformed JSON, missing resources, path escapes, and marker failures are surfaced instead of silently falling back.
-
-Before sharing a preset, test it in the launcher preview, in windowed osu!, in borderless/fullscreen where supported, during menu navigation, active gameplay, and pause. Include the manifest, template, stylesheet, screenshots, and the tested application version when distributing it.
-
-## Screenshots
-
-![Launcher with Default preset preview](docs/images/launcher.png)
-
-![Overlay running over osu!](docs/images/overlay-in-osu.png)
-
-![Appearance settings](docs/images/appearance.png)
+The widget runs MinaCalc and ManiaMapAnalyser locally by default. To display the same chart MSD and dan as Mania Tracker on supported osu! charts, create an API key on the [Mania Tracker developers page](https://mania-tracker.com/developers) and set `MANIA_TRACKER_KEY` in the environment that launches the overlay. The app sends the osu! beatmap ID and rate to Mania Tracker. When an exact-rate value is returned, the widget identifies its source as Mania Tracker. Local ratings cover Etterna, unavailable charts and rates, and mods the chart endpoint does not model. The separate post-play rating is a local estimate. See [DAN estimates](docs/DAN_ESTIMATES.md) for algorithm details.
 
 ## Platform notes
 
-- Windows 10/11 is the primary supported platform. The desktop overlay and osu!stable exclusive-fullscreen integration are Windows-specific. Windows may require the Microsoft Edge WebView2 Runtime.
+- Windows 10/11 is the primary supported platform. The transparent desktop overlay and global hotkeys are primarily supported on Windows. Windows may require the Microsoft Edge WebView2 Runtime.
 - Linux packages are experimental. The Avalonia desktop shell and tosu lifecycle are available, but desktop environments, WebKit dependencies, fullscreen behavior, and overlay capabilities can vary.
 - macOS is not currently shipped because tosu does not provide an official macOS binary for this project.
 

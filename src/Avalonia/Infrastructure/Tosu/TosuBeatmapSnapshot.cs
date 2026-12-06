@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Immutable;
+using System.Text.Json;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
@@ -41,6 +42,54 @@ public sealed record TosuBeatmapSnapshot
         CapturedAt = capturedAt;
     }
 
+    public string? EtternaDifficulty
+    {
+        get; init;
+    }
+
+    public double? FinalAccuracy
+    {
+        get; init;
+    }
+
+    public double? FinalMsd
+    {
+        get; init;
+    }
+
+    public TosuScoreJudgements? FinalJudgements
+    {
+        get; init;
+    }
+
+    public ImmutableArray<PlayAccuracyPoint> FinalAccuracyTimeline { get; init; } = [];
+
+    public string? FinalClient
+    {
+        get; init;
+    }
+
+    internal double? FinalOd => FinalAccuracy is not null && Mods.Contains("DA") ? Metadata.OverallDifficulty : null;
+
+    internal ImmutableDictionary<string, JsonElement> WithChartOptions(ImmutableDictionary<string, JsonElement> options)
+    {
+        if (EtternaDifficulty is not null)
+        {
+            options = options.SetItem("etternaChartDifficulty", JsonSerializer.SerializeToElement(EtternaDifficulty));
+        }
+
+        if (FinalAccuracy is not null && FinalMsd is null)
+        {
+            options = options
+                .SetItem("finalAccuracy", JsonSerializer.SerializeToElement(FinalAccuracy.Value))
+                .SetItem("finalJudgements", JsonSerializer.SerializeToElement(FinalJudgements?.ToArray()))
+                .SetItem("finalClient", JsonSerializer.SerializeToElement(FinalClient))
+                .SetItem("finalOd", JsonSerializer.SerializeToElement(FinalOd));
+        }
+
+        return options;
+    }
+
     public BeatmapIdentity Identity
     {
         get;
@@ -70,6 +119,13 @@ public sealed record TosuBeatmapSnapshot
     {
         get;
     }
+}
+
+public readonly record struct TosuScoreJudgements(int Perfect, int Great, int Good, int Ok, int Meh, int Miss)
+{
+    internal long Total => (long)Perfect + Great + Good + Ok + Meh + Miss;
+
+    internal int[] ToArray() => [Perfect, Great, Good, Ok, Meh, Miss];
 }
 
 /// <summary>

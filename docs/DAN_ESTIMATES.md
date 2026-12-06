@@ -4,7 +4,28 @@ The overlay treats DAN values as chart estimates, not player ranks or proof of
 having cleared a course. The production analyzer remains the MIT-licensed
 [ManiaMapAnalyser](https://github.com/LeoBlackMT/osumania_map_analyser) runtime.
 
-## Reference comparison
+## Current engines and reference data
+
+Mania Tracker uses MinaCalc for its 4K MSD and Prism 0.26 for 6–8K. It computes
+dan through its own chart pipeline and converts osu!mania plays to Wife3 goals
+on MinaCalc or ScoreV2 goals on Prism. The local overlay uses the installed
+ManiaMapAnalyser for chart ratings and estimates post-play MinaCalc ratings
+from tosu's final accuracy and judgements at the played rate. The result uses
+Mania Tracker's published press calibration and score-goal caps, with the
+accuracy-only model when judgement counts are absent. On 6–8K it uses the
+ScoreV2 goal with local MinaCalc. Differences can come from Mania Tracker's
+Prism solver and its vibro and LN adjustments. Offline parity at 0.1 MSD
+against Mania Tracker remains unverified.
+
+The optional Mania Tracker API lookup uses the site's published MSD and dan
+values for the same osu! beatmap ID and requested rate. The lookup requires
+an API key and data at that rate. Modifiers that change chart notes or OD
+continue to use the local analyzer.
+
+- [Mania Tracker rating algorithms](https://github.com/aleju03/mania-hub/tree/main/algorithms)
+- [Mania Tracker chart API](https://mania-tracker.com/developers#beatmaps)
+
+## Earlier dan comparison
 
 The public [Mania Tracker methodology](https://mania-tracker.com/dan-estimates)
 was reviewed on 2026-08-31. Mania Tracker also uses ManiaMapAnalyser Mixed for
@@ -52,9 +73,11 @@ not a network dependency in production.
    calibration, vibro detection, and confidence damping around its stored
    chart verdicts. Those site-specific adjustments are not part of the
    upstream analyzer contract used here.
-6. **Player DAN is out of scope.** Mania Tracker converts score accuracy into
-   pass credit and aggregates a player's best clears by skill. The overlay
-   analyzes the selected chart only and does not infer a player's DAN.
+6. **DAN for a single play.** Radar estimates the credit earned on the local
+   chart DAN at the played rate, using Mania Tracker's published accuracy
+   curves and Stable or ScoreV2 judgement weights, depending on the ladder.
+   For the 4K Rice jack bonus, the local estimate uses the dominant MinaCalc
+   skill.
 
 ## Badge artwork
 

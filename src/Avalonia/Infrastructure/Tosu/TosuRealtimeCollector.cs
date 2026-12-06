@@ -42,6 +42,10 @@ public sealed class TosuRealtimeCollector
             return null;
         }
 
+        var diagnostics = new RealtimeSourceDiagnostics(normalized.RawStateName, normalized.RawStateNumber, normalized.RawPaused)
+        {
+            GameClient = TosuRealtimePayloadNormalizer.ReadGameClient(payload)
+        };
         if (ShouldHoldTransientCarouselMap(normalized))
         {
             string candidateBeatmapId = normalized.Sample.BeatmapId.Trim();
@@ -64,10 +68,7 @@ public sealed class TosuRealtimeCollector
                 return _lastTelemetry with
                 {
                     Source = source,
-                    Diagnostics = new RealtimeSourceDiagnostics(
-                        normalized.RawStateName,
-                        normalized.RawStateNumber,
-                        normalized.RawPaused)
+                    Diagnostics = diagnostics
                 };
             }
 
@@ -84,10 +85,7 @@ public sealed class TosuRealtimeCollector
         var snapshot = _analyzer.Process(normalized.Sample);
         var telemetry = new RealtimeTelemetryUpdate(
             source,
-            new RealtimeSourceDiagnostics(
-                normalized.RawStateName,
-                normalized.RawStateNumber,
-                normalized.RawPaused),
+            diagnostics,
             normalized.Sample,
             snapshot);
         _lastTelemetry = telemetry;
@@ -133,6 +131,28 @@ public sealed record TosuRealtimeNormalizedPayload(
 
 public static class TosuRealtimePayloadNormalizer
 {
+    internal static string? ReadGameClient(JsonElement payload)
+    {
+        var game = Property(payload, "game");
+        var settings = Property(Property(payload, "settings"), "client");
+        return NormalizeClient(Property(payload, "client")) ??
+            NormalizeClient(Property(game, "client")) ?? NormalizeClient(Property(game, "type")) ??
+            (BoolValue(Property(game, "isLazer")) switch
+            {
+                true => "lazer",
+                false => "stable",
+                _ => StringValue(Property(settings, "version")) is ['b', >= '0' and <= '9', ..] ? "stable" : null
+            });
+
+        static string? NormalizeClient(JsonElement value) => StringValue(value)?.Trim().ToLowerInvariant() switch
+        {
+            "stable" => "stable",
+            "lazer" => "lazer",
+            "etterna" => "etterna",
+            _ => null
+        };
+    }
+
     public static bool TryReadGameplayState(
         JsonElement payload,
         DateTimeOffset receivedAt,
@@ -275,7 +295,7 @@ public static class TosuRealtimePayloadNormalizer
         // evidence than that stale flag; otherwise a menu packet is
         // misclassified as Paused and the overlay never receives the state
         // change needed to reconcile its visibility.
-        if (token is "result" or "results" or "resultscreen")
+        if (IsResultsState(token, number))
         {
             return RealtimePlayState.Results;
         }
@@ -302,6 +322,9 @@ public static class TosuRealtimePayloadNormalizer
 
         return previous;
     }
+
+    internal static bool IsResultsState(string token, int? number) =>
+        token is "result" or "results" or "resultscreen" or "ranking" || token.Length == 0 && number == 7;
 
     private static LiveJudgementCounts ReadJudgements(JsonElement hits, LiveJudgementCounts? previous)
     {

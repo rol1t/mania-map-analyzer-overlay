@@ -26,6 +26,11 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
     private readonly IAnalysisDiagnostics _diagnostics;
     private readonly int _maxConsistencyAttempts;
 
+    internal TosuPlayAccuracy? PlayAccuracy
+    {
+        get; init;
+    }
+
     public TosuBeatmapSource(
         HttpClient httpClient,
         Uri baseUri,
@@ -323,7 +328,7 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
         return response;
     }
 
-    private static TosuBeatmapSnapshot CreateSnapshot(
+    private TosuBeatmapSnapshot CreateSnapshot(
         BeatmapIdentity identity,
         JsonElement root,
         string rawBeatmap)
@@ -373,13 +378,80 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
 
         var mods = ExtractMods(root);
         var rate = ExtractRate(root, mods);
+        var (accuracy, judgements, client) = ReadFinalScore(root, mods);
+        var capturedAt = DateTimeOffset.UtcNow;
         return new TosuBeatmapSnapshot(
             identity,
             rawBeatmap,
             metadata,
             rate,
             mods,
-            DateTimeOffset.UtcNow);
+            capturedAt)
+        {
+            FinalAccuracy = accuracy,
+            FinalAccuracyTimeline = accuracy is null ? [] : PlayAccuracy?.ReadResult(identity, capturedAt) ?? [],
+            FinalJudgements = judgements,
+            FinalClient = client
+        };
+    }
+
+    private static (double? Accuracy, TosuScoreJudgements? Judgements, string? Client) ReadFinalScore(
+        JsonElement root, ImmutableArray<string> mods)
+    {
+        if (!IsResultsState(root) || mods.Contains("AT") || mods.Contains("AUTO") ||
+            TryGetPath(root, out var replay, "game", "isReplay") && replay.ValueKind == JsonValueKind.True)
+        {
+            return default;
+        }
+
+        var client = TosuRealtimePayloadNormalizer.ReadGameClient(root);
+        foreach (var name in new[] { "resultsScreen", "play" })
+        {
+            if (!TryGetObject(root, out var score, name))
+            {
+                continue;
+            }
+
+            if (TryGetProperty(score, out var failed, "failed") && failed.ValueKind == JsonValueKind.True ||
+                TryGetProperty(score, out var passed, "passed") && passed.ValueKind == JsonValueKind.False ||
+                string.Equals(ReadString(score, "rank"), "F", StringComparison.OrdinalIgnoreCase))
+            {
+                return default;
+            }
+
+            var judgements = ReadResultJudgements(score);
+            if (ReadPositiveNumber(score, "accuracy") is double accuracy && accuracy <= 100)
+            {
+                return (accuracy > 1 ? accuracy / 100 : accuracy, judgements, client);
+            }
+
+            if (judgements is { } counts)
+            {
+                var maximum = client == "lazer" || mods.Contains("V2") || mods.Contains("SV2") ? 305 : 300;
+                var weighted = counts.Perfect * (double)maximum + counts.Great * 300d +
+                    counts.Good * 200d + counts.Ok * 100d + counts.Meh * 50d;
+                return (weighted / (maximum * (double)counts.Total), counts, client);
+            }
+        }
+
+        return default;
+    }
+
+    private static TosuScoreJudgements? ReadResultJudgements(JsonElement score)
+    {
+        if (!TryGetObject(score, out var hits, "hits", "statistics"))
+        {
+            return null;
+        }
+
+        var counts = new TosuScoreJudgements(
+            Count("geki", "perfect", "count_geki"), Count("300", "great", "count_300"),
+            Count("katu", "200", "good", "count_katu"), Count("100", "ok", "count_100"),
+            Count("50", "meh", "count_50"), Count("0", "miss", "count_miss"));
+        return counts.Total > 0 ? counts : null;
+
+        int Count(params string[] names) => ReadNumber(hits, names) is double value &&
+            value is >= 0 and <= int.MaxValue && value == Math.Truncate(value) ? (int)value : 0;
     }
 
     private static BeatmapIdentity ExtractIdentity(JsonElement root)
@@ -588,7 +660,7 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
 
         var name = ReadString(state, "name");
         var token = new string(name.Where(char.IsLetter).ToArray()).ToLowerInvariant();
-        return token is "results" or "result" or "resultscreen" or "ranking";
+        return TosuRealtimePayloadNormalizer.IsResultsState(token, ReadNumber(state, "number") == 7 ? 7 : null);
     }
 
     private static void CollectModCodes(JsonElement value, ISet<string> result)
@@ -656,6 +728,11 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
         var menuFirst = IsMenuState(root);
         var selectPlay = IsSelectPlayState(root);
         var resultsFirst = IsResultsState(root);
+        if (resultsFirst && TryGetPath(root, out var resultMods, "resultsScreen", "mods") &&
+            FindSpeedChange(resultMods) is > 0 and var resultRate)
+        {
+            return resultRate;
+        }
         bool playModsPresent = TryGetPath(root, out var playObject, "play")
             && TryGetProperty(playObject, out _, "mods");
         bool menuModsPresent = TryGetPath(root, out var menuObject, "menu")

@@ -22,14 +22,12 @@ to [docs/history/architecture-refactor-2026-08.md](docs/history/architecture-ref
 - [ ] Leave real Windows/osu! acceptance to the human tester and report it
   separately from automated tests.
 
-## Luna-ready execution queue
+## Implementation queue
 
-This section turns the remaining work packages into bounded implementation
-tasks that can be assigned to GPT-5.6 Luna one at a time. Each task is one
-reviewable branch/PR. Do not combine adjacent tasks merely because they touch
-the same files.
+Each work package is scoped to a reviewable branch or pull request. The
+existing task IDs are kept for cross-references.
 
-Common instructions for every Luna task:
+Common instructions for every task:
 
 - inspect the current branch before editing; paths below are starting points,
   not permission to assume the implementation is unchanged;
@@ -441,7 +439,7 @@ node tests/Runtime/renderer-native-precedence.test.js
 
 - [ ] **HUMAN-01 — Windows/osu! acceptance.** Run WP15 after LUNA-16 on real
   osu!stable and osu!lazer. Record client/display mode, exact scenario, result,
-  logs and build commit. Luna may prepare builds and diagnose failures, but must
+  logs and build commit. Codex may prepare builds and diagnose failures, but must
   not mark this gate complete without the user's observed results.
 
 ## Architecture completion backlog

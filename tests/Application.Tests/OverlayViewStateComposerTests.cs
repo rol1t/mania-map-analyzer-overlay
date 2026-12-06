@@ -29,10 +29,33 @@ public sealed class OverlayViewStateComposerTests
         Assert.Equal(3, view.BeatmapGeneration);
         Assert.Equal("674175", view.BeatmapId);
         Assert.Equal("674175", view.Beatmap.Id);
+        Assert.True(view.AnalysisPending);
         Assert.Equal(nameof(RealtimePlayState.Playing), view.Gameplay.State);
         Assert.True(view.Gameplay.IsPlaying);
         Assert.False(view.Gameplay.IsPaused);
         Assert.Equal("during-play", view.Presentation.VisibilityPolicy);
+    }
+
+    [Theory]
+    [InlineData(AnalysisRequestStatus.Running, true)]
+    [InlineData(AnalysisRequestStatus.Failed, false)]
+    public void SelectedMapPendingStateUsesItsOwnAnalysisRequest(AnalysisRequestStatus status, bool pending)
+    {
+        var runtime = new OverlayRuntimeState
+        {
+            BeatmapId = "selected",
+            LatestAnalysis = new AnalysisSnapshot
+            {
+                Beatmap = new BeatmapSnapshot { Id = "previous" },
+                Difficulty = new DifficultySnapshot { StarRating = 4.5 }
+            },
+            AnalysisRequest = new AnalysisRequestSlot(new(1), 1, "selected", "config", status)
+        };
+
+        var view = OverlayViewStateComposer.Compose(runtime);
+
+        Assert.Equal(pending, view.AnalysisPending);
+        Assert.Null(view.Difficulty.StarRating);
     }
 
     [Fact]

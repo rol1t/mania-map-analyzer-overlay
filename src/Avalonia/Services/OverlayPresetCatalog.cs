@@ -8,7 +8,7 @@ using ManiaMapAnalyzerOverlay.Avalonia.Models;
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 /// <summary>
-/// Resolves shipped and user-editable overlay resources without embedding their
+/// Resolves shipped overlay resources without embedding their
 /// HTML, CSS, or JavaScript in the application binary.
 /// </summary>
 public sealed class OverlayPresetCatalog
@@ -17,8 +17,6 @@ public sealed class OverlayPresetCatalog
     private static readonly HashSet<string> _shippedPresetIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "companella",
-        "companella-replay",
-        "companella-glass",
         "companella-radar"
     };
 
@@ -29,16 +27,12 @@ public sealed class OverlayPresetCatalog
     };
 
     public string BuiltInDirectory => Path.Combine(AppPaths.ResourceDirectory, "Assets", "overlay", "presets");
-    public string UserDirectory => Path.Combine(AppPaths.DataDirectory, "presets");
 
     public IReadOnlyList<OverlayPresetDefinition> List()
     {
         var result = new List<OverlayPresetDefinition>();
-        AddDefinitions(result, BuiltInDirectory, shippedOnly: true);
-        AddDefinitions(result, UserDirectory, shippedOnly: false);
+        AddDefinitions(result);
         return result
-            .GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(x => x.Last())
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
     }
@@ -96,12 +90,6 @@ public sealed class OverlayPresetCatalog
             return definition.SourceDirectory!;
         }
 
-        var userPath = Path.Combine(UserDirectory, id);
-        if (Directory.Exists(userPath))
-        {
-            return userPath;
-        }
-
         return Path.Combine(BuiltInDirectory, id);
     }
 
@@ -149,28 +137,14 @@ public sealed class OverlayPresetCatalog
             : null;
     }
 
-    public string CreateUserCopy(string id)
+    private void AddDefinitions(List<OverlayPresetDefinition> result)
     {
-        var source = ResolveDirectory(id);
-        if (!Directory.Exists(source))
-        {
-            throw new DirectoryNotFoundException(source);
-        }
-
-        var destination = Path.Combine(UserDirectory, id);
-        Directory.CreateDirectory(UserDirectory);
-        CopyDirectory(source, destination);
-        return destination;
-    }
-
-    private void AddDefinitions(List<OverlayPresetDefinition> result, string root, bool shippedOnly)
-    {
-        if (!Directory.Exists(root))
+        if (!Directory.Exists(BuiltInDirectory))
         {
             return;
         }
 
-        foreach (var directory in Directory.EnumerateDirectories(root))
+        foreach (var directory in Directory.EnumerateDirectories(BuiltInDirectory))
         {
             var manifestPath = Path.Combine(directory, "manifest.json");
             if (!File.Exists(manifestPath))
@@ -189,7 +163,7 @@ public sealed class OverlayPresetCatalog
                         new InvalidDataException($"Manifest '{manifestPath}' does not contain a preset id."));
                     continue;
                 }
-                if (shippedOnly && !_shippedPresetIds.Contains(definition.Id))
+                if (!_shippedPresetIds.Contains(definition.Id))
                 {
                     continue;
                 }
@@ -240,19 +214,5 @@ public sealed class OverlayPresetCatalog
         }
 
         return File.ReadAllText(fullPath);
-    }
-
-    private static void CopyDirectory(string source, string destination)
-    {
-        Directory.CreateDirectory(destination);
-        foreach (var file in Directory.EnumerateFiles(source))
-        {
-            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
-        }
-
-        foreach (var directory in Directory.EnumerateDirectories(source))
-        {
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
-        }
     }
 }

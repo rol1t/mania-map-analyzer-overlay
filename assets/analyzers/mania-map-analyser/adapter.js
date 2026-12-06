@@ -324,8 +324,7 @@
 
     const root = document.documentElement;
     const needsDetailsHost = root.classList.contains("overlay-layout-horizontal")
-      || root.classList.contains("overlay-layout-companella")
-      || root.classList.contains("overlay-layout-companella-replay");
+      || root.classList.contains("overlay-layout-companella");
     let details = document.getElementById("overlay-host-details");
 
     if (needsDetailsHost) {

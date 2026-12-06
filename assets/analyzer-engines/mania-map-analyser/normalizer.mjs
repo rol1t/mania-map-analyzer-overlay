@@ -25,6 +25,7 @@ export function normalizePipelineResult(result, {
     requestedAlgorithm,
     includeRawResult = false,
     companella = null,
+    performanceMsd = null,
 } = {}) {
     if (!isRecord(result)) {
         throw new TypeError("The analyzer pipeline returned a non-object result.");
@@ -69,6 +70,8 @@ export function normalizePipelineResult(result, {
     setMetric(metrics, "dan.rc.variant", companella?.variant, "variant");
     setMetric(metrics, "dan.rc.confidence", companella?.confidence, "confidence");
     setMetric(metrics, "dan.ln.label", danLabels.ln, "label");
+
+    setOptionalMetric(metrics, "score.msd", performanceMsd, "MSD");
 
     const values = selectEtternaValues(result);
     for (const [field, metricId] of Object.entries(SKILL_FIELDS)) {

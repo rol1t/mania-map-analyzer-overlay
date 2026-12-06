@@ -21,6 +21,10 @@ const statusElement = {
     removeProperty(name) { delete statusStyleProperties[name]; },
   },
 };
+const scoreNodes = new Map(["overlay-play-result", "overlay-play-result-label", "overlay-play-result-value", "overlay-play-result-details",
+  "overlay-play-dan", "overlay-play-dan-label", "overlay-play-dan-value", "overlay-play-accuracy", "overlay-play-accuracy-label",
+  "overlay-play-accuracy-area", "overlay-play-accuracy-line", "overlay-play-accuracy-floor", "overlay-play-accuracy-end"]
+  .map(id => [id, { hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }]));
 const document = {
   documentElement: {
     classList: {
@@ -37,7 +41,7 @@ const document = {
       removeProperty(name) { delete styleProperties[name]; },
     },
   },
-  getElementById: id => id === "status" ? statusElement : null,
+  getElementById: id => id === "status" ? statusElement : scoreNodes.get(id) || null,
   querySelector: () => null,
 };
 const window = {
@@ -420,4 +424,52 @@ publishViewState({
 // or presentation throttle hiding the newest map/mod state.
 assert.ok(renderCount > 0);
 assert.match(styleProperties["--overlay-comp-cover"], /776655/);
+
+const difficulty = { performanceMsd: 24.36, performanceAccuracy: 0.9825, performanceRate: 1.2, performanceProvider: "MinaCalc" };
+const finished = {
+  version: 6, producer: "native", beatmapId: "776655", beatmap: { id: "776655" },
+  gameplay: { state: "Results", isPlaying: false }, difficulty,
+  realtime: { state: 4 }, pauseCoach: { state: "Ready", sessionId: "native-C" },
+};
+publishViewState(finished);
+assert.equal(scoreNodes.get("overlay-play-result").hidden, false);
+assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "24.36 MSD");
+assert.equal(scoreNodes.get("overlay-play-result-label").textContent, "Last play MSD");
+assert.match(scoreNodes.get("overlay-play-result-details").textContent, /98.25% · 1.2×/);
+
+publishViewState({ ...finished, version: 7, gameplay: { state: "Menu" } });
+assert.equal(scoreNodes.get("overlay-play-result").hidden, false);
+assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "24.36 MSD");
+
+const unplayed = { ...finished, version: 8, beatmapId: "552211", beatmap: { id: "552211" }, gameplay: { state: "Menu" }, difficulty: {} };
+publishViewState(unplayed);
+assert.equal(scoreNodes.get("overlay-play-result").hidden, true);
+
+publishViewState({ ...unplayed, version: 9, gameplay: { state: "Results" }, difficulty: { performanceAccuracy: 0.84 } });
+assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "Unavailable");
+
+publishViewState({ ...unplayed, version: 10, gameplay: { state: "Menu" } });
+assert.equal(scoreNodes.get("overlay-play-result").hidden, true);
+
+publishViewState({ ...finished, version: 11, gameplay: { state: "Menu" } });
+assert.equal(scoreNodes.get("overlay-play-result").hidden, false);
+assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "24.36 MSD");
+assert.equal(scoreNodes.get("overlay-play-accuracy").hidden, true);
+assert.equal(scoreNodes.get("overlay-play-dan").hidden, true);
+
+publishViewState({ ...finished, version: 12, gameplay: { state: "Menu" }, difficulty: {
+  ...difficulty, performanceDan: { value: "Reform 4+" },
+  performanceAccuracyTimeline: [{ timeMs: 0, accuracy: 1 }, { timeMs: 30000, accuracy: 0.98 }, { timeMs: 60000, accuracy: 0.94 }],
+} });
+assert.equal(scoreNodes.get("overlay-play-dan-value").textContent, "≈ Reform 4+");
+assert.equal(scoreNodes.get("overlay-play-accuracy").hidden, false);
+assert.equal(scoreNodes.get("overlay-play-accuracy-floor").textContent, "90%");
+assert.equal(scoreNodes.get("overlay-play-accuracy-end").textContent, "1:00");
+assert.equal(scoreNodes.get("overlay-play-accuracy-line").attributes.points, "0.0,1.0 250.0,12.6 500.0,35.8");
+
+publishViewState({ ...unplayed, version: 13, analysisPending: true });
+assert.equal(documentClasses.has("overlay-map-loading"), true);
+publishViewState({ ...unplayed, version: 14, analysisPending: false, difficulty: { starRating: 4.5 } });
+assert.equal(documentClasses.has("overlay-map-loading"), false);
+assert.equal(documentClasses.has("overlay-map-ready"), true);
 console.log("renderer-native-precedence.test.js: all assertions passed");

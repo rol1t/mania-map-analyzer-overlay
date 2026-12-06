@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
@@ -14,14 +15,18 @@ public sealed partial class AnalyzerEngineScriptBridge
         WriteIndented = false
     };
 
+    private static readonly Regex _relativeModuleImport = new(
+        """^[\t ]*(?:(?:import|export)[\t ]+[^;\r\n]*?\bfrom[\t ]+|\}[\t ]*from[\t ]+|import[\t ]+)(?<quote>["'])(?<path>\.{1,2}/[^"'\r\n]+\.m?js)\k<quote>""",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     private string BuildBootstrapScript(string sessionId)
     {
         var manifest = _package.Manifest!;
-        var runtimeUrl = BuildResourceUrl(manifest.Runtime);
-        var workerUrl = BuildResourceUrl(manifest.Worker);
+        var (runtimePath, workerPath, modules) = ReadBootstrapModules(manifest.Runtime, manifest.Worker);
         var configuration = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["baseUrl"] = BuildAbsoluteRoot(_upstreamRoot),
+            ["baseUrl"] = _upstreamRoot,
             ["pipelinePath"] = manifest.DefaultPipelinePath ?? string.Empty,
             ["pipelineExport"] = manifest.PipelineExport ?? string.Empty,
             ["riceAlgorithmPath"] = manifest.DefaultRiceAlgorithmPath ?? string.Empty,
@@ -35,17 +40,10 @@ public sealed partial class AnalyzerEngineScriptBridge
         };
 
         var key = JsonSerializer.Serialize(_registryKey, _jsonOptions);
-        var runtime = JsonSerializer.Serialize(runtimeUrl, _jsonOptions);
-        var worker = JsonSerializer.Serialize(workerUrl, _jsonOptions);
+        var runtime = JsonSerializer.Serialize(runtimePath, _jsonOptions);
+        var worker = JsonSerializer.Serialize(workerPath, _jsonOptions);
         var config = JsonSerializer.Serialize(configuration, _jsonOptions);
-        var runtimeSource = JsonSerializer.Serialize(_package.ReadRuntimeScript(), _jsonOptions);
-        var protocolSource = JsonSerializer.Serialize(
-            ReadProtocolScript(manifest.Runtime),
-            _jsonOptions);
-        var normalizerSource = JsonSerializer.Serialize(
-            ReadSiblingScript(manifest.Worker, "normalizer.mjs"),
-            _jsonOptions);
-        var workerSource = JsonSerializer.Serialize(_package.ReadWorkerScript(), _jsonOptions);
+        var moduleSources = JsonSerializer.Serialize(modules, _jsonOptions);
         var prefix = JsonSerializer.Serialize(NativeMessagePrefix, _jsonOptions);
         var protocol = JsonSerializer.Serialize(_protocol, _jsonOptions);
         var protocolVersion = _protocolVersion.ToString();
@@ -55,18 +53,12 @@ public sealed partial class AnalyzerEngineScriptBridge
     const registry = globalThis.__maniaMapAnalyzerOverlayEngines || (globalThis.__maniaMapAnalyzerOverlayEngines = Object.create(null));
     const key = __KEY__;
     const sessionId = __SESSION_ID__;
-         const configuration = __CONFIG__;
-         const runtimeSource = __RUNTIME_SOURCE__;
-         const protocolSource = __PROTOCOL_SOURCE__;
-         const normalizerSource = __NORMALIZER_SOURCE__;
-         const workerSource = __WORKER_SOURCE__;
-         const documentUrl = /^https?:/i.test(globalThis.location.href)
-             ? globalThis.location.href
-             : "http://127.0.0.1:24050/";
-    const previous = registry[key];
-    if (previous?.runtime) {
-        try { previous.runtime.dispose(); } catch (exception) { console.error("Disposing previous analyzer runtime failed", exception); }
-    }
+    const configuration = __CONFIG__;
+    const modules = __MODULES__;
+    const documentUrl = /^https?:/i.test(globalThis.location.href)
+        ? globalThis.location.href
+        : "http://127.0.0.1:24050/";
+    try { registry[key]?.dispose?.(); } catch (exception) { console.error("Disposing previous analyzer runtime failed", exception); }
     const state = { runtime: null, analyze: null, cancel: null, dispose: null };
     registry[key] = state;
     const prefix = __PREFIX__;
@@ -82,73 +74,47 @@ public sealed partial class AnalyzerEngineScriptBridge
         }
         throw new Error("The native WebView message bridge is unavailable.");
     };
-    const moduleUrls = [];
-    const createModuleUrl = (source) => {
+    const moduleUrls = new Map();
+    const loading = new Set();
+    const createModuleUrl = (path) => {
+        if (moduleUrls.has(path)) return moduleUrls.get(path);
+        if (loading.has(path)) throw new Error(`Circular analyzer module import: ${path}`);
+        loading.add(path);
+        const module = modules[path];
+        let source = module.source;
+        for (const dependency of module.imports) {
+            source = source.slice(0, dependency.start) + createModuleUrl(dependency.path) + source.slice(dependency.end);
+        }
         const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-        moduleUrls.push(url);
+        moduleUrls.set(path, url);
+        loading.delete(path);
         return url;
     };
-    const revokeModuleUrls = () => {
-        while (moduleUrls.length > 0) {
-            URL.revokeObjectURL(moduleUrls.pop());
+    state.dispose = () => {
+        try {
+            state.runtime?.dispose();
+        } finally {
+            for (const url of moduleUrls.values()) URL.revokeObjectURL(url);
+            moduleUrls.clear();
         }
     };
-     try {
-         const runtimeUrl = new URL(__RUNTIME__, documentUrl).href;
-         const loadModuleScript = (sourceUrl) => new Promise((resolve, reject) => {
-             const script = document.createElement("script");
-             script.type = "module";
-             script.src = sourceUrl;
-             script.onload = () => resolve(true);
-             script.onerror = () => reject(new Error(`Failed to load analyzer runtime module: ${sourceUrl}`));
-             (document.head || document.documentElement).appendChild(script);
-         });
-         const runtimeModule = await (async () => {
-             const existing = globalThis.__maniaMapAnalyzerOverlayHeadlessRuntimeModule;
-             if (existing?.HeadlessAnalyzerRuntime) {
-                 return existing;
-             }
-
-             if (!runtimeSource || !protocolSource) {
-                 await loadModuleScript(runtimeUrl);
-             } else {
-                 const protocolBlobUrl = createModuleUrl(protocolSource);
-                 const normalizerBlobUrl = normalizerSource
-                     ? createModuleUrl(normalizerSource.replace(
-                         'from "./protocol.mjs"',
-                         `from ${JSON.stringify(protocolBlobUrl)}`))
-                     : "";
-                 const workerBlobUrl = workerSource
-                     ? createModuleUrl(workerSource
-                         .replace('from "./protocol.mjs"', `from ${JSON.stringify(protocolBlobUrl)}`)
-                         .replace('from "./normalizer.mjs"', `from ${JSON.stringify(normalizerBlobUrl)}`))
-                     : __WORKER__;
-                 const patchedSource = runtimeSource.replace(
-                     'from "./protocol.mjs"',
-                     `from ${JSON.stringify(protocolBlobUrl)}`);
-                 const runtimeBlobUrl = createModuleUrl(patchedSource);
-                 try {
-                     await loadModuleScript(runtimeBlobUrl);
-                 } finally {
-                     URL.revokeObjectURL(runtimeBlobUrl);
-                     const runtimeIndex = moduleUrls.indexOf(runtimeBlobUrl);
-                     if (runtimeIndex >= 0) {
-                         moduleUrls.splice(runtimeIndex, 1);
-                     }
-                 }
-                 state.workerUrl = workerBlobUrl;
-             }
-
-             const loaded = globalThis.__maniaMapAnalyzerOverlayHeadlessRuntimeModule;
-             if (!loaded?.HeadlessAnalyzerRuntime) {
-                 throw new Error("The headless analyzer module loaded without exporting HeadlessAnalyzerRuntime.");
-             }
-
-             return loaded;
-         })();
-         const runtime = new runtimeModule.HeadlessAnalyzerRuntime({
-             workerUrl: state.workerUrl || new URL(__WORKER__, documentUrl),
-             configuration: { ...configuration, baseUrl: new URL(configuration.baseUrl, documentUrl).href },
+    try {
+        const workerUrl = createModuleUrl(__WORKER__);
+        await new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.type = "module";
+            script.src = createModuleUrl(__RUNTIME__);
+            script.onload = () => { script.remove(); resolve(); };
+            script.onerror = () => { script.remove(); reject(new Error("Failed to load analyzer runtime module.")); };
+            (document.head || document.documentElement).appendChild(script);
+        });
+        const runtimeModule = globalThis.__maniaMapAnalyzerOverlayHeadlessRuntimeModule;
+        if (!runtimeModule?.HeadlessAnalyzerRuntime) {
+            throw new Error("The headless analyzer module loaded without exporting HeadlessAnalyzerRuntime.");
+        }
+        const runtime = new runtimeModule.HeadlessAnalyzerRuntime({
+            workerUrl,
+            configuration: { ...configuration, baseUrl: new URL(configuration.baseUrl, documentUrl).href },
             supersedePending: false,
         });
         state.runtime = runtime;
@@ -163,23 +129,15 @@ public sealed partial class AnalyzerEngineScriptBridge
                 error: { code: exception?.code || "ANALYSIS_FAILED", message: exception?.message || String(exception), details: exception?.details || null },
             }),
         );
-         state.cancel = (correlationId, reason) => runtime.cancel(correlationId, reason);
-         state.dispose = () => {
-             try {
-                 runtime.dispose();
-             } finally {
-                 revokeModuleUrls();
-             }
-         };
+        state.cancel = (correlationId, reason) => runtime.cancel(correlationId, reason);
         const ready = await runtime.initialize();
         post(ready);
     } catch (exception) {
         try {
-            state.dispose?.();
+            state.dispose();
         } catch (disposeException) {
             console.error("Disposing failed analyzer runtime failed", disposeException);
         }
-        revokeModuleUrls();
         post({
             protocol: __PROTOCOL__,
             protocolVersion: __PROTOCOL_VERSION__,
@@ -197,12 +155,9 @@ public sealed partial class AnalyzerEngineScriptBridge
             .Replace("__RUNTIME__", runtime, StringComparison.Ordinal)
             .Replace("__WORKER__", worker, StringComparison.Ordinal)
             .Replace("__CONFIG__", config, StringComparison.Ordinal)
-            .Replace("__RUNTIME_SOURCE__", runtimeSource, StringComparison.Ordinal)
-            .Replace("__PROTOCOL_SOURCE__", protocolSource, StringComparison.Ordinal)
-            .Replace("__NORMALIZER_SOURCE__", normalizerSource, StringComparison.Ordinal)
-            .Replace("__WORKER_SOURCE__", workerSource, StringComparison.Ordinal)
             .Replace("__PROTOCOL__", protocol, StringComparison.Ordinal)
-            .Replace("__PROTOCOL_VERSION__", protocolVersion, StringComparison.Ordinal);
+            .Replace("__PROTOCOL_VERSION__", protocolVersion, StringComparison.Ordinal)
+            .Replace("__MODULES__", moduleSources, StringComparison.Ordinal);
     }
 
     private string BuildAnalyzeScript(AnalysisRequest request, string correlationId)
@@ -268,39 +223,43 @@ public sealed partial class AnalyzerEngineScriptBridge
         return script.Replace("__KEY__", key, StringComparison.Ordinal);
     }
 
-    private string BuildResourceUrl(string relativePath)
+    private (string Runtime, string Worker, Dictionary<string, BootstrapModule> Modules) ReadBootstrapModules(string runtime, string worker)
     {
-        var segments = relativePath.Replace('\\', '/')
-            .Split('/', StringSplitOptions.RemoveEmptyEntries)
-            .Select(Uri.EscapeDataString);
-        return _staticRoot + Uri.EscapeDataString(_registryKey) + "/" + string.Join('/', segments);
+        var modules = new Dictionary<string, BootstrapModule>(StringComparer.Ordinal);
+        var runtimePath = ReadModule(runtime);
+        var workerPath = ReadModule(worker);
+        return (runtimePath, workerPath, modules);
+
+        string ReadModule(string relativePath)
+        {
+            var fullPath = _package.ResolveContainedFile(relativePath)!;
+            var key = Path.GetRelativePath(_package.PackageDirectory, fullPath).Replace('\\', '/');
+            if (modules.ContainsKey(key))
+            {
+                return key;
+            }
+
+            var source = File.ReadAllText(fullPath);
+            var imports = new List<BootstrapImport>();
+            modules.Add(key, new BootstrapModule(source, imports));
+
+            // Blob module URLs have no directory for relative imports. Include the full
+            // package graph and rewrite the original offsets from right to left.
+            foreach (var match in _relativeModuleImport.Matches(source).Reverse())
+            {
+                var specifier = match.Groups["path"];
+                var dependencyPath = Path.GetFullPath(specifier.Value, Path.GetDirectoryName(fullPath)!);
+                var dependency = ReadModule(Path.GetRelativePath(_package.PackageDirectory, dependencyPath));
+                imports.Add(new BootstrapImport(specifier.Index, specifier.Index + specifier.Length, dependency));
+            }
+
+            return key;
+        }
     }
 
-    private string ReadProtocolScript(string runtimePath)
-    {
-        var directory = Path.GetDirectoryName(runtimePath)?.Replace('\\', '/') ?? string.Empty;
-        var protocolPath = string.IsNullOrWhiteSpace(directory)
-            ? "protocol.mjs"
-            : directory + "/protocol.mjs";
-        var candidatePath = Path.Combine(_package.PackageDirectory, protocolPath);
-        return File.Exists(candidatePath)
-            ? File.ReadAllText(_package.ResolveContainedFile(protocolPath)!)
-            : string.Empty;
-    }
+    private sealed record BootstrapModule(string Source, List<BootstrapImport> Imports);
 
-    private string ReadSiblingScript(string modulePath, string siblingName)
-    {
-        var directory = Path.GetDirectoryName(modulePath)?.Replace('\\', '/') ?? string.Empty;
-        var siblingPath = string.IsNullOrWhiteSpace(directory)
-            ? siblingName
-            : directory + "/" + siblingName;
-        var candidatePath = Path.Combine(_package.PackageDirectory, siblingPath);
-        return File.Exists(candidatePath)
-            ? File.ReadAllText(_package.ResolveContainedFile(siblingPath)!)
-            : string.Empty;
-    }
-
-    private static string BuildAbsoluteRoot(string path) => path;
+    private sealed record BootstrapImport(int Start, int End, string Path);
 
     private static string NormalizeRoot(string path)
     {

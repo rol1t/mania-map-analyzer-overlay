@@ -23,6 +23,8 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
 {
     private readonly HeadlessEngineServices _engineServices;
     private readonly HttpClient _beatmapHttpClient;
+    private readonly ManiaTrackerChartRatings _maniaTracker = new();
+    private readonly PlayMsdHistory _playMsdHistory = new(AppPaths.PlayMsdDirectory);
     private readonly ITosuBeatmapSource _beatmapSource;
     private readonly IAnalysisSnapshotPresenter _presenter;
     private readonly EffectiveAnalysisConfigurationStore _configurationStore;
@@ -642,6 +644,7 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         await StopAsync(CancellationToken.None).ConfigureAwait(false);
         await _pollingLifecycle.DisposeAsync().ConfigureAwait(false);
         _beatmapHttpClient.Dispose();
+        _maniaTracker.Dispose();
         _pollWakeSignal.Dispose();
         _stateGate.Dispose();
         GC.SuppressFinalize(this);
@@ -1166,6 +1169,14 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         AnalysisRequestId requestId,
         CancellationToken cancellationToken)
     {
+        var firstWidget = sceneSnapshot.OrderedSnapshots.FirstOrDefault();
+        if (firstWidget is null)
+        {
+            return;
+        }
+
+        var headlessSnapshot = await _playMsdHistory.ApplyAsync(
+            snapshot, HeadlessSnapshotConverter.FromComposed(snapshot, null, firstWidget), cancellationToken).ConfigureAwait(false);
         if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
         {
             AppLogger.Info("Headless snapshot push", $"Skipped stale scene result for beatmap {snapshot.Identity.Id}; Tosu now reports another map.");
@@ -1199,14 +1210,16 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
                 $"Transient analyzer failure for beatmap {snapshot.Identity.StableKey}; retrying on the next poll.");
         }
 
-        var firstWidget = sceneSnapshot.OrderedSnapshots.FirstOrDefault();
-        if (firstWidget is null)
-        {
-            return;
-        }
-
         var actualAlgorithm = firstWidget.Metrics.Values.FirstOrDefault()?.Provenance.ActualAlgorithm;
-        var headlessSnapshot = HeadlessSnapshotConverter.FromComposed(snapshot, null, firstWidget);
+        if (_maniaTracker.Enabled && !hasTransientEngineFailure &&
+            firstWidget.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial)
+        {
+            headlessSnapshot = await _maniaTracker.ApplyAsync(snapshot, headlessSnapshot, cancellationToken).ConfigureAwait(false);
+            if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
         if (hasTransientEngineFailure)
         {
             // Publish the diagnostic snapshot, but do not mark this analysis
@@ -1345,13 +1358,22 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         AnalysisRequestId requestId,
         CancellationToken cancellationToken)
     {
+        var headlessSnapshot = await _playMsdHistory.ApplyAsync(
+            snapshot, HeadlessSnapshotConverter.FromAnalysisResult(snapshot, null, result), cancellationToken).ConfigureAwait(false);
         if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
         {
             AppLogger.Info("Headless snapshot push", $"Skipped stale analysis result for beatmap {snapshot.Identity.Id}; Tosu now reports another map.");
             return;
         }
 
-        var headlessSnapshot = HeadlessSnapshotConverter.FromAnalysisResult(snapshot, null, result);
+        if (_maniaTracker.Enabled && result.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial)
+        {
+            headlessSnapshot = await _maniaTracker.ApplyAsync(snapshot, headlessSnapshot, cancellationToken).ConfigureAwait(false);
+            if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
         await PushSnapshotAsync(headlessSnapshot, requestId, analysisKey, cancellationToken).ConfigureAwait(false);
 
         ResultProduced?.Invoke(this, new HeadlessAnalysisResultEventArgs(
@@ -1437,7 +1459,7 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
                 var configuration = new AnalysisConfiguration(
                     effectiveSource.RequestedAlgorithm,
                     effectiveSource.ConfigurationVersion,
-                    effectiveSource.Options);
+                    snapshot.WithChartOptions(effectiveSource.Options));
                 var request = new AnalysisRequest(
                     descriptor.Id,
                     snapshot.Identity,
@@ -1457,6 +1479,11 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
 
             var bindings = effectiveWidget.Bindings.Select(binding =>
                 new WidgetMetricBinding(binding.TargetMetricId, binding.Candidates, binding.AllowsNull));
+            if (snapshot.FinalAccuracy is not null && snapshot.FinalMsd is null && !effectiveWidget.Bindings.Any(binding => binding.TargetMetricId == "score.msd"))
+            {
+                bindings = bindings.Append(new WidgetMetricBinding(
+                    "score.msd", sources.Select(source => new SourceMetricCandidate(source.SourceId, "score.msd")), allowsNull: true));
+            }
             try
             {
                 widgets.Add(new WidgetAnalysisSpec(effectiveWidget.WidgetId, sources, bindings));

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType Condition="'$(OS)' == 'Windows_NT'">WinExe</OutputType>
     <OutputType Condition="'$(OS)' != 'Windows_NT'">Exe</OutputType>
@@ -16,14 +16,14 @@
     <AvaloniaResource Include="Assets\**" />
     <Compile Include="..\Services\OverlayStyleBuilder.cs" Link="Shared\OverlayStyleBuilder.cs" />
     <Compile Include="..\Services\UiText.cs" Link="Shared\UiText.cs" />
-    <None Include="..\..\assets\overlay-custom.css" Link="Assets\overlay-custom.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Include="..\..\assets\etterna\**" LinkBase="Assets\etterna" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\overlay\**" LinkBase="Assets\overlay" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\analyzers\**" LinkBase="Assets\analyzers" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\analyzer-engines\**" LinkBase="Assets\analyzer-engines" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\localization\**" LinkBase="Assets\localization" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
 
-    <EmbeddedResource Include="..\..\assets\overlay-custom.css"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/overlay-custom.css" />
+    <EmbeddedResource Include="..\..\assets\etterna\**"
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/etterna/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\overlay\**"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/overlay/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\analyzers\**"

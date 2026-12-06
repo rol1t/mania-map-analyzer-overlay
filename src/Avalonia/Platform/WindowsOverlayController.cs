@@ -54,7 +54,10 @@ public sealed class WindowsOverlayController : IDisposable
     {
         _window = window;
         _callback = WndProc;
-        Win32Properties.AddWndProcHookCallback(_window, _callback);
+        if (IsSupported)
+        {
+            Win32Properties.AddWndProcHookCallback(_window, _callback);
+        }
         _guardTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _guardTimer.Tick += (_, _) =>
         {
@@ -824,7 +827,10 @@ public sealed class WindowsOverlayController : IDisposable
                 UnregisterHotKey(_hotkeyHandle, ExitHotkeyId);
                 UnregisterHotKey(_hotkeyHandle, InputHotkeyId);
             }
-            Win32Properties.RemoveWndProcHookCallback(_window, _callback);
+            if (IsSupported)
+            {
+                Win32Properties.RemoveWndProcHookCallback(_window, _callback);
+            }
         }
         catch (Exception exception)
         {

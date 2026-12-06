@@ -10,6 +10,68 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
 
 public sealed class TosuBeatmapSourceTests
 {
+    [Theory]
+    [InlineData("results", 97.25, false, 0.9725)]
+    [InlineData("results", 0.9725, false, 0.9725)]
+    [InlineData("results", 99, true, null)]
+    [InlineData("playing", 99, false, null)]
+    public async Task ReadsAccuracyOnlyForCompletedResults(string state, double accuracy, bool failed, double? expected)
+    {
+        var payload = FormattableString.Invariant($$"""
+            { "state": { "name": "{{state}}" }, "beatmap": { "id": 101, "md5": "hash-a" },
+              "resultsScreen": { "accuracy": {{accuracy}}, "failed": {{(failed ? "true" : "false")}} } }
+            """);
+        var handler = new RecordingHandler(JsonResponse(payload), TextResponse("osu file"), JsonResponse(payload));
+        using var client = new HttpClient(handler);
+        var source = new TosuBeatmapSource(client, new Uri("http://localhost:24050"));
+
+        var snapshot = await source.GetCurrentAsync();
+
+        if (expected is double value)
+        {
+            Assert.Equal(value, snapshot.FinalAccuracy.GetValueOrDefault(), 8);
+        }
+        else
+        {
+            Assert.Null(snapshot.FinalAccuracy);
+        }
+    }
+
+    [Fact]
+    public async Task PrefersCompletedJudgementsAndRateOverStalePlayValues()
+    {
+        const string payload = """
+            { "state": { "number": 7 }, "beatmap": { "id": 101, "md5": "hash-a" },
+              "game": { "client": "lazer" }, "play": { "accuracy": 83, "rate": 1 },
+              "resultsScreen": { "hits": { "geki": 980, "300": 19, "0": 1 },
+                "mods": { "rate": 1.25, "array": [{ "acronym": "DT" }] } } }
+            """;
+        var handler = new RecordingHandler(JsonResponse(payload), TextResponse("osu file"), JsonResponse(payload));
+        using var client = new HttpClient(handler);
+        var source = new TosuBeatmapSource(client, new Uri("http://localhost:24050"));
+
+        var snapshot = await source.GetCurrentAsync();
+
+        Assert.Equal(new TosuScoreJudgements(980, 19, 0, 0, 0, 1), snapshot.FinalJudgements);
+        Assert.Equal((980 * 305d + 19 * 300d) / 305000, snapshot.FinalAccuracy.GetValueOrDefault(), 9);
+        Assert.Equal(1.25, snapshot.Rate);
+        Assert.Equal("lazer", snapshot.FinalClient);
+    }
+
+    [Fact]
+    public async Task AutoplayDoesNotProduceAPersonalRating()
+    {
+        const string payload = """
+            { "state": { "name": "resultScreen" }, "beatmap": { "id": 101, "md5": "hash-a" },
+              "resultsScreen": { "accuracy": 100, "mods": { "array": [{ "acronym": "AT" }] } } }
+            """;
+        var handler = new RecordingHandler(JsonResponse(payload), TextResponse("osu file"), JsonResponse(payload));
+        using var client = new HttpClient(handler);
+        var source = new TosuBeatmapSource(client, new Uri("http://localhost:24050"));
+
+        Assert.Null((await source.GetCurrentAsync()).FinalAccuracy);
+    }
+
     [Fact]
     public async Task ReturnsStableRawBeatmapAndMetadata()
     {

@@ -174,6 +174,10 @@ public static class HeadlessSnapshotConverter
 
         return new DifficultySnapshot
         {
+            PerformanceMsd = beatmap.FinalMsd ?? TryGetDouble(composed, "score.msd"),
+            PerformanceAccuracy = beatmap.FinalAccuracy,
+            PerformanceRate = beatmap.FinalAccuracy.HasValue ? beatmap.Rate : null,
+            PerformanceProvider = beatmap.FinalMsd is not null ? "Etterna" : "MinaCalc",
             StarRating = star,
             StarLabel = label,
             Unit = unit,

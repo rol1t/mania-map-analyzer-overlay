@@ -8,6 +8,14 @@ Each platform payload must contain exactly one launcher executable. The build
 scripts enforce this and execute the published binary in verification mode to
 extract and validate its embedded runtime payload and updater helper.
 
+## 2.6.0 release notes
+
+- Reworked proportional overlay resizing and reserved space for loading placeholders during chart changes.
+- Simplified the launcher and retained the Default and Radar skins.
+- Added Etterna chart selection through the ManiaMapAnalyser desktop bridge and an active client indicator in the launcher.
+- Saved the latest play MSD for each chart. Radar adds a play DAN estimate and an accuracy graph when recorded.
+- Added automatic widget recovery, a copyable error notification, and the Copy PNG action for the current card.
+
 ## 2.5.1 release notes
 
 - Fixed component preparation failing after ManiaMapAnalyser renamed its plugin archive in v3.0.0.

@@ -212,6 +212,23 @@ public static class OverlayRuntimeReducer
             ? pendingAnalysis
             : current.LatestAnalysis;
 
+        if (current.GameplayState == RealtimePlayState.Results &&
+            snapshot.State is not (RealtimePlayState.Results or RealtimePlayState.Unknown) &&
+            latestAnalysis?.Difficulty is { PerformanceMsd: null, PerformanceAccuracy: not null })
+        {
+            latestAnalysis = latestAnalysis with
+            {
+                Difficulty = latestAnalysis.Difficulty with
+                {
+                    PerformanceAccuracy = null,
+                    PerformanceRate = null,
+                    PerformanceProvider = string.Empty,
+                    PerformanceDan = null,
+                    PerformanceAccuracyTimeline = null
+                }
+            };
+        }
+
         if (pendingMatchesRealtime && analysisRequest is not null)
         {
             analysisRequest = analysisRequest with
