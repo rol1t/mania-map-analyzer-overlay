@@ -23,8 +23,15 @@ const statusElement = {
 };
 const scoreNodes = new Map(["overlay-play-result", "overlay-play-result-label", "overlay-play-result-value", "overlay-play-result-details",
   "overlay-play-dan", "overlay-play-dan-label", "overlay-play-dan-value", "overlay-play-accuracy", "overlay-play-accuracy-label",
-  "overlay-play-accuracy-area", "overlay-play-accuracy-line", "overlay-play-accuracy-floor", "overlay-play-accuracy-end"]
-  .map(id => [id, { hidden: true, textContent: "", attributes: {}, setAttribute(name, value) { this.attributes[name] = value; } }]));
+  "overlay-play-accuracy-area", "overlay-play-accuracy-line", "overlay-play-accuracy-floor", "overlay-play-accuracy-end",
+  "overlay-comp-rate", "overlay-summary-rc-dan", "overlay-summary-ln-dan"]
+  .map(id => [id, {
+    hidden: true,
+    textContent: "",
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+  }]));
 const document = {
   documentElement: {
     classList: {
@@ -472,4 +479,37 @@ assert.equal(documentClasses.has("overlay-map-loading"), true);
 publishViewState({ ...unplayed, version: 14, analysisPending: false, difficulty: { starRating: 4.5 } });
 assert.equal(documentClasses.has("overlay-map-loading"), false);
 assert.equal(documentClasses.has("overlay-map-ready"), true);
+
+const halfTime = {
+  version: 15, producer: "mania-tracker", beatmap: { id: "123" }, difficulty: { chartRate: 0.75, starRating: 5 },
+  skills: [{ id: "skills.overall", value: 22 }],
+  ranks: [{ systemId: "rc-dan", value: "8" }, { systemId: "ln-dan", value: "5" }],
+};
+publishViewState(halfTime);
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "");
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").attributes["data-dan-badge"], "8");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-badge"], "5");
+const customRate = {
+  version: 16, producer: "mania-tracker", beatmap: { id: "123" }, analysisPending: true,
+  difficulty: { chartRate: 0.95, performanceMsd: 19, performanceAccuracy: 0.97, performanceRate: 0.75 },
+};
+publishViewState(customRate);
+assert.equal(scoreNodes.get("overlay-comp-rate").textContent, " · 0.95×");
+assert.equal(documentClasses.has("overlay-map-loading"), true);
+assert.equal(window.__overlayLatestAnalysisSnapshot.skills.length, 0);
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "—");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "—");
+assert.match(scoreNodes.get("overlay-play-result-details").textContent, /0\.75×/);
+publishViewState(halfTime); // A superseded frame cannot restore the old rating.
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "—");
+
+publishViewState({ ...customRate, version: 17, analysisPending: false, difficulty: { chartRate: 0.95, starRating: 6 } });
+assert.equal(documentClasses.has("overlay-map-loading"), false);
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "—");
+publishViewState({ ...customRate, version: 18, analysisPending: false, difficulty: { chartRate: 0.95, starRating: 6 },
+  ranks: [{ systemId: "rc-dan", value: "Gamma+" }] });
+assert.equal(window.__overlayLatestAnalysisSnapshot.ranks[0].value, "Gamma+");
+assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "Gamma");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "—");
 console.log("renderer-native-precedence.test.js: all assertions passed");

@@ -22,6 +22,13 @@ function wifePoints(offset) {
     return 1 - poly * Math.exp(-x * x);
 }
 
+export function scoreGoalFromReplay(offsets) {
+    if (!Array.isArray(offsets) || offsets.length === 0) return null;
+    const points = offsets.reduce((total, offset) => total + (offset === null ? WIFE_MISS : wifePoints(Math.abs(offset))), 0);
+    const goal = roundedGoal(points / offsets.length, MAX_GOAL);
+    return goal > 0.8 ? goal : null;
+}
+
 function pressGoal(accuracy, counts, total, { od, rate, holdRatio, client, classic, windowScale }) {
     const maxWindow = classic ? 16 : od > 5
         ? 19.4 + (13.9 - 19.4) * (od - 5) / 5

@@ -6,6 +6,7 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 public static class AppPaths
 {
     private static string? _resourceDirectory;
+    private static string? _dataDirectory;
 
     public static string BaseDirectory => AppContext.BaseDirectory;
     public static string ResourceDirectory => _resourceDirectory ?? BaseDirectory;
@@ -14,7 +15,7 @@ public static class AppPaths
     /// This lets a normal (non-administrator) user update tosu and edit CSS even when the
     /// launcher was installed under Program Files or /Applications.
     /// </summary>
-    public static string DataDirectory => Path.Combine(GetDataRoot(), "ManiaMapAnalyzerOverlay");
+    public static string DataDirectory => _dataDirectory ?? Path.Combine(GetDataRoot(), "ManiaMapAnalyzerOverlay");
 
     // New installs and all updates always use a writable per-user directory.
     // TosuService still falls back to LegacyTosuDirectory when an offline user
@@ -24,10 +25,16 @@ public static class AppPaths
     public static string TosuEnvironmentPath => Path.Combine(TosuDirectory, "tosu.env");
     public static string SettingsPath => Path.Combine(DataDirectory, "launcher-settings.json");
     public static string PlayMsdDirectory => Path.Combine(DataDirectory, "play-msd");
+    internal static string ManiaTrackerCacheDirectory => Path.Combine(DataDirectory, "mania-tracker-cache-v1");
     public static string EffectiveAnalysisConfigurationPath => Path.Combine(DataDirectory, "analysis-configuration.json");
     public static string InstallStatePath => Path.Combine(DataDirectory, "install-state.json");
     public static string RuntimeDirectory => Path.Combine(DataDirectory, "runtime");
     public static string ToolsDirectory => Path.Combine(DataDirectory, "tools");
+
+    internal static void UseDataDirectory(string directory)
+    {
+        _dataDirectory = Path.GetFullPath(directory);
+    }
 
     internal static void UseResourceDirectory(string directory)
     {

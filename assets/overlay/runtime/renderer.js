@@ -151,7 +151,7 @@
     return {
       glyph: glyph || (family === "ln" ? "LN" : "RC"),
       assetLabel: normalized,
-      displayLabel: body,
+      displayLabel: /^\d{1,2}$/.test(glyph) && /^(?:(?:Reform|Regular|LN)\s+)?\d{1,2}$/i.test(body) ? "" : body,
       tier,
       title: raw,
     };
@@ -208,6 +208,7 @@
     if (!value) return;
     if (!descriptor) {
       applyDanAsset(value, null);
+      if (value.textContent !== "—") value.textContent = "—";
       value.removeAttribute("data-dan-badge");
       value.removeAttribute("data-dan-tier");
       value.removeAttribute("data-dan-family");
@@ -219,7 +220,9 @@
     const asset = resolveDanAsset(descriptor.assetLabel, family, Number(difficulty.keys));
     applyDanAsset(value, asset);
 
-    if (value.textContent !== descriptor.displayLabel) value.textContent = descriptor.displayLabel;
+    const compact = document.documentElement.classList.contains("overlay-layout-mania-tracker-like");
+    const displayLabel = compact ? descriptor.displayLabel.replace(/^(?:Reform|Regular|LN)\s+/i, "") : descriptor.displayLabel;
+    if (value.textContent !== displayLabel) value.textContent = displayLabel;
     value.setAttribute("data-dan-badge", descriptor.glyph);
     value.setAttribute("data-dan-tier", descriptor.tier);
     value.setAttribute("data-dan-family", family);
@@ -246,6 +249,7 @@
       // back to Tosu's HTTP endpoint below.
       if (/^(?:https?:|data:|blob:|\/)/i.test(supplied)) return supplied;
     }
+    if (window.__overlayHostConfig?.useManiaTracker) return "";
     const id = String(beatmap.id || "").trim();
     const host = typeof location !== "undefined" && location && location.host
       ? String(location.host)
@@ -441,7 +445,7 @@
     // presentation metadata learned by the browser adapter for that same map
     // (especially the background URL), but never carry it across a map
     // transition.
-    const beatmap = currentBeatmapKey && currentBeatmapKey === previousBeatmapKey
+    const beatmap = producer !== "mania-tracker" && currentBeatmapKey && currentBeatmapKey === previousBeatmapKey
       ? mergeBeatmap(previousBeatmap, currentBeatmap)
       : currentBeatmap;
     // System.Text.Json serializes the domain enum numerically in the
@@ -473,6 +477,10 @@
   }
 
   function mergeSnapshot(snapshot) {
+    // Tracker publishes a complete frame for the selected rate, including empty
+    // skills and ranks while loading or when the API has no rating at that rate.
+    if (realtimeProducer(snapshot) === "mania-tracker") return snapshot;
+
     var nativeMarker = isNativePauseCoachSnapshot(snapshot);
     if (nativeMarker) {
       window.__overlayNativePauseCoachSnapshot = snapshot;
@@ -662,10 +670,14 @@
     text("overlay-summary-star", starWithUnit, "—");
     const msd = byId("overlay-summary-msd");
     const overall = (snapshot.skills || []).find(isOverallSkill);
+    const overallValue = Number.isFinite(overall?.value) ? formatNumber(overall.value, 2) : null;
+    const msdProvider = difficulty.msdProvider || "MinaCalc";
+    text("overlay-summary-overall", overallValue, "—");
+    text("overlay-summary-overall-method", overallValue === null ? "" : msdProvider, "");
+    text("overlay-summary-overall-caption", window.__overlayHostConfig?.overallMsdLabel || "Overall MSD", "");
     if (msd) {
-      msd.hidden = overall == null || !Number.isFinite(overall.value);
-      text("overlay-summary-msd", msd.hidden ? "" :
-        `${formatNumber(overall.value, 2)} MSD · ${difficulty.msdProvider || "MinaCalc"}`, "");
+      msd.hidden = overallValue === null;
+      text("overlay-summary-msd", msd.hidden ? "" : `${overallValue} MSD · ${msdProvider}`, "");
     }
     renderPlayResult(snapshot);
 
@@ -674,11 +686,13 @@
       ? String(difficulty.starRatingAlgorithm).trim()
       : "—";
     const methodElement = byId("overlay-summary-star-method");
+    const officialLazerStars = difficulty.starRatingProvider === "osu!lazer";
+    text("overlay-summary-star-caption", officialLazerStars ? "Star rating" : "Est. star rating", "");
     text("overlay-summary-star-method", algorithm, "—");
     if (methodElement && typeof methodElement.setAttribute === "function") {
       methodElement.setAttribute(
         "title",
-        algorithm === "—"
+        officialLazerStars ? "Star rating reported by osu!lazer." : algorithm === "—"
           ? `Unofficial estimate from ${provider || "a third-party analyzer"}. The analyzer did not report its algorithm. This is not osu!'s official star rating.`
           : `Unofficial estimate. ${provider || "Third-party analyzer"} algorithm: ${algorithm}. This is not osu!'s official star rating.`);
     }
@@ -691,8 +705,6 @@
     text("overlay-summary-bpm", beatmap.bpmLabel, "—");
     text("overlay-summary-set", beatmap.setId, "—");
     text("overlay-summary-map", beatmap.id, "—");
-    text("overlay-summary-rc-dan", rc.value, "—");
-    text("overlay-summary-ln-dan", ln.value, "—");
     const rcNumericValue = rc.numericValue == null ? Number.NaN : Number(rc.numericValue);
     text("overlay-summary-rc-dan-value",
       Number.isFinite(rcNumericValue) ? `≈ ${rcNumericValue.toFixed(2)}` : "",
@@ -704,6 +716,7 @@
 
     text("overlay-comp-mapper", beatmap.mapper ? `Mapped by ${beatmap.mapper}` : "Mapper —", "Mapper —");
     text("overlay-comp-version", beatmap.version ? ` · [${beatmap.version}]` : "", "");
+    text("overlay-comp-rate", Number.isFinite(difficulty.chartRate) ? ` · ${formatNumber(difficulty.chartRate, 2)}×` : "", "");
 
     const backgroundUrl = backgroundUrlFor(beatmap);
     if (backgroundUrl) {
@@ -727,19 +740,25 @@
     if (panel.hidden) return;
 
     const labels = window.__overlayHostConfig?.resultLabels || {};
+    const compact = document.documentElement.classList.contains("overlay-layout-mania-tracker-like");
     const details = [];
     if (hasAccuracy) details.push(formatNumber(performanceAccuracy * 100, 2) + "%");
     if (Number.isFinite(performanceRate)) details.push(formatNumber(performanceRate, 2) + "×");
     if (rated && performanceProvider) details.push(performanceProvider);
-    text("overlay-play-result-label", rated ? labels.latest || "Last play MSD" : labels.label || "Play MSD", "");
+    const latest = compact ? labels.latestCompact || "Last play" : labels.latest || "Last play MSD";
+    text("overlay-play-result-label", rated ? latest : labels.label || "Play MSD", "");
     text("overlay-play-result-value", rated ? `${formatNumber(performanceMsd, 2)} MSD` : labels.unavailable || "Unavailable", "");
-    text("overlay-play-result-details", details.join(" · "), "");
+    const detailText = details.join(" · ");
+    text("overlay-play-result-details", detailText, "");
+    byId("overlay-play-result-details")?.setAttribute("title", detailText);
 
     const dan = byId("overlay-play-dan");
     if (dan) {
       dan.hidden = !performanceDan?.value;
-      text("overlay-play-dan-label", labels.dan || "Play DAN", "");
-      text("overlay-play-dan-value", dan.hidden ? "" : `≈ ${performanceDan.value}`, "");
+      const danText = dan.hidden ? "" : `≈ ${performanceDan.value}`;
+      text("overlay-play-dan-label", compact ? "DAN" : labels.dan || "Play DAN", "");
+      text("overlay-play-dan-value", danText, "");
+      byId("overlay-play-dan-value")?.setAttribute("title", danText);
     }
 
     renderPlayAccuracy(performanceAccuracyTimeline, labels.accuracyTimeline || "Accuracy over time");
@@ -890,8 +909,8 @@
     return id === "skills.overall" || id === "overall" || label === "overall";
   }
 
-  function radarSkillValueLabel(skill, normalized) {
-    const value = skill && skill.value == null ? Number.NaN : Number(skill.value);
+  function skillValueLabel(skill, normalized) {
+    const value = skill?.value == null || skill.value === "" ? Number.NaN : Number(skill.value);
     if (Number.isFinite(value)) return formatNumber(value, 2);
     if (hasText(skill && skill.valueLabel)) return String(skill.valueLabel).trim();
     return `${Math.round(normalized)}%`;
@@ -1028,7 +1047,7 @@
       value.setAttribute("text-anchor", Math.abs(valuePoint.x - centerX) < 8 ? "middle" : valuePoint.x < centerX ? "end" : "start");
       value.setAttribute("dominant-baseline", "middle");
       value.setAttribute("data-radar-skill", String(skill.id || skill.label || index));
-      value.textContent = radarSkillValueLabel(skill, normalized);
+      value.textContent = skillValueLabel(skill, normalized);
       svg.appendChild(value);
     });
 
@@ -1040,28 +1059,39 @@
     const chart = byId("overlay-comp-chart");
     if (!chart) return;
 
-    const skills = Array.isArray(snapshot.skills) ? snapshot.skills.slice(0, 8) : [];
+    const skills = Array.isArray(snapshot.skills) ? snapshot.skills : [];
     chart.textContent = "";
-    chart.hidden = skills.length === 0;
     const rootStyle = getComputedStyle(document.documentElement);
+    const layout = document.documentElement.classList;
 
-    if (document.documentElement.classList.contains("overlay-layout-companella-radar")) {
+    if (layout.contains("overlay-layout-companella-radar")) {
       const overallSkill = skills.find(isOverallSkill) || null;
-      const radarSkills = skills.filter(function (skill) { return !isOverallSkill(skill); });
+      const radarSkills = skills.slice(0, 8).filter(function (skill) { return !isOverallSkill(skill); });
+      chart.hidden = skills.length === 0;
       chart.style.setProperty("--overlay-comp-count", String(Math.max(1, radarSkills.length)));
       renderSkillRadar(chart, radarSkills, overallSkill, rootStyle);
       return;
     }
 
-    chart.style.setProperty("--overlay-comp-count", String(Math.max(1, skills.length)));
-
-    skills.forEach(function (skill, index) {
+    const horizontal = layout.contains("overlay-layout-mania-tracker-like");
+    const rows = skills.map(function (skill, index) {
       const normalized = Math.max(0, Math.min(100, Number(skill.normalizedValue) || 0));
-      const color = rootStyle.getPropertyValue(`--overlay-comp-color-${index + 1}`).trim() || "#69ced1";
       const value = skill.value == null || skill.value === "" ? Number.NaN : Number(skill.value);
-      const displayValue = Number.isFinite(value)
-        ? formatNumber(value, 2)
-        : `${Math.round(normalized)}%`;
+      return { skill, index, normalized, value };
+    }).filter(row => !horizontal || !isOverallSkill(row.skill)).sort(function (left, right) {
+      if (Number.isFinite(left.value) && Number.isFinite(right.value)) return right.value - left.value;
+      if (Number.isFinite(left.value)) return -1;
+      if (Number.isFinite(right.value)) return 1;
+      return right.normalized - left.normalized;
+    }).slice(0, 8);
+    chart.hidden = rows.length === 0;
+    chart.style.setProperty("--overlay-comp-count", String(Math.max(1, rows.length)));
+
+    const peak = Math.max(0, ...rows.map(row => Number.isFinite(row.value) ? row.value : row.normalized));
+    rows.forEach(function ({ skill, index, normalized, value }) {
+      const color = rootStyle.getPropertyValue(`--overlay-comp-color-${index % 8 + 1}`).trim() || "#69ced1";
+      const displayValue = horizontal ? skillValueLabel(skill, normalized) :
+        Number.isFinite(value) ? formatNumber(value, 2) : `${Math.round(normalized)}%`;
 
       const column = document.createElement("div");
       column.className = "overlay-comp-column";
@@ -1071,22 +1101,30 @@
 
       const bar = document.createElement("div");
       bar.className = "overlay-comp-bar";
-      bar.style.setProperty("--overlay-value", `${Math.max(2, normalized)}%`);
+      const magnitude = Number.isFinite(value) ? value : normalized;
+      const barSize = horizontal ? Math.max(0, magnitude) * 100 / (peak || 1) : Math.max(2, Math.min(100, magnitude));
+      bar.style.setProperty("--overlay-value", `${barSize}%`);
       bar.style.setProperty("--overlay-color", color);
 
       const number = document.createElement("div");
-      number.className = "overlay-comp-number" + (normalized < 24 ? " overlay-comp-number-outside" : "");
+      number.className = "overlay-comp-number" + (!horizontal && barSize < 24 ? " overlay-comp-number-outside" : "");
       number.textContent = displayValue;
       number.title = displayValue;
-      bar.appendChild(number);
       box.appendChild(bar);
 
       const label = document.createElement("div");
       label.className = "overlay-comp-label";
       label.textContent = skill.label || "—";
 
-      column.appendChild(box);
-      column.appendChild(label);
+      if (horizontal) {
+        column.appendChild(label);
+        column.appendChild(box);
+        column.appendChild(number);
+      } else {
+        bar.appendChild(number);
+        column.appendChild(box);
+        column.appendChild(label);
+      }
 
       chart.appendChild(column);
     });
@@ -1626,8 +1664,8 @@
     const ranks = (Array.isArray(snapshot.ranks) ? snapshot.ranks : []).map(function (entry) {
       return [entry.systemId, entry.value, entry.numericValue, entry.isPrimary];
     });
-    const skills = (Array.isArray(snapshot.skills) ? snapshot.skills : []).slice(0, 8).map(function (skill) {
-      return [skill.label, skill.value, skill.valueLabel, skill.normalizedValue, skill.detail];
+    const skills = (Array.isArray(snapshot.skills) ? snapshot.skills : []).map(function (skill) {
+      return [skill.id, skill.label, skill.value, skill.valueLabel, skill.normalizedValue, skill.detail];
     });
     const replay = snapshot.replay || {};
     const coach = snapshot.pauseCoach || {};
@@ -1650,7 +1688,7 @@
       beatmap: [beatmap.id, beatmap.setId, beatmap.artist, beatmap.title, beatmap.version,
         beatmap.mapper, beatmap.bpmLabel, backgroundUrlFor(beatmap)],
       gameplay: [gameplay.state, gameplay.isPlaying, gameplay.isPaused, gameplay.isFocused],
-      difficulty: [difficulty.starRating, difficulty.starLabel, difficulty.unit,
+      difficulty: [difficulty.chartRate, difficulty.starRating, difficulty.starLabel, difficulty.unit,
         difficulty.starRatingProvider, difficulty.starRatingAlgorithm, difficulty.lnPercent, difficulty.keys,
         difficulty.msdProvider, difficulty.performanceProvider, difficulty.performanceMsd, difficulty.performanceAccuracy, difficulty.performanceRate,
         difficulty.performanceDan?.value, difficulty.performanceAccuracyTimeline,

@@ -6,6 +6,7 @@ using Avalonia;
 using ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 using ManiaMapAnalyzerOverlay.Avalonia.Models;
 using ManiaMapAnalyzerOverlay.RealtimeAnalysis;
+using static ManiaMapAnalyzerOverlay.Avalonia.Services.OverlayPresetCatalog;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
@@ -29,11 +30,12 @@ public sealed class OverlayPresentationService
         this._analyzers = analyzers;
     }
 
-    public PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId = 0, Size? viewportLimit = null)
+    public PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId = 0, Size? viewportLimit = null,
+        bool useManiaTracker = false)
     {
         var layout = ResolveLayout(settings);
         var preset = _presets.Require(layout);
-        var analyzer = _analyzers.Require(settings.AnalyzerProviderId);
+        var analyzer = useManiaTracker ? null : _analyzers.Require(settings.AnalyzerProviderId);
         var scalePercent = Math.Clamp(settings.OverlayScalePercent, 50, 180);
         var presetWidth = GetPresetWidth(layout);
 
@@ -45,31 +47,41 @@ public sealed class OverlayPresentationService
         var pauseCoachScript = RequireRuntimeAsset("pause-coach.js");
         var rendererScript = RequireRuntimeAsset("renderer.js");
         var danAssetsScript = BuildDanAssetsScript();
-        var adapterScript = analyzer.ReadBridgeScript();
+        var adapterScript = analyzer?.ReadBridgeScript() ?? string.Empty;
+        var hostSelector = analyzer?.HostSelector ?? ".main-card";
 
         var setup = BuildSetupScript(
-            css, interactionCss, template, analyzer.HostSelector, analyzer.PresetAnchorSelector,
+            css, interactionCss, template, hostSelector, analyzer?.PresetAnchorSelector,
             layout, overlayMode, scalePercent / 100d, presetWidth);
         var observer = BuildRuntimeScript(
-            hostScript, pauseCoachScript, rendererScript, danAssetsScript, adapterScript, analyzer.HostSelector, overlayMode,
-            layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default);
+            hostScript, pauseCoachScript, rendererScript, danAssetsScript, adapterScript, hostSelector, overlayMode,
+            layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default, useManiaTracker);
 
         return new PresentationScripts(setup, observer);
     }
 
     public AnalyzerAdapterPackage ResolveAnalyzer(string? analyzerId) => _analyzers.Require(analyzerId);
 
+    internal string ReadTrackerDocument() => RequireRuntimeAsset("tracker.html");
+
     public static string ResolveLayout(LauncherSettings settings) =>
         NormalizeLayout(string.IsNullOrWhiteSpace(settings.OverlayPresetId) || settings.OverlayPresetId == "default"
             ? settings.OverlayLayoutMode
             : settings.OverlayPresetId);
 
-    public static string NormalizeLayout(string? layout) =>
-        string.Equals(layout?.Trim(), "companella-radar", StringComparison.OrdinalIgnoreCase)
-            ? "companella-radar"
-            : OverlayPresetCatalog.DefaultPresetId;
+    public static string NormalizeLayout(string? layout) => layout?.Trim().ToLowerInvariant() switch
+    {
+        RadarPresetId => RadarPresetId,
+        ManiaTrackerLikePresetId => ManiaTrackerLikePresetId,
+        _ => DefaultPresetId
+    };
 
-    public static double GetBaseWidth(string layout) => layout == "companella-radar" ? 1080 : 900;
+    public static double GetBaseWidth(string layout) => layout switch
+    {
+        RadarPresetId => 1080,
+        ManiaTrackerLikePresetId => 520,
+        _ => 900
+    };
 
     private static string GetPresetWidth(string layout) =>
         ManiaMapAnalyzerOverlay.OverlayStyleBuilder.Pixels(GetBaseWidth(layout), 1d);
@@ -134,7 +146,8 @@ public sealed class OverlayPresentationService
             "document.documentElement.classList.toggle('launcher-overlay-host',true);" +
             "document.documentElement.classList.toggle('launcher-transparent-overlay'," + Bool(transparent) + ");" +
             "document.documentElement.classList.add('overlay-layout-companella');" +
-            "document.documentElement.classList.toggle('overlay-layout-companella-radar'," + Bool(layout == "companella-radar") + ");" +
+            "document.documentElement.classList.toggle('overlay-layout-companella-radar'," + Bool(layout == RadarPresetId) + ");" +
+            "document.documentElement.classList.toggle('overlay-layout-mania-tracker-like'," + Bool(layout == ManiaTrackerLikePresetId) + ");" +
             "if(!" + Bool(transparent) + "){var fitPreview=function(){var root=document.documentElement,hostScale=parseFloat(root.style.getPropertyValue('--overlay-host-scale'))||1,base=parseFloat(root.style.getPropertyValue('--overlay-preset-width'))||760,available=Math.max(240,(window.innerWidth-36)/hostScale);root.style.setProperty('--overlay-preview-width',Math.min(base,available)+'px');};if(window._overlayPreviewFit)window.removeEventListener('resize',window._overlayPreviewFit);window._overlayPreviewFit=fitPreview;window.addEventListener('resize',fitPreview);fitPreview();}else{if(window._overlayPreviewFit)window.removeEventListener('resize',window._overlayPreviewFit);window._overlayPreviewFit=null;document.documentElement.style.removeProperty('--overlay-preview-width');}" +
             "document.querySelectorAll('[data-overlay-host-root]').forEach(function(node){node.removeAttribute('data-overlay-host-root');});var card=document.querySelector(" + Js(hostSelector) + ");if(card){card.setAttribute('data-overlay-host-root','');card.querySelectorAll('[data-overlay-preset-node],.overlay-pause-coach').forEach(function(node){node.remove();});var markup=" + Js(template) + ";if(markup){var parsed=document.createElement('template');parsed.innerHTML=markup;var anchorSelector=" + Js(presetAnchorSelector ?? string.Empty) + ",anchor=anchorSelector?card.querySelector(anchorSelector):null;Array.from(parsed.content.children).filter(function(node){return node.hasAttribute('data-overlay-preset-node');}).forEach(function(node){card.insertBefore(node,anchor);});}}" +
             "})();";
@@ -151,12 +164,14 @@ public sealed class OverlayPresentationService
         long layoutId,
         int scalePercent,
         Size? viewportLimit,
-        PauseCoachOptions pauseCoachOptions)
+        PauseCoachOptions pauseCoachOptions,
+        bool useManiaTracker)
     {
         ArgumentNullException.ThrowIfNull(pauseCoachOptions);
         var configuration = JsonSerializer.Serialize(new
         {
             overlayMode,
+            useManiaTracker,
             // Desktop overlay presentation receives the canonical native
             // realtime view-state from the Application runtime. The browser
             // adapter still collects map metadata and gameplay traces, but it
@@ -165,10 +180,12 @@ public sealed class OverlayPresentationService
             hostSelector,
             layoutId,
             scalePercent,
+            overallMsdLabel = UiText.Get("overlay.overall_msd"),
             resultLabels = new
             {
                 label = UiText.Get("overlay.result_msd"),
                 latest = UiText.Get("overlay.result_msd_latest"),
+                latestCompact = UiText.Get("overlay.result_msd_latest_compact"),
                 unavailable = UiText.Get("overlay.result_unavailable"),
                 dan = UiText.Get("overlay.result_dan"),
                 accuracyTimeline = UiText.Get("overlay.result_accuracy_timeline")

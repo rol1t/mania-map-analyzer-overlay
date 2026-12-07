@@ -1,0 +1,10 @@
+{
+  "id": "mania-tracker-like",
+  "name": "Mania Tracker Like",
+  "description": "A compact card with descending horizontal skill bars and the last play below them.",
+  "descriptionRu": "Компактная карточка с горизонтальными полосами навыков по убыванию и последним результатом внизу.",
+  "basePresetId": "companella",
+  "stylesheet": "style.css",
+  "requiredCssMarker": ".overlay-layout-mania-tracker-like",
+  "visibilityPolicy": "outside-play"
+}

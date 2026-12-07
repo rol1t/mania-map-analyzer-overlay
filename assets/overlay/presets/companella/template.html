@@ -4,6 +4,7 @@
   <div class="overlay-comp-map">
     <span id="overlay-comp-mapper">Waiting for beatmap data</span>
     <span id="overlay-comp-version" class="overlay-comp-muted"></span>
+    <span id="overlay-comp-rate" class="overlay-comp-muted"></span>
   </div>
   <div id="overlay-play-result" class="overlay-play-result" role="status" hidden>
     <div class="overlay-play-result-head">
@@ -34,9 +35,14 @@
 
 <div id="overlay-comp-summary" class="overlay-comp-summary" data-overlay-preset-node>
   <div class="overlay-comp-summary-item overlay-comp-summary-rating">
+    <div class="overlay-comp-overall">
+      <strong id="overlay-summary-overall">—</strong>
+      <span id="overlay-summary-overall-caption" class="overlay-comp-overall-label">Overall MSD</span>
+      <span id="overlay-summary-overall-method" class="overlay-comp-overall-method"></span>
+    </div>
     <span class="overlay-comp-summary-label">
       <span class="overlay-comp-summary-icon" aria-hidden="true">★</span>
-      <span>Est. star rating</span>
+      <span id="overlay-summary-star-caption">Est. star rating</span>
       <span id="overlay-summary-star-method" class="overlay-comp-summary-method">—</span>
     </span>
     <strong id="overlay-summary-star" class="overlay-comp-summary-value">—</strong>

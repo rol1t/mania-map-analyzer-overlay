@@ -12,6 +12,8 @@ public sealed class DocumentationService
     private static readonly IReadOnlyList<DocumentationEntry> _entries =
     [
         new("overview", "Overview", "Обзор", "README.md"),
+        new("mania-tracker", "ManiaTracker API setup", "Настройка ManiaTracker API", "MANIA_TRACKER_SETUP.md"),
+        new("macos", "macOS setup", "Настройка macOS", "MACOS.md"),
         new("mapping", "Analysis mapping", "Привязка анализа", "MAPPING.md"),
         new("presets", "Presets", "Пресеты", "PRESETS.md"),
         new("analyzer-adapters", "Analyzer adapters", "Адаптеры анализа", "ANALYZER_ADAPTERS.md"),
@@ -99,6 +101,8 @@ public sealed class DocumentationService
         return id.ToLowerInvariant() switch
         {
             "overview" => GetOverviewContent(),
+            "mania-tracker" => LoadFallbackFile("MANIA_TRACKER_SETUP.md"),
+            "macos" => LoadFallbackFile("MACOS.md"),
             "mapping" => GetMappingContent(),
             "presets" => GetPresetsContent(),
             "analyzer-adapters" => LoadFallbackFile("ANALYZER_ADAPTERS.md"),

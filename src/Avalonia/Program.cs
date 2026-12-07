@@ -1,5 +1,6 @@
 ﻿using System;
 using Avalonia;
+using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia;
@@ -29,9 +30,13 @@ sealed class Program
                 return 0;
             }
 
+            if (args is [DesktopStartupCheck.Argument or DesktopStartupCheck.LazerRatingArgument, var verificationDirectory])
+            {
+                AppPaths.UseDataDirectory(verificationDirectory);
+            }
+
             RuntimeAssetDeployment.Initialize();
-            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-            return 0;
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception exception)
         {

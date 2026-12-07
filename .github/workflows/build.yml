@@ -8,13 +8,19 @@ on:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
             rid: win-x64
           - os: ubuntu-latest
             rid: linux-x64
+          - os: macos-15
+            rid: osx-arm64
+          - os: macos-15-intel
+            rid: osx-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -39,32 +45,63 @@ jobs:
       - name: Test addon release selection in maintenance updater
         shell: pwsh
         run: ./tests/Packaging/addon-release-selection.test.ps1
-      - name: Run production Pause Coach runtime tests
-        run: node tests/Runtime/pause-coach-runtime.test.js
-      - name: Run adapter Pause Coach integration tests
-        run: node tests/Runtime/adapter-pause-coach-integration.test.js
-      - name: Run native renderer precedence tests
-        run: node tests/Runtime/renderer-native-precedence.test.js
-      - name: Run difficulty timeline renderer tests
-        run: node tests/Runtime/difficulty-timeline-renderer.test.js
+      - name: Run widget runtime tests
+        shell: pwsh
+        run: node --test (Get-ChildItem tests/Runtime -Filter '*.test.js').FullName
       - name: Run headless analyzer protocol fixtures
         run: node assets/analyzer-engines/mania-map-analyser/fixtures/test-harness.mjs
+      - name: Test Unix packaging scripts
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash tests/Packaging/unix-packaging.test.sh
       - name: Build application payload (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: .\scripts\build.ps1 -RuntimeIdentifier ${{ matrix.rid }} -OutputDirectory artifacts/payload
-      - name: Build application payload (Linux)
-        if: runner.os == 'Linux'
+      - name: Build application payload (Linux/macOS)
+        if: runner.os != 'Windows'
         shell: bash
-        run: ./scripts/build.sh --runtime "${{ matrix.rid }}" --output artifacts/payload
+        run: bash ./scripts/build.sh --runtime "${{ matrix.rid }}" --output artifacts/payload
       - name: Package application (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: .\scripts\package-installer.ps1 -Version ${{ steps.version.outputs.value }} -RuntimeIdentifier ${{ matrix.rid }}
-      - name: Package application (Linux)
-        if: runner.os == 'Linux'
+      - name: Package application (Linux/macOS)
+        if: runner.os != 'Windows'
         shell: bash
-        run: ./scripts/package.sh --version "${{ steps.version.outputs.value }}" --runtime "${{ matrix.rid }}"
+        run: bash ./scripts/package.sh --version "${{ steps.version.outputs.value }}" --runtime "${{ matrix.rid }}"
+      - name: Install WebView2 if needed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtimeId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $machine = Get-ItemPropertyValue "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$runtimeId" pv -ErrorAction SilentlyContinue
+          $user = Get-ItemPropertyValue "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$runtimeId" pv -ErrorAction SilentlyContinue
+          if (($machine -and $machine -ne '0.0.0.0') -or ($user -and $user -ne '0.0.0.0')) { exit 0 }
+          $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+          $process = Start-Process -FilePath $installer -ArgumentList '/silent', '/install' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "WebView2 setup failed with exit code $($process.ExitCode)." }
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 xvfb xauth
+      - name: Launch and verify packaged application
+        shell: pwsh
+        run: |
+          if ($IsLinux) {
+            xvfb-run -a pwsh -NoProfile -File tests/Packaging/verify-package.ps1 -RuntimeIdentifier '${{ matrix.rid }}'
+            exit $LASTEXITCODE
+          }
+          ./tests/Packaging/verify-package.ps1 -RuntimeIdentifier '${{ matrix.rid }}'
+      - name: Upload package check logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Package-check-${{ matrix.rid }}
+          path: artifacts/package-check/${{ matrix.rid }}/*/logs/
+          if-no-files-found: ignore
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:

@@ -43,4 +43,13 @@ public sealed class OverlaySizingModelTests
         Assert.Equal(new PixelPoint(-1556, 3), OverlaySizingModel.FitPosition(
             new PixelPoint(-500, 950), new Size(400, 300), size, workArea, 1.5));
     }
+
+    [Fact]
+    public void OverlayCardLeavesRoomForTheMacToolbarInDesktopPoints()
+    {
+        var workArea = new PixelRect(0, 0, 1280, 700);
+        var limit = OverlaySizingModel.ViewportLimit(workArea, 1, reservedHeight: 36);
+
+        Assert.Equal(new Size(1278, 662), limit);
+    }
 }

@@ -5,6 +5,11 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Models;
 public sealed class LauncherSettings
 {
     public string AnalyzerProviderId { get; set; } = "mania-map-analyser";
+    public bool UseManiaTracker
+    {
+        get; set;
+    }
+    public string LazerExecutablePath { get; set; } = string.Empty;
     public int OverlayX { get; set; } = -32000;
     public int OverlayY { get; set; } = -32000;
     public int OverlayWidth { get; set; } = 520;
@@ -37,9 +42,13 @@ public sealed class LauncherSettings
     } =
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "ru" : "en";
 
+    internal bool UseManiaTrackerForPlatform(bool isMacOS) => isMacOS || UseManiaTracker;
+
     public LauncherSettings Clone() => new()
     {
         AnalyzerProviderId = AnalyzerProviderId,
+        UseManiaTracker = UseManiaTracker,
+        LazerExecutablePath = LazerExecutablePath,
         OverlayX = OverlayX,
         OverlayY = OverlayY,
         OverlayWidth = OverlayWidth,

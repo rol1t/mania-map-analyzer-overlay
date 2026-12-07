@@ -1,6 +1,7 @@
 # Mania Map Analyzer Overlay
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows)
+![macOS](https://img.shields.io/badge/macOS-12%2B%20experimental-555555?logo=apple)
 ![Avalonia](https://img.shields.io/badge/UI-Avalonia-8b5cf6)
 ![Version](https://img.shields.io/github/v/release/rol1t/mania-map-analyzer-overlay?label=version&color=ff4f9b)
 ![License](https://img.shields.io/badge/license-MIT-4cbe89)
@@ -17,7 +18,7 @@
 
 ## Installation and first launch
 
-Download the application package for your platform from [GitHub Releases](https://github.com/rol1t/mania-map-analyzer-overlay/releases). Each archive contains one self-contained launcher executable; runtime libraries and shipped resources are embedded in it.
+Download the application package for your platform from [GitHub Releases](https://github.com/rol1t/mania-map-analyzer-overlay/releases). Windows and Linux archives contain one self-contained launcher executable; macOS archives contain an `.app` bundle with that launcher, native UI libraries, and bundle metadata.
 
 Windows:
 
@@ -29,15 +30,22 @@ Linux (experimental):
 1. Extract the single **`Mania Map Analyzer Overlay`** binary from the `.tar.gz` package.
 2. Mark it executable if necessary and run it.
 
-The application is the only required entry point. On first launch, immutable UI/analyzer resources are deployed atomically to the per-user data directory. If a compatible tosu API with the ManiaMapAnalyser addon is already available at `127.0.0.1:24050`, the application attaches to it without modifying or taking ownership of that process. Otherwise, when the port is free, the GUI downloads the compatible tosu and ManiaMapAnalyser components, verifies their SHA-256 hashes, and starts its own instance automatically. A plain external tosu which occupies port 24050 but lacks the addon is reported as incompatible and is never terminated. Nothing is created beside the launcher executable. A network connection is required for initial managed-component preparation.
+macOS 12+ (experimental):
+
+1. Choose **`osx-arm64`** for Apple Silicon (M-series) or **`osx-x64`** for Intel.
+2. Extract the `.zip` and drag **`Mania Map Analyzer Overlay.app`** to `/Applications`.
+3. Open the app. Development/CI packages are ad-hoc signed, without Apple notarization; macOS may require approving the app in **System Settings → Privacy & Security → Open Anyway** after the first attempt.
+4. Start osu!lazer as described in [macOS setup](docs/MACOS.md). Open the launcher and choose **API key → Get a key** to connect Mania Tracker.
+
+On first launch, the application deploys its bundled resources to the per-user data directory. On Windows and Linux, the **tosu** source attaches to a compatible tosu API with the ManiaMapAnalyser addon at `127.0.0.1:24050`. When the port is free, the launcher downloads the compatible components, verifies their SHA-256 hashes, and starts its own instance. An external tosu service missing the addon is reported as incompatible and left running. Initial managed-component preparation requires a network connection.
 
 The launcher stops only a tosu process that it started itself. An instance which was already running remains alive when the application exits or reconnects. If preparation fails, use **Restart** to retry it from the GUI.
 
-On later launches, the launcher checks for newer application and component releases and offers the update from the GUI.
+In **tosu** mode, the launcher checks for newer application and component releases and offers the update from the GUI.
 
 ## Errors and logs
 
-Errors are shown in the launcher and written with their operation and full stack trace to `application.log` in the per-user data directory (`%LOCALAPPDATA%\ManiaMapAnalyzerOverlay` on Windows, `$XDG_DATA_HOME/ManiaMapAnalyzerOverlay` or `~/.local/share/ManiaMapAnalyzerOverlay` on Linux). The standalone updater uses the same log and shows a Windows error dialog when an update fails. The launcher also protects the native overlay window-procedure boundary so an interaction failure is logged instead of terminating the process.
+Errors are shown in the launcher and written with their operation and full stack trace to `application.log` in the per-user data directory (`%LOCALAPPDATA%\ManiaMapAnalyzerOverlay` on Windows, `$XDG_DATA_HOME/ManiaMapAnalyzerOverlay` or `~/.local/share/ManiaMapAnalyzerOverlay` on Linux, `~/Library/Application Support/ManiaMapAnalyzerOverlay` on macOS). The standalone updater uses the same log and shows a Windows error dialog when an update fails. The launcher also protects the native overlay window-procedure boundary so an interaction failure is logged instead of terminating the process.
 
 ## Overlay controls
 
@@ -56,17 +64,23 @@ When osu! is inactive, the desktop overlay becomes an ordinary activatable edit 
 
 ## Skins
 
-Select **Default** for skill bars or **Radar** for the skill chart. Both use the same analysis data. Older Radar settings continue to select Radar. Removed built-in and custom presets open with Default. The app leaves previously saved custom preset and CSS files on disk.
+Select **Default** for descending skill bars, **Radar** for the radar chart, or **Mania Tracker Like** for a compact card with overall MSD, map DAN, and descending horizontal skill bars. All skins use the same analysis data. Older Radar settings continue to select Radar. Removed built-in and custom presets open with Default. The app leaves previously saved custom preset and CSS files on disk.
 
-Both skins display **Last play MSD** for the selected chart, with the saved play's accuracy and rate. The overlay remembers the most recent rated play for each chart across restarts, including plays at different rates. A play without a rating leaves the saved result in place. If there is no saved rating and the new play falls below the supported score goal, the results screen shows **Unavailable**. The chart's MSD is displayed separately in the difficulty summary.
+All skins display **Last play MSD** for the selected chart, with the saved play's accuracy and rate. The overlay remembers the most recent rated play for each chart across restarts, including plays at different rates. A play without a rating leaves the saved result in place. If there is no saved rating and the new play falls below the supported score goal, the results screen shows **Unavailable**. The chart's MSD is displayed separately in the difficulty summary.
 
-Radar places the result beside the difficulty timeline. It also shows the estimated DAN for the play and a chart of cumulative in-game accuracy over map time when tosu recorded a trace. The graph and DAN are saved with the rated result. Results saved before these fields were added still display their original MSD, accuracy and rate. The compact Default result stays under the map title.
+In ManiaTracker API mode, the speed next to the chart difficulty is the current osu!lazer selection. The last play can have a different speed, shown in its own result line.
+
+Radar places the result beside the difficulty timeline. Mania Tracker Like has a 520 × 464 base size and places the result below the skill bars, with the accuracy graph next to the play MSD. Both display the estimated play DAN and cumulative accuracy graph when those data are available. The graph and DAN are saved with the rated result. Results saved before these fields were added still display their original MSD, accuracy and rate. The compact Default result stays under the map title.
 
 Each built-in skin reserves fixed space for its metrics, results and graphs, so switching maps keeps the window size at the selected scale. While analysis is pending, the metric and graph slots display loading placeholders. The launcher shows which active game client is supplying map data.
 
 After a widget or analyzer error, the launcher queues recovery after one second. Click the error notification to copy its details. On Windows with WebView2, click **Copy PNG** in the launcher to copy the current widget card, including its charts and saved result. Press `Ctrl+V` in a chat or an image editor to paste it.
 
 For osu!mania the overlay converts final judgements to a score goal using Mania Tracker's published calibration and rates the chart at that goal with local MinaCalc. On 6–8K the goal uses ScoreV2 accuracy while the local engine remains MinaCalc.
+
+In **ManiaTracker API** mode, select **osu! API** to enable post-play ratings from osu!lazer. Enter your osu! user ID and the Client ID and Client Secret of an [osu! OAuth application](https://osu.ppy.sh/home/account/edit#new-oauth-application). The callback URL can be left blank. The launcher polls recent submitted scores for the completed attempt and saves the latest rated play per chart.
+
+For supported 4K rice plays, the launcher checks newly saved files in the current osu!lazer store before trying the replay download. On Windows and macOS, this includes a store moved through the game settings. The reconstructed judgements must match the submitted score before replay timing is used for the rating and accuracy graph. If exact timing is unavailable, the launcher estimates play MSD from the submitted judgements.
 
 ## Etterna
 
@@ -78,13 +92,22 @@ For Etterna's own score-specific rating, set `MMA_ETTERNA_ROOT` to the absolute 
 
 ## Mania Tracker ratings
 
-The widget runs MinaCalc and ManiaMapAnalyser locally by default. To display the same chart MSD and dan as Mania Tracker on supported osu! charts, create an API key on the [Mania Tracker developers page](https://mania-tracker.com/developers) and set `MANIA_TRACKER_KEY` in the environment that launches the overlay. The app sends the osu! beatmap ID and rate to Mania Tracker. When an exact-rate value is returned, the widget identifies its source as Mania Tracker. Local ratings cover Etterna, unavailable charts and rates, and mods the chart endpoint does not model. The separate post-play rating is a local estimate. See [DAN estimates](docs/DAN_ESTIMATES.md) for algorithm details.
+See the [ManiaTracker API setup guide](docs/MANIA_TRACKER_SETUP.md) for Windows, macOS and Linux, including a Russian walkthrough and play-rating setup.
+
+On macOS the launcher uses **ManiaTracker API** automatically. On Windows, select it as the data source and reopen the launcher. Choose **API key → Get a key**, sign in with osu! in your browser, then paste and save the key in the launcher. The key goes into macOS Keychain or Windows Credential Manager. On Linux, create a key in your browser and reopen the launcher with `MANIA_TRACKER_KEY` in its environment. [Mania Tracker developer page](https://mania-tracker.com/developers)
+
+Use osu!lazer 2026.1115.0 or newer. On Windows and macOS, click **Launch lazer** to start the game with its local WebSocket enabled. Close a copy of osu!lazer that was started without the WebSocket before using this button. On Linux, launch the game with `OSU_WEBSOCKET_SERVER=1`. Lazer supplies the selected map and mods over the local connection. The launcher sends the online beatmap ID and speed to Mania Tracker and displays the exact-rate chart MSD and DAN when available, along with osu!lazer's star rating.
+
+The local cache stores successful chart ratings for seven days per online beatmap ID and speed, including between launches. The status line identifies cached results. Temporary failures are retried sooner, and a rate-limit response pauses new requests for the time specified by the API.
+
+Tracker chart ratings require an online map ID and supported mods. The tosu source also uses `MANIA_TRACKER_KEY` and the same cache for supported chart ratings. See [DAN estimates](docs/DAN_ESTIMATES.md) for algorithm details.
 
 ## Platform notes
 
 - Windows 10/11 is the primary supported platform. The transparent desktop overlay and global hotkeys are primarily supported on Windows. Windows may require the Microsoft Edge WebView2 Runtime.
 - Linux packages are experimental. The Avalonia desktop shell and tosu lifecycle are available, but desktop environments, WebKit dependencies, fullscreen behavior, and overlay capabilities can vary.
-- macOS is not currently shipped because tosu does not provide an official macOS binary for this project.
+- macOS 12+ packages are experimental and target Apple Silicon and Intel separately. The launcher uses WebKit and ManiaTracker API for osu!lazer ratings. Default and Radar can also be opened as a floating widget. The app's Dock menu can unlock the widget or restore the launcher. See [macOS setup and limitations](docs/MACOS.md).
+- Launcher updates on Linux and macOS are installed by downloading and replacing the application package; the Windows updater is not invoked. User data is preserved.
 
 ## Development
 
@@ -119,6 +142,15 @@ Build and package Linux with Bash:
 version="$(tr -d '\r\n' < VERSION)"
 ./scripts/package.sh --version "$version" --runtime linux-x64
 ```
+
+Build and package macOS **on a Mac** (use `osx-x64` on Intel):
+
+```bash
+bash ./scripts/build.sh --runtime osx-arm64 --output artifacts/payload
+bash ./scripts/package.sh --runtime osx-arm64
+```
+
+The result is `artifacts/Mania-Map-Analyzer-Overlay-<version>-osx-arm64.zip`, containing an ad-hoc signed `.app`. CI builds, tests, and verifies the packaged embedded runtime separately on native Apple Silicon and Intel runners. Developer ID signing/notarization is a separate maintainer release step.
 
 Runtime setup and updates are implemented in C#. The PowerShell and Bash files under `scripts/` are developer and CI packaging tools, not user launchers.
 

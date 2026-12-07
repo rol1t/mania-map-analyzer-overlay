@@ -168,7 +168,10 @@ public static class RuntimeAssetDeployment
         string[] required =
         [
             "Assets/overlay/presets/companella/manifest.json",
+            "Assets/overlay/presets/mania-tracker-like/manifest.json",
+            "Assets/overlay/presets/mania-tracker-like/style.css",
             "Assets/overlay/runtime/renderer.js",
+            "Assets/overlay/runtime/tracker.html",
             "Assets/analyzers/mania-map-analyser/manifest.json",
             "Assets/analyzer-engines/mania-map-analyser/manifest.json",
             "Assets/analyzer-engines/mania-map-analyser/worker.mjs",

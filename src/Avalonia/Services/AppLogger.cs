@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using DiagnosticsDebug = global::System.Diagnostics.Debug;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
@@ -10,13 +11,34 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 /// services. Logging must never become a second source of failures, therefore
 /// file-write errors are sent to the debugger and never escape the logger.
 /// </summary>
-public static class AppLogger
+public static partial class AppLogger
 {
+    private const int ExportByteLimit = 2 * 1024 * 1024;
     private static readonly object _sync = new();
 
     public static event EventHandler<AppLogEntry>? ErrorRaised;
 
     public static string LogPath => Path.Combine(AppPaths.DataDirectory, "application.log");
+
+    internal static string ReadExportSnapshot(string path)
+    {
+        lock (_sync)
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var offset = Math.Max(0, stream.Length - ExportByteLimit);
+            stream.Position = offset;
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            if (offset > 0)
+            {
+                reader.ReadLine();
+            }
+
+            return TrackerKeyPattern().Replace(reader.ReadToEnd(), "[redacted]");
+        }
+    }
+
+    [GeneratedRegex(@"\bmt_[^\s\x22'<>]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TrackerKeyPattern();
 
     public static void Debug(string operation, string message) => Write("DEBUG", operation, message, null, false);
 

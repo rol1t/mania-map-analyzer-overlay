@@ -1,0 +1,175 @@
+﻿using System.Globalization;
+using System.Net.WebSockets;
+using System.Text.Json;
+using ManiaMapAnalyzerOverlay.Avalonia.Services;
+using ManiaMapAnalyzerOverlay.Core.Analysis;
+
+namespace ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Lazer;
+
+internal sealed class LazerBeatmapFeed
+{
+    internal const string PortVariable = "OSU_WEBSOCKET_SERVER_PORT";
+    private const int MaxMessageBytes = 128 * 1024;
+    private readonly Uri _endpoint = new($"ws://127.0.0.1:{GetPort()}/");
+
+    public async Task RunAsync(Action<LazerFeedState> publish, CancellationToken cancellationToken)
+    {
+        var reportedDisconnect = false;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            using var socket = new ClientWebSocket();
+            socket.Options.Proxy = null;
+            try
+            {
+                using var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                connecting.CancelAfter(TimeSpan.FromSeconds(3));
+                await socket.ConnectAsync(_endpoint, connecting.Token).ConfigureAwait(false);
+                reportedDisconnect = false;
+                await ReceiveAsync(socket, publish, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is WebSocketException or IOException or OperationCanceledException)
+            {
+                if (!reportedDisconnect)
+                {
+                    AppLogger.Debug("Connecting to osu!lazer WebSocket", exception.Message);
+                    reportedDisconnect = true;
+                }
+            }
+
+            publish(new(false, null, false));
+            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    internal static int GetPort() =>
+        int.TryParse(Environment.GetEnvironmentVariable(PortVariable), out var port) && port is >= 1 and <= 65535 ? port : 49727;
+
+    private static async Task ReceiveAsync(ClientWebSocket socket, Action<LazerFeedState> publish, CancellationToken cancellationToken)
+    {
+        var latest = new LazerFeedState(true, null, false);
+        publish(latest);
+        var buffer = new byte[8192];
+        using var message = new MemoryStream();
+        while (socket.State == WebSocketState.Open)
+        {
+            var frame = await socket.ReceiveAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (frame.MessageType != WebSocketMessageType.Text || message.Length + frame.Count > MaxMessageBytes)
+            {
+                return;
+            }
+
+            message.Write(buffer, 0, frame.Count);
+            if (!frame.EndOfMessage)
+            {
+                continue;
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(message.GetBuffer().AsMemory(0, (int)message.Length));
+                var next = ApplyMessage(latest, document.RootElement);
+                if (latest != next)
+                {
+                    latest = next;
+                    publish(latest);
+                }
+            }
+            catch (JsonException exception)
+            {
+                AppLogger.Debug("Reading osu!lazer WebSocket message", exception.Message);
+            }
+            finally
+            {
+                message.SetLength(0);
+            }
+        }
+    }
+
+    internal static LazerFeedState ApplyMessage(LazerFeedState state, JsonElement message) =>
+        Text(message, "type") switch
+        {
+            "BeatmapStateWebSocketMessage" => state with { Map = ReadMap(message) },
+            "UserActivityWebSocketMessage" => state with { IsPlaying = Text(message, "status") is "InSoloGame" or "InMultiplayerGame" },
+            _ => state
+        };
+
+    private static LazerSelection? ReadMap(JsonElement message)
+    {
+        var beatmap = Property(message, "beatmap");
+        if (Integer(message, "ruleset_id") != 3 || beatmap.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var metadata = Property(beatmap, "metadata");
+        var mapId = Text(beatmap, "status") == "LocallyModified" ? 0 : Integer(beatmap, "beatmap_id") ?? 0;
+        var setId = Integer(beatmap, "beatmapset_id") ?? 0;
+        var (rate, mods) = ReadMods(Property(message, "mods"));
+        var bpm = Number(beatmap, "bpm");
+        var difficulty = Property(beatmap, "difficulty");
+        var beatmapHash = Text(beatmap, "beatmap_hash");
+        var beatmapSnapshot = new BeatmapSnapshot
+        {
+            Id = mapId > 0 ? mapId.ToString(CultureInfo.InvariantCulture) : beatmapHash,
+            SetId = setId > 0 ? setId.ToString(CultureInfo.InvariantCulture) : string.Empty,
+            Title = Text(metadata, "title"),
+            Artist = Text(metadata, "artist"),
+            Mapper = Text(metadata, "author"),
+            Version = Text(beatmap, "difficulty_name"),
+            BpmLabel = bpm is > 0 ? bpm.Value.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty,
+            OverallDifficulty = Number(difficulty, "overall_difficulty")
+        };
+        return new(beatmapSnapshot, mapId, rate, Number(beatmap, "star_rating"),
+            ManiaTrackerChartRatings.SupportsMods(mods), beatmapHash, string.Join(',', mods));
+    }
+
+    internal static (double Rate, string[] Mods) ReadMods(JsonElement modList)
+    {
+        var rate = 1d;
+        var mods = new List<string>();
+        if (modList.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var mod in modList.EnumerateArray())
+            {
+                var acronym = Text(mod, "acronym");
+                if (acronym.Length == 0 || acronym == "NM")
+                {
+                    continue;
+                }
+
+                mods.Add(acronym);
+                rate *= acronym switch
+                {
+                    "DT" or "NC" => Number(Property(mod, "settings"), "speed_change") ?? 1.5,
+                    "HT" or "DC" => Number(Property(mod, "settings"), "speed_change") ?? 0.75,
+                    _ => 1
+                };
+            }
+        }
+
+        mods.Sort(StringComparer.Ordinal);
+        return (rate, mods.ToArray());
+    }
+
+    internal static JsonElement Property(JsonElement value, string name) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var child) ? child : default;
+
+    internal static string Text(JsonElement value, string name) =>
+        Property(value, name) is { ValueKind: JsonValueKind.String } child ? child.GetString() ?? string.Empty : string.Empty;
+
+    internal static int? Integer(JsonElement value, string name) =>
+        Property(value, name) is { ValueKind: JsonValueKind.Number } child && child.TryGetInt32(out var number) ? number : null;
+
+    internal static double? Number(JsonElement value, string name) =>
+        Property(value, name) is { ValueKind: JsonValueKind.Number } child && child.TryGetDouble(out var number) && double.IsFinite(number)
+            ? number : null;
+}
+
+internal sealed record LazerSelection(BeatmapSnapshot Beatmap, int OnlineId, double Rate, double? Stars, bool SupportedMods,
+    string BeatmapHash = "", string ModKey = "");
+
+internal sealed record LazerFeedState(bool Connected, LazerSelection? Map, bool IsPlaying);

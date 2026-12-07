@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Lazer;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
@@ -38,11 +39,25 @@ public sealed class UpdateService : IDisposable
     private readonly ComponentDownloader _componentDownloader;
     private readonly ComponentInstaller _componentInstaller;
     private readonly UpdateStateStore _stateStore;
+    private readonly string? _tosuAssetPattern;
     private bool _disposed;
 
     public UpdateService()
+        : this(
+            new HttpClient { Timeout = TimeSpan.FromMinutes(3) },
+            new UpdateStateStore(
+                AppPaths.InstallStatePath,
+                Path.Combine(AppPaths.BaseDirectory, "install-state.json"),
+                AppPaths.DataDirectory),
+            GetTosuAssetPattern())
     {
-        _httpClient = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+    }
+
+    internal UpdateService(HttpClient httpClient, UpdateStateStore stateStore, string? tosuAssetPattern)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
+        _tosuAssetPattern = tosuAssetPattern;
         _httpClient.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ManiaMapAnalyzerOverlay", ProductVersion));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         _releaseClient = new GitHubReleaseClient(_httpClient, _jsonOptions);
@@ -51,15 +66,12 @@ public sealed class UpdateService : IDisposable
             AppPaths.TosuDirectory,
             GetTosuExecutableName(),
             _componentDownloader);
-        _stateStore = new UpdateStateStore(
-            AppPaths.InstallStatePath,
-            Path.Combine(AppPaths.BaseDirectory, "install-state.json"),
-            AppPaths.DataDirectory,
-            _jsonOptions);
     }
 
     // Kept for compatibility with callers of the previous script-backed service.
     public bool IsInstalled => true;
+    public bool SupportsSelfUpdate => OperatingSystem.IsWindows();
+    public bool SupportsManagedTosu => _tosuAssetPattern is not null;
 
     public async Task<UpdateResult> CheckComponentsAsync(
         CancellationToken cancellationToken = default,
@@ -71,7 +83,6 @@ public sealed class UpdateService : IDisposable
 
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDirectory);
             progress?.Report(new UpdateProgress("status.update_checking"));
 
             var launcherVersion = GetCurrentLauncherVersion();
@@ -90,17 +101,6 @@ public sealed class UpdateService : IDisposable
             {
                 AppLogger.Warning("Checking launcher release", "The launcher release check failed.", exception);
                 result.Warning = "update.warning_launcher";
-            }
-
-            if (!TryGetTosuAssetPattern(out var tosuPattern))
-            {
-                result.Compatibility = "unsupported-platform";
-                result.Success = true;
-                result.Warning = "update.warning_platform";
-                var unsupportedState = state.Clone();
-                unsupportedState.LastCheckUtc = DateTime.UtcNow;
-                await _stateStore.SaveAsync(unsupportedState, cancellationToken);
-                return result;
             }
 
             // A compatible server which predates this application session is
@@ -137,6 +137,19 @@ public sealed class UpdateService : IDisposable
                 return result;
             }
 
+            // macOS can consume an existing compatible API (including a local
+            // tunnel) even though upstream does not publish a native Tosu binary.
+            if (!SupportsManagedTosu)
+            {
+                result.Compatibility = "unsupported-platform";
+                result.Success = true;
+                result.Warning = "update.warning_platform";
+                var unsupportedState = state.Clone();
+                unsupportedState.LastCheckUtc = DateTime.UtcNow;
+                await _stateStore.SaveAsync(unsupportedState, cancellationToken);
+                return result;
+            }
+
             GitHubRelease tosuRelease;
             GitHubRelease addonRelease;
             try
@@ -160,7 +173,7 @@ public sealed class UpdateService : IDisposable
                     "The component releases could not be reached. Connect to the internet and try again.", exception);
             }
 
-            var tosuAsset = FindAsset(tosuRelease, tosuPattern);
+            var tosuAsset = FindAsset(tosuRelease, _tosuAssetPattern!);
             var addonAsset = FindAddonAsset(addonRelease);
             if (tosuAsset is null)
             {
@@ -270,9 +283,8 @@ public sealed class UpdateService : IDisposable
     public bool StartSelfUpdate()
     {
         // Windows release archives can currently be replaced safely by the
-        // helper. Linux packages are updated by replacing the AppImage/tar
-        // package until a package-manager-specific updater is introduced.
-        if (!OperatingSystem.IsWindows())
+        // helper. Linux and macOS packages are replaced manually.
+        if (!SupportsSelfUpdate)
         {
             return false;
         }
@@ -429,20 +441,17 @@ STATIC_FOLDER_PATH=./static
             "^ManiaMapAnalyser(?:\\.by\\.Leo_Black|-by-Leo_Black-v" + version + ")\\.zip$");
     }
 
-    private static bool TryGetTosuAssetPattern(out string pattern)
+    private static string? GetTosuAssetPattern()
     {
         if (OperatingSystem.IsWindows())
         {
-            pattern = "^tosu-windows-v.*\\.zip$";
-            return true;
+            return "^tosu-windows-v.*\\.zip$";
         }
         if (OperatingSystem.IsLinux())
         {
-            pattern = "^tosu-linux-v.*\\.zip$";
-            return true;
+            return "^tosu-linux-v.*\\.zip$";
         }
-        pattern = "";
-        return false;
+        return null;
     }
 
     private static string GetTosuExecutableName() => OperatingSystem.IsWindows() ? "tosu.exe" : "tosu";
@@ -475,8 +484,7 @@ STATIC_FOLDER_PATH=./static
             {
                 AppLogger.Warning("Detecting osu!lazer version", "The osu!lazer process list could not be read.", exception);
             }
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            candidates.Add(Path.Combine(localAppData, "osulazer", "current", "osu!.exe"));
+            candidates.Add(LazerLauncher.DefaultWindowsExecutable);
         }
 
         foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))

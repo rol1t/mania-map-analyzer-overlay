@@ -15,31 +15,49 @@
   </Window.Styles>
   <Grid x:Name="RootGrid" RowDefinitions="Auto,*">
     <Border x:Name="Toolbar" Background="#171C27" BorderBrush="#2C3445" BorderThickness="0,0,0,1" Padding="24,16">
-      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
         <TextBlock x:Name="BrandText" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Foreground="#F4F6FB" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+          <ComboBox x:Name="SourceSelector" MinWidth="115" SelectionChanged="SourceSelector_SelectionChanged">
+            <ComboBoxItem x:Name="TosuSourceOption" />
+            <ComboBoxItem x:Name="TrackerSourceOption" />
+          </ComboBox>
+          <TextBlock x:Name="FixedSourceLabel" IsVisible="False" VerticalAlignment="Center" Foreground="#BDC6D8" />
           <Border Background="#222E42" CornerRadius="7" Padding="10,6" VerticalAlignment="Center">
             <TextBlock Text="{Binding ActiveGameClient}" Foreground="#CEE0F7" FontSize="13" FontWeight="SemiBold" />
           </Border>
           <ComboBox x:Name="LanguageSelector" MinWidth="118" SelectionChanged="LanguageSelector_SelectionChanged" />
         </StackPanel>
-        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,14,0,0">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center" Margin="0,0,14,0">
-            <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#F5B342" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#BDC6D8" TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
-          </Grid>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock x:Name="SkinLabel" Foreground="#BDC6D8" VerticalAlignment="Center" />
-            <ComboBox x:Name="SkinSelector" MinWidth="125" SelectionChanged="SkinSelector_SelectionChanged">
-              <ComboBoxItem x:Name="DefaultSkin" Tag="companella" />
-              <ComboBoxItem x:Name="RadarSkin" Tag="companella-radar" />
-            </ComboBox>
-            <Button x:Name="RestartButton" Classes="toolbar" Click="Restart_Click" />
-            <Button x:Name="CopyPngButton" Classes="toolbar" Click="CopyWidgetPng_Click" IsEnabled="False" />
-            <Button x:Name="OverlayButton" Classes="toolbar" Click="Overlay_Click" Background="#205D80" Foreground="White" />
-          </StackPanel>
+        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" Margin="0,14,0,0">
+          <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#F5B342" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#BDC6D8" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
+          <Button Grid.Column="2" x:Name="OsuApiButton" Classes="toolbar" Click="OsuApi_Click" IsVisible="False" />
+          <Button Grid.Column="3" x:Name="ExportLogButton" Classes="toolbar" Click="ExportLog_Click" />
         </Grid>
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0"
+                    HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock x:Name="SkinLabel" Foreground="#BDC6D8" VerticalAlignment="Center" />
+          <ComboBox x:Name="SkinSelector" MinWidth="125" SelectionChanged="SkinSelector_SelectionChanged">
+            <ComboBoxItem x:Name="DefaultSkin" Tag="companella" />
+            <ComboBoxItem x:Name="RadarSkin" Tag="companella-radar" />
+            <ComboBoxItem x:Name="ManiaTrackerLikeSkin" Tag="mania-tracker-like" />
+          </ComboBox>
+          <Button x:Name="TrackerKeyButton" Classes="toolbar" Click="TrackerKey_Click" IsVisible="False" />
+          <Button x:Name="RestartButton" Classes="toolbar" Click="Restart_Click" />
+          <Button x:Name="CopyPngButton" Classes="toolbar" Click="CopyWidgetPng_Click" IsEnabled="False" />
+          <Button x:Name="OverlayButton" Classes="toolbar" Click="Overlay_Click" Background="#205D80" Foreground="White" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border x:Name="MacOverlayToolbar" IsVisible="False" Height="36" Background="#171C27" CornerRadius="7,7,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="5,2">
+        <Border Background="Transparent" PointerPressed="MacOverlayDrag_PointerPressed" Cursor="SizeAll">
+          <TextBlock x:Name="MacOverlayDragLabel" Margin="5,0" VerticalAlignment="Center" Foreground="#BDC6D8"
+                     TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+        </Border>
+        <Button Grid.Column="1" x:Name="MacOverlayLockButton" Click="MacOverlayLock_Click" />
+        <Button Grid.Column="2" x:Name="MacOverlayExitButton" Click="MacOverlayExit_Click" />
       </Grid>
     </Border>
     <Border x:Name="BrowserHost" Grid.Row="1" Background="#0E1016" />

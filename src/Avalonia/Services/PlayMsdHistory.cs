@@ -54,9 +54,25 @@ internal sealed class PlayMsdHistory(string directory)
             }
         }
 
+        return ApplySaved(analysis, saved);
+    }
+
+    internal async Task<AnalysisSnapshot> ApplySavedOsuAsync(int id, AnalysisSnapshot analysis, CancellationToken cancellationToken)
+    {
+        if (id <= 0)
+        {
+            return analysis;
+        }
+
+        var path = Path.Combine(directory, $"osu-{id.ToString(CultureInfo.InvariantCulture)}.json");
+        return ApplySaved(analysis, await ReadAsync(path, cancellationToken).ConfigureAwait(false));
+    }
+
+    private static AnalysisSnapshot ApplySaved(AnalysisSnapshot analysis, PlayResult? saved)
+    {
         return saved is null ? analysis : analysis with
         {
-            Difficulty = difficulty with
+            Difficulty = analysis.Difficulty with
             {
                 PerformanceMsd = saved.Msd,
                 PerformanceAccuracy = saved.Accuracy,

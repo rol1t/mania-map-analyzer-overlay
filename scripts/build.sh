@@ -5,6 +5,7 @@ IFS=$'\n\t'
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "${script_dir}/.." && pwd -P)"
+source "$script_dir/unix-common.sh"
 output_directory="artifacts/payload"
 runtime_identifier="linux-x64"
 version_file="$repo_root/VERSION"
@@ -18,7 +19,7 @@ Usage: scripts/build.sh [options]
 
 Options:
   -o, --output <path>   Payload output directory (default: artifacts/payload)
-  -r, --runtime <rid>   Linux runtime identifier (default: linux-x64)
+  -r, --runtime <rid>   linux-x64, linux-arm64, osx-x64, osx-arm64 (default: linux-x64)
   -h, --help            Show this help
 EOF
 }
@@ -50,15 +51,15 @@ while (($# > 0)); do
     esac
 done
 
-[[ "$runtime_identifier" == linux-* ]] || die "The Linux build script only accepts Linux runtime identifiers."
+validate_unix_runtime
+case "$runtime_identifier:$(uname -s)" in
+    linux-*:Linux|osx-*:Darwin) ;;
+    *) die "Build on the target operating system so the published launcher can be verified." ;;
+esac
 
 project_path="$repo_root/src/Avalonia/ManiaMapAnalyzerOverlay.Avalonia.csproj"
 updater_project_path="$repo_root/src/Updater/ManiaMapAnalyzerOverlay.Updater.csproj"
-if [[ "$output_directory" = /* ]]; then
-    output_path="$(realpath -m -- "$output_directory")"
-else
-    output_path="$(realpath -m -- "$repo_root/$output_directory")"
-fi
+output_path="$(resolve_path "$output_directory")"
 repo_prefix="$repo_root/"
 
 [[ "$output_path" == "$repo_root" || "$output_path" == "$repo_prefix"* ]] \
@@ -108,8 +109,7 @@ rm -rf -- "$updater_output"
 launcher_binary="$output_path/Mania Map Analyzer Overlay"
 [[ -f "$launcher_binary" ]] || die "Published launcher was not found: $launcher_binary"
 chmod +x -- "$launcher_binary"
-payload_count="$(find "$output_path" -mindepth 1 -maxdepth 1 -print | wc -l)"
-[[ "$payload_count" -eq 1 ]] || die "Single-file payload must contain only the launcher executable."
+validate_payload "$output_path" "$runtime_identifier"
 verification_root="$(mktemp -d)"
 trap 'rm -rf -- "$verification_root"' EXIT
 "$launcher_binary" --verify-runtime-package "$verification_root"

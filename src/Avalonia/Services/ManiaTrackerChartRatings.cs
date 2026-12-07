@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,18 +8,39 @@ using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
-internal sealed class ManiaTrackerChartRatings : IDisposable
+internal sealed partial class ManiaTrackerChartRatings : IDisposable
 {
-    private readonly HttpClient _httpClient = new(new HttpClientHandler { AllowAutoRedirect = false })
+    internal const string ProviderName = "ManiaTracker API";
+    private static readonly TimeSpan _cacheLifetime = TimeSpan.FromDays(7);
+    private static readonly TimeSpan _retryDelay = TimeSpan.FromMinutes(1);
+    private static readonly Lazy<CacheState> _appCache =
+        new(() => new CacheState(AppPaths.ManiaTrackerCacheDirectory, TimeProvider.System));
+    private readonly HttpClient _httpClient;
+    private readonly string? _key;
+    private readonly CacheState _cache;
+
+    public ManiaTrackerChartRatings()
+        : this(new HttpClientHandler { AllowAutoRedirect = false }, ManiaTrackerApiKey.Read(),
+            _appCache.Value)
     {
-        BaseAddress = new Uri("https://api.mania-tracker.com/api/public/v1/"),
-        Timeout = TimeSpan.FromSeconds(2)
-    };
-    private readonly string? _key = Environment.GetEnvironmentVariable("MANIA_TRACKER_KEY")?.Trim();
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private (int Id, double Rate)? _lastLookup;
-    private DateTimeOffset _lastLookupAt;
-    private Rating? _lastRating;
+    }
+
+    internal ManiaTrackerChartRatings(HttpMessageHandler handler, string? key, string? cacheDirectory = null,
+        TimeProvider? clock = null)
+        : this(handler, key, new CacheState(cacheDirectory, clock ?? TimeProvider.System))
+    {
+    }
+
+    private ManiaTrackerChartRatings(HttpMessageHandler handler, string? key, CacheState cache)
+    {
+        _cache = cache;
+        _key = key?.Trim();
+        _httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://api.mania-tracker.com/api/public/v1/"),
+            Timeout = TimeSpan.FromSeconds(2)
+        };
+    }
 
     public bool Enabled => !string.IsNullOrWhiteSpace(_key);
 
@@ -29,48 +51,77 @@ internal sealed class ManiaTrackerChartRatings : IDisposable
     {
         if (!Enabled ||
             !int.TryParse(chart.Identity.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0 ||
-            chart.Rate is < 0.5 or > 2 || chart.Mods.Any(static mod => mod is not
-                ("NM" or "DT" or "NC" or "HT" or "DC" or "HD" or "FL" or "FI" or "MR" or "NF" or "SD" or "PF")))
+            chart.Rate is < 0.5 or > 2 || !SupportsMods(chart.Mods))
         {
             return analysis;
         }
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var result = await GetChartAsync(id, chart.Rate, cancellationToken).ConfigureAwait(false);
+        return result.Rating is { } rating
+            ? analysis with
+            {
+                Difficulty = analysis.Difficulty with
+                {
+                    MsdProvider = ProviderName
+                },
+                Skills = rating.Skills,
+                Ranks = rating.Ranks
+            }
+            : analysis;
+    }
+
+    internal static bool SupportsMods(IEnumerable<string> mods) =>
+        mods.All(static mod => mod is
+            "NM" or "DT" or "NC" or "HT" or "DC" or "HD" or "FL" or "FI" or "MR" or "NF" or "SD" or "PF");
+
+    internal async Task<ChartResult> GetChartAsync(int id, double rate, CancellationToken cancellationToken)
+    {
+        // Treat equivalent decimal rates from the game and score API as the same request.
+        rate = Math.Round(rate, 6);
+        await _cache.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var lookup = (id, chart.Rate);
-            if (_lastLookup != lookup || DateTimeOffset.UtcNow - _lastLookupAt > TimeSpan.FromMinutes(1))
+            var now = _cache.Clock.GetUtcNow();
+            var lookup = (id, rate);
+            var path = _cache.GetPath(id, rate);
+            if (await _cache.TryReadAsync(lookup, path, now, cancellationToken).ConfigureAwait(false) is { } cached)
             {
-                _lastRating = await ReadAsync(id, chart.Rate, cancellationToken).ConfigureAwait(false);
-                _lastLookup = lookup;
-                _lastLookupAt = DateTimeOffset.UtcNow;
+                return cached.Rating is null ? cached : cached with
+                {
+                    StatusKey = "tracker.cached"
+                };
             }
 
-            return _lastRating is { } rating
-                ? analysis with
-                {
-                    Difficulty = analysis.Difficulty with
-                    {
-                        MsdProvider = "Mania Tracker"
-                    },
-                    Skills = rating.Skills,
-                    Ranks = rating.Ranks
-                }
-                : analysis;
+            if (!Enabled)
+            {
+                return new(null, null, null, "tracker.key_missing");
+            }
+
+            if (_cache.RetryAfter > now)
+            {
+                return new(null, null, null, "tracker.rate_limited");
+            }
+
+            var result = await ReadAsync(id, rate, cancellationToken).ConfigureAwait(false);
+            if (result.StatusKey is not ("tracker.rate_limited" or "tracker.key_rejected"))
+            {
+                await _cache.StoreAsync(lookup, path, result, cancellationToken).ConfigureAwait(false);
+            }
+
+            return result;
         }
         finally
         {
-            _gate.Release();
+            _cache.Gate.Release();
         }
     }
 
     public void Dispose()
     {
         _httpClient.Dispose();
-        _gate.Dispose();
     }
 
-    private async Task<Rating?> ReadAsync(int id, double rate, CancellationToken cancellationToken)
+    private async Task<ChartResult> ReadAsync(int id, double rate, CancellationToken cancellationToken)
     {
         var query = rate == 1 ? string.Empty : "?rates=" + rate.ToString("G", CultureInfo.InvariantCulture);
         using var request = new HttpRequestMessage(HttpMethod.Get, $"beatmaps/{id}{query}");
@@ -80,18 +131,41 @@ internal sealed class ManiaTrackerChartRatings : IDisposable
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var now = _cache.Clock.GetUtcNow();
+                    var retry = response.Headers.RetryAfter;
+                    var retryAt = retry?.Date ?? (now + (retry?.Delta ?? _retryDelay));
+                    _cache.RetryAfter = retryAt > now ? retryAt : now + _retryDelay;
+                }
+
                 AppLogger.Debug("Reading Mania Tracker chart", $"Chart {id} returned HTTP {(int)response.StatusCode}.");
-                return null;
+                var status = (int)response.StatusCode switch
+                {
+                    401 or 403 => "tracker.key_rejected",
+                    404 => "tracker.chart_unavailable",
+                    429 => "tracker.rate_limited",
+                    _ => "tracker.request_failed"
+                };
+                return new(null, null, null, status);
             }
 
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
-            return Number(Property(body, "beatmapId")) == id ? ParseRating(body, rate) : null;
+            if (Number(Property(body, "beatmapId")) != id)
+            {
+                return new(null, null, null, "tracker.request_failed");
+            }
+
+            int? keys = Number(Property(body, "keyCount")) is >= 1 and <= 18 and var count ? (int)count : null;
+            double? lnPercent = Number(Property(body, "lnShare")) is >= 0 and <= 1 and var share ? share * 100 : null;
+            var rating = ParseRating(body, rate);
+            return new(rating, keys, lnPercent, rating is null ? "tracker.chart_unavailable" : "tracker.ready");
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException ||
             exception is TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
             AppLogger.Debug("Reading Mania Tracker chart", exception.Message);
-            return null;
+            return new(null, null, null, "tracker.request_failed");
         }
     }
 
@@ -168,4 +242,6 @@ internal sealed class ManiaTrackerChartRatings : IDisposable
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     internal sealed record Rating(IReadOnlyList<SkillMetric> Skills, IReadOnlyList<RankEstimate> Ranks);
+
+    internal sealed record ChartResult(Rating? Rating, int? Keys, double? LnPercent, string StatusKey);
 }

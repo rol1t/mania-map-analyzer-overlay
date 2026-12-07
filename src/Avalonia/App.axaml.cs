@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 using ManiaMapAnalyzerOverlay.Avalonia.ViewModels;
 using ManiaMapAnalyzerOverlay.Avalonia.Views;
@@ -28,6 +29,8 @@ public partial class App : global::Avalonia.Application
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainViewModel(),
+                DesktopCheck = desktop.Args is [DesktopStartupCheck.Argument or DesktopStartupCheck.LazerRatingArgument, _]
+                    ? new DesktopStartupCheck(desktop) : null,
             };
         }
 

@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.TrackerKeyDialog"
+        Width="460" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+  <StackPanel x:Name="Form" Margin="24" Spacing="12">
+    <TextBlock x:Name="Instructions" TextWrapping="Wrap" />
+    <Button x:Name="GetKeyButton" Click="GetKey_Click" />
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBox x:Name="KeyBox" PasswordChar="●" Watermark="mt_…" MaxLength="1024" />
+      <Button Grid.Column="1" x:Name="PasteButton" Click="Paste_Click" />
+    </Grid>
+    <TextBlock x:Name="ErrorText" Foreground="#FF8898" TextWrapping="Wrap" IsVisible="False" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CancelButton" IsCancel="True" Click="Cancel_Click" />
+      <Button x:Name="SaveButton" IsDefault="True" Click="Save_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

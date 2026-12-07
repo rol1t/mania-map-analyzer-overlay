@@ -60,10 +60,11 @@ public partial class MainWindow
         try
         {
             AppLogger.Info("Recovering widget", $"Recreating the presentation surface (restartAnalyzer={restartAnalyzer}).");
-            ReplaceBrowser(_overlayMode ? Brushes.Transparent : BrowserHost.Background ?? Brushes.Black, offscreen: _overlayMode);
+            ReplaceBrowser(_overlayMode ? Brushes.Transparent : BrowserHost.Background ?? Brushes.Black,
+                offscreen: _overlayMode && !OperatingSystem.IsMacOS());
             Browser.IsHitTestVisible = !_overlayMode || !_windowsOverlay.IsClickThrough;
             BrowserHost.Child = Browser;
-            Navigate(AnalysisUrl);
+            NavigateCurrentAnalysis();
 
             if (restartAnalyzer && _headlessAnalysisController is { } controller)
             {
@@ -121,11 +122,11 @@ public partial class MainWindow
         var area = (Screens.ScreenFromPoint(Position) ?? Screens.Primary)?.WorkingArea;
         if (area is { } work)
         {
-            var width = (int)Math.Ceiling(popup.Width * RenderScaling);
-            var right = Position.X + (int)Math.Round(ClientSize.Width * RenderScaling);
+            var width = (int)Math.Ceiling(popup.Width * OverlayDesktopScaling);
+            var right = Position.X + (int)Math.Round(ClientSize.Width * OverlayDesktopScaling);
             popup.Position = new PixelPoint(
                 Math.Clamp(right - width - 16, work.X, Math.Max(work.X, work.Right - width - 8)),
-                Math.Clamp(Position.Y + 48, work.Y, Math.Max(work.Y, work.Bottom - (int)(150 * RenderScaling))));
+                Math.Clamp(Position.Y + 48, work.Y, Math.Max(work.Y, work.Bottom - (int)(150 * OverlayDesktopScaling))));
         }
 
         popup.Closed += (_, _) => _widgetError = null;
@@ -145,8 +146,12 @@ public partial class MainWindow
     {
         CopyPngButton.IsVisible = OperatingSystem.IsWindows();
         CopyPngButton.IsEnabled = OperatingSystem.IsWindows() && !_copyingWidgetPng && !_overlayMode &&
-            _shadowPresentationReady && Clipboard is not null && WindowsWidgetPngCapture.IsAvailable(Browser);
+            _shadowPresentationReady && (!_useManiaTracker || !string.IsNullOrWhiteSpace(DisplayedBeatmapId)) &&
+            Clipboard is not null && WindowsWidgetPngCapture.IsAvailable(Browser);
     }
+
+    private string? DisplayedBeatmapId =>
+        _useManiaTracker ? _trackerFrame?.View.BeatmapId : _runtimeCoordinator.CurrentViewState.BeatmapId;
 
     private async void CopyWidgetPng_Click(object? sender, RoutedEventArgs e)
     {
@@ -161,10 +166,10 @@ public partial class MainWindow
         {
             var browser = Browser;
             var generation = Volatile.Read(ref _browserNavigationGeneration);
-            var beatmapId = _runtimeCoordinator.CurrentViewState.BeatmapId;
+            var beatmapId = DisplayedBeatmapId;
             var png = await WindowsWidgetPngCapture.CaptureAsync(browser);
             if (_isClosing || !ReferenceEquals(browser, Browser) || generation != Volatile.Read(ref _browserNavigationGeneration) ||
-                !string.Equals(beatmapId, _runtimeCoordinator.CurrentViewState.BeatmapId, StringComparison.Ordinal))
+                !string.Equals(beatmapId, DisplayedBeatmapId, StringComparison.Ordinal))
             {
                 return;
             }

@@ -14,10 +14,13 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 public sealed class OverlayPresetCatalog
 {
     public const string DefaultPresetId = "companella";
+    public const string RadarPresetId = "companella-radar";
+    public const string ManiaTrackerLikePresetId = "mania-tracker-like";
     private static readonly HashSet<string> _shippedPresetIds = new(StringComparer.OrdinalIgnoreCase)
     {
-        "companella",
-        "companella-radar"
+        DefaultPresetId,
+        RadarPresetId,
+        ManiaTrackerLikePresetId
     };
 
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)

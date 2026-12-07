@@ -127,6 +127,7 @@ public static class ReplayJudge
         List<JudgedHitEvent> judged = new(capacity: riceNotes.Count);
         List<ReplayDiagnostic> diagnostics = [];
         HashSet<int> matchedInputIndices = [];
+        int firstPossibleInput = 0;
 
         foreach (OsuManiaHitObject note in riceNotes)
         {
@@ -134,7 +135,14 @@ public static class ReplayJudge
             int bestAbsOffset = int.MaxValue;
             List<int> tieIndices = [];
 
-            for (int index = 0; index < orderedInputs.Count; index++)
+            while (firstPossibleInput < orderedInputs.Count &&
+                (long)orderedInputs[firstPossibleInput].MapTimeMs < (long)note.StartTimeMs - options.Windows.MissMs)
+            {
+                firstPossibleInput++;
+            }
+
+            for (int index = firstPossibleInput; index < orderedInputs.Count &&
+                (long)orderedInputs[index].MapTimeMs <= (long)note.StartTimeMs + options.Windows.MissMs; index++)
             {
                 if (matchedInputIndices.Contains(index))
                 {

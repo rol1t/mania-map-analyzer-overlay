@@ -5,6 +5,7 @@ IFS=$'\n\t'
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 repo_root="$(cd -- "${script_dir}/.." && pwd -P)"
+source "$script_dir/unix-common.sh"
 version=""
 runtime_identifier="linux-x64"
 payload_directory="artifacts/payload"
@@ -15,7 +16,7 @@ Usage: scripts/package.sh [options]
 
 Options:
   -v, --version <version>  Release version (default: VERSION file)
-  -r, --runtime <rid>      Linux runtime identifier (default: linux-x64)
+  -r, --runtime <rid>      linux-x64, linux-arm64, osx-x64, osx-arm64 (default: linux-x64)
   -p, --payload <path>     Payload directory (default: artifacts/payload)
   -h, --help               Show this help
 EOF
@@ -58,16 +59,12 @@ while (($# > 0)); do
     esac
 done
 
-[[ "$runtime_identifier" == linux-* ]] || die "The Linux package script only accepts Linux runtime identifiers."
+validate_unix_runtime
 [[ "$version" != */* && "$version" != *\\* && "$version" != *' '* ]] \
     || die "Version must not contain path separators or spaces."
 
-artifacts_path="$(realpath -m -- "$repo_root/artifacts")"
-if [[ "$payload_directory" = /* ]]; then
-    payload_path="$(realpath -m -- "$payload_directory")"
-else
-    payload_path="$(realpath -m -- "$repo_root/$payload_directory")"
-fi
+artifacts_path="$(resolve_path "$repo_root/artifacts")"
+payload_path="$(resolve_path "$payload_directory")"
 repo_prefix="$repo_root/"
 
 [[ "$artifacts_path" == "$repo_prefix"* ]] || die "Artifacts directory must be inside the repository."
@@ -77,24 +74,46 @@ repo_prefix="$repo_root/"
 
 launcher_binary="$payload_path/Mania Map Analyzer Overlay"
 [[ -f "$launcher_binary" ]] || die "Build the launcher payload before packaging the application package."
-[[ -x "$launcher_binary" ]] || die "The Linux launcher is not executable: $launcher_binary"
-payload_count="$(find "$payload_path" -mindepth 1 -maxdepth 1 -print | wc -l)"
-[[ "$payload_count" -eq 1 ]] || die "Payload must contain only the launcher executable."
+[[ -x "$launcher_binary" ]] || die "The launcher is not executable: $launcher_binary"
+validate_payload "$payload_path" "$runtime_identifier"
 
 mkdir -p -- "$artifacts_path"
-archive_path="$artifacts_path/Mania-Map-Analyzer-Overlay-${version}-${runtime_identifier}.tar.gz"
 staging_path="$(mktemp -d "$artifacts_path/.installer-stage-${version}-${runtime_identifier}.XXXXXX")"
 cleanup() {
     rm -rf -- "$staging_path"
 }
 trap cleanup EXIT
 
-cp -a -- "$payload_path/." "$staging_path/"
+if [[ "$runtime_identifier" == osx-* ]]; then
+    [[ "$(uname -s)" == Darwin ]] || die "Package macOS applications on a Mac to sign the app bundle."
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "macOS bundle version must have three numeric components."
+    bundle_name="Mania Map Analyzer Overlay.app"
+    bundle_path="$staging_path/$bundle_name"
+    mkdir -p -- "$bundle_path/Contents/MacOS" "$bundle_path/Contents/Resources"
+    cp -p -- "$payload_path/"* "$bundle_path/Contents/MacOS/"
+    sed "s/@VERSION@/$version/g" "$script_dir/macos/Info.plist" > "$bundle_path/Contents/Info.plist"
+    plutil -lint "$bundle_path/Contents/Info.plist"
+    # Ad-hoc signing enables local execution, including Apple Silicon. A public
+    # Developer ID signature and notarization require the maintainer's identity.
+    for library in "$bundle_path/Contents/MacOS/"lib*.dylib; do
+        [[ -f "$library" ]] || continue
+        codesign --force --sign - "$library"
+        codesign --verify --strict "$library"
+    done
+    codesign --force --sign - "$bundle_path"
+    codesign --verify --strict "$bundle_path"
+    archive_path="$artifacts_path/Mania-Map-Analyzer-Overlay-${version}-${runtime_identifier}.zip"
+    rm -f -- "$archive_path"
+    ditto -c -k --keepParent "$bundle_path" "$archive_path"
+else
+    cp -a -- "$payload_path/." "$staging_path/"
+    archive_path="$artifacts_path/Mania-Map-Analyzer-Overlay-${version}-${runtime_identifier}.tar.gz"
+    rm -f -- "$archive_path"
+    tar -C "$staging_path" -czf "$archive_path" .
+fi
 
 if find "$staging_path" -type f \( -name '*.cmd' -o -name '*.ps1' \) -print -quit | grep -q .; then
     die "Runtime package must not contain .cmd or .ps1 files."
 fi
 
-rm -f -- "$archive_path"
-tar -C "$staging_path" -czf "$archive_path" .
 printf 'Application package created: %s\n' "$archive_path"

@@ -98,6 +98,11 @@ public partial class MainWindow : Window
     private Size? _overlayViewportLimit;
     private Size? _lastOverlayClientSize;
 
+    internal DesktopStartupCheck? DesktopCheck
+    {
+        get; init;
+    }
+
     public MainWindow()
     {
         AppLogger.ErrorRaised += AppLogger_ErrorRaised;
@@ -140,7 +145,12 @@ public partial class MainWindow : Window
             desktopPublishFailed: exception => ReportWidgetFailure(L("widget_error.runtime"), exception.ToString()),
             desktopPublishTimeout: TimeSpan.FromSeconds(1));
         _windowsOverlay = new WindowsOverlayController(this);
-        _overlayWindow = new WindowsOverlayWindowAdapter(_windowsOverlay);
+        if (OperatingSystem.IsMacOS())
+        {
+            _macOverlay = new MacOverlayWindowController(this);
+        }
+
+        _overlayWindow = _macOverlay is not null ? _macOverlay : new WindowsOverlayWindowAdapter(_windowsOverlay);
         _windowsOverlay.ExitRequested += (_, _) => LeaveOverlayMode();
         _windowsOverlay.ClickThroughChanged += enabled => Browser.IsHitTestVisible = !enabled;
         _windowsOverlay.InteractionChanged += _ => UpdateOverlayVisibility();
@@ -203,6 +213,7 @@ public partial class MainWindow : Window
             catch (Exception exception)
             {
                 AppLogger.Error("Initializing application", exception);
+                DesktopCheck?.Fail();
             }
         };
     }
@@ -213,6 +224,11 @@ public partial class MainWindow : Window
         AppLogger.ErrorRaised -= AppLogger_ErrorRaised;
         _widgetRecoveryTimer.Stop();
         _widgetError?.Close();
+        if (_trackerSession is { } tracker)
+        {
+            _trackerSession = null;
+            _ = ObserveControllerDisposeAsync(tracker.DisposeAsync().AsTask());
+        }
         _overlaySurfaceWatchdogTimer.Stop();
         _overlaySurfaceLiveness.Reset();
         _offscreenFrameObserver.Dispose();
@@ -221,6 +237,11 @@ public partial class MainWindow : Window
         if (_etternaSource is not null)
         {
             _ = ObserveControllerDisposeAsync(_etternaSource.DisposeAsync().AsTask());
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            ReleaseMacOverlay(windowIsOpen: false);
         }
 
         _windowsOverlay.Dispose();
@@ -325,7 +346,7 @@ public partial class MainWindow : Window
         // overlay HWND has its final size/styles; attaching a WebView2 surface
         // while Avalonia is still resizing the transparent window can fail in
         // SizeChangedCore and leave the first page visually blank until reload.
-        ReplaceBrowser(Brushes.Transparent, offscreen: true);
+        ReplaceBrowser(Brushes.Transparent, offscreen: !OperatingSystem.IsMacOS());
     }
 
     private void OverlayBrowserAdapterCreated(NativeWebView browser, WebViewAdapterEventArgs args)
@@ -457,22 +478,67 @@ public partial class MainWindow : Window
 
         _initialized = true;
         _model = DataContext as MainViewModel ?? throw new InvalidOperationException("Main view model is unavailable.");
-        _analyzerCoordinator = new AnalyzerCoordinator(
-            _analyzerCatalog.List().Select(package => package.Adapter),
-            _model.Settings.AnalyzerProviderId);
-        _analyzerCoordinator.SnapshotChanged += AnalyzerSnapshotChanged;
+        _useManiaTracker = TrackerSourceRequested;
         ManiaMapAnalyzerOverlay.UiText.Initialize(_model.Settings.Language);
         InitializeLanguageSelector();
         ApplyLanguage();
-        if (UiText.LoadError is not null)
+        if (UiText.LoadError is { } localizationError)
         {
+            if (DesktopCheck is not null)
+            {
+                throw new InvalidOperationException("The launcher could not load its localization resources.", localizationError);
+            }
+
             _model.SetStatus(L("dialog.language_resource_error"));
             ShowMessagePage(L("dialog.error.title"), L("dialog.language_resource_error"), true);
         }
         _model.Tosu.StateChanged += Tosu_StateChanged;
         _windowsOverlay.RegisterHotkeys();
         SetControlsEnabled(false);
-        ShowMessagePage(L("dialog.prepare.title"), L("dialog.prepare.message"), false);
+        var preparationTitle = L("dialog.prepare.title");
+        var preparationMessage = L("dialog.prepare.message");
+        if (DesktopCheck is { } check)
+        {
+            if (OperatingSystem.IsMacOS() &&
+                (!_useManiaTracker || SourceSelector.IsVisible || !FixedSourceLabel.IsVisible ||
+                    FixedSourceLabel.Text != L("tracker.source")))
+            {
+                throw new InvalidOperationException("macOS must use ManiaTracker API with a fixed source label.");
+            }
+
+            if (CanConfigureTrackerKey && (!TrackerKeyButton.IsVisible || TrackerKeyButton.Content is not string label ||
+                label != L("tracker.key_toolbar")))
+            {
+                throw new InvalidOperationException("The ManiaTracker API key button is unavailable.");
+            }
+
+            if (CanLaunchLazer && !Equals(RestartButton.Content, L("tracker.launch_lazer")))
+            {
+                throw new InvalidOperationException("The osu!lazer launch button is unavailable.");
+            }
+
+            await check.VerifyAsync(this, Browser, preparationTitle,
+                () => ShowMessagePage(preparationTitle, preparationMessage, false),
+                () =>
+                {
+                    _useManiaTracker = true;
+                    _trackerFrame = DesktopStartupCheck.TrackerFixture;
+                    NavigateCurrentAnalysis();
+                }, check.VerifyLazerRating ? VerifyLazerRatingAsync : OperatingSystem.IsMacOS() ? VerifyMacOverlayAsync : null);
+            return;
+        }
+
+        if (_useManiaTracker)
+        {
+            await StartTrackerModeAsync();
+            return;
+        }
+
+        _analyzerCoordinator = new AnalyzerCoordinator(
+            _analyzerCatalog.List().Select(package => package.Adapter),
+            _model.Settings.AnalyzerProviderId);
+        _analyzerCoordinator.SnapshotChanged += AnalyzerSnapshotChanged;
+        ShowMessagePage(preparationTitle, preparationMessage, false);
 
         if (!await CheckUpdatesAsync())
         {
@@ -490,13 +556,14 @@ public partial class MainWindow : Window
                     : "status.tosu_running"),
                 true);
             SetControlsEnabled(true);
-            Navigate(AnalysisUrl);
+            NavigateCurrentAnalysis();
         }
         else
         {
             SetComponentPreparationState(true);
             SetControlsEnabled(false, keepRestart: true);
-            ShowMessagePage(L("status.tosu_not_running"), _model.Status, true);
+            ShowMessagePage(L("status.tosu_not_running"),
+                _updates.SupportsManagedTosu ? _model.Status : L("update.warning_platform"), true);
         }
 
         await InitializeHeadlessAnalysisControllerAsync();
@@ -891,12 +958,20 @@ public partial class MainWindow : Window
 
             if (result.LauncherUpdateAvailable)
             {
-                var accept = await ConfirmAsync(L("dialog.update_available.title"),
-                    UiText.Format("dialog.update_available.message", result.LatestLauncherVersion));
-                if (accept && _updates.StartSelfUpdate())
+                if (_updates.SupportsSelfUpdate)
                 {
-                    Close();
-                    return false;
+                    var accept = await ConfirmAsync(L("dialog.update_available.title"),
+                        UiText.Format("dialog.update_available.message", result.LatestLauncherVersion));
+                    if (accept && _updates.StartSelfUpdate())
+                    {
+                        Close();
+                        return false;
+                    }
+                }
+                else
+                {
+                    await InfoAsync(L("dialog.update_available.title"),
+                        UiText.Format("dialog.update_available.manual_message", result.LatestLauncherVersion));
                 }
             }
             if (result.UpdatedTosu || result.UpdatedAddon)
@@ -942,7 +1017,7 @@ public partial class MainWindow : Window
     private void SetComponentPreparationState(bool failed)
     {
         _componentPreparationFailed = failed;
-        RestartButton.Content = failed
+        RestartButton.Content = _useManiaTracker ? L(CanLaunchLazer ? "tracker.launch_lazer" : "tracker.reconnect") : failed
             ? L("status.retry_preparation")
             : L("status.restart");
     }
@@ -983,11 +1058,21 @@ public partial class MainWindow : Window
         SkinLabel.Text = L("launcher.skin");
         DefaultSkin.Content = L("launcher.skin_default");
         RadarSkin.Content = L("launcher.skin_radar");
-        SkinSelector.SelectedItem = OverlayPresentationService.ResolveLayout(_model.Settings) == "companella-radar"
-            ? RadarSkin
-            : DefaultSkin;
+        ManiaTrackerLikeSkin.Content = L("launcher.skin_mania_tracker_like");
+        SkinSelector.SelectedItem = OverlayPresentationService.ResolveLayout(_model.Settings) switch
+        {
+            OverlayPresetCatalog.RadarPresetId => RadarSkin,
+            OverlayPresetCatalog.ManiaTrackerLikePresetId => ManiaTrackerLikeSkin,
+            _ => DefaultSkin
+        };
         OverlayButton.Content = L("button.overlay");
+        MacOverlayDragLabel.Text = L("overlay.mac.drag");
+        MacOverlayLockButton.Content = L("overlay.mac.lock");
+        MacOverlayExitButton.Content = L("overlay.mac.back");
+        ApplyTrackerSourceLabels();
         CopyPngButton.Content = L("widget_png.button");
+        ExportLogButton.Content = L("log.export");
+        ExportLogButton.IsEnabled = StorageProvider.CanSave;
         RefreshWidgetPngButton();
         SetComponentPreparationState(_componentPreparationFailed);
         RefreshLanguageSelector();
@@ -1123,13 +1208,20 @@ public partial class MainWindow : Window
             var browser = Browser;
             long navigationGeneration = Volatile.Read(ref _browserNavigationGeneration);
 
-            if (!e.IsSuccess && _analysisNavigationRequested && ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source))
+            if (!e.IsSuccess && _analysisNavigationRequested &&
+                (_useManiaTracker || ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source)))
             {
                 ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"));
                 return;
             }
 
-            var analysisDocumentReady = e.IsSuccess && ActiveAnalyzer.MatchesAnalysisUri(Browser.Source);
+            var analysisDocumentReady = e.IsSuccess && (_useManiaTracker
+                ? _analysisNavigationRequested && await IsTrackerDocumentAsync(browser)
+                : ActiveAnalyzer.MatchesAnalysisUri(browser.Source));
+            if (!ReferenceEquals(browser, Browser) || navigationGeneration != Volatile.Read(ref _browserNavigationGeneration))
+            {
+                return;
+            }
             if (analysisDocumentReady)
             {
                 var presentationApplied = await ApplyPresentationAsync(
@@ -1298,7 +1390,7 @@ public partial class MainWindow : Window
 
     private void HandleNativeOverlayDrag()
     {
-        if (Volatile.Read(ref _overlayNativeDragPending) != 0 ||
+        if (_macOverlay is not null || Volatile.Read(ref _overlayNativeDragPending) != 0 ||
             Interlocked.Exchange(ref _overlayNativeDragPending, 1) != 0)
         {
             return;
@@ -1558,9 +1650,9 @@ public partial class MainWindow : Window
             var navigation = Volatile.Read(ref _browserNavigationGeneration);
             var layoutId = presentationOverlayMode ? ++_nextOverlayLayoutId : 0;
             Size? limit = presentationOverlayMode
-                ? OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), RenderScaling)
+                ? OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), OverlayDesktopScaling, OverlayToolbarHeight)
                 : null;
-            var scripts = _presentation.Build(settings, presentationOverlayMode, layoutId, limit);
+            var scripts = _presentation.Build(settings, presentationOverlayMode, layoutId, limit, _useManiaTracker);
             await browser.InvokeScript(scripts.SetupScript);
             if (!ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
             {
@@ -1598,7 +1690,11 @@ public partial class MainWindow : Window
                 AppLogger.Warning("Invoking overlay bridge self-test", exception.Message, exception);
             }
 
-            if (presentationOverlayMode && _overlayMode)
+            if (_useManiaTracker && _trackerFrame is { } tracker)
+            {
+                SubmitTrackerView(tracker);
+            }
+            else if (presentationOverlayMode && _overlayMode)
             {
                 // Setup can replace presentation markup without navigating.
                 // Replay the current versioned state through the same
@@ -1676,7 +1772,22 @@ public partial class MainWindow : Window
         _widgetRecovery.Reset();
         try
         {
-            await RestartComponentsAsync(model);
+            if (TrackerSourceRequested != _useManiaTracker)
+            {
+                await InfoAsync(L("tracker.source"), L("tracker.restart_needed"));
+            }
+            else if (CanLaunchLazer)
+            {
+                await LaunchLazerAsync(model);
+            }
+            else if (_useManiaTracker)
+            {
+                await StartTrackerModeAsync();
+            }
+            else
+            {
+                await RestartComponentsAsync(model);
+            }
         }
         catch (Exception exception)
         {
@@ -1712,12 +1823,13 @@ public partial class MainWindow : Window
         else
         {
             SetComponentPreparationState(true);
-            ShowMessagePage(L("status.tosu_not_running"), L("dialog.components_error.message"), true);
+            ShowMessagePage(L("status.tosu_not_running"),
+                L(_updates.SupportsManagedTosu ? "dialog.components_error.message" : "update.warning_platform"), true);
         }
         SetControlsEnabled(running, keepRestart: !running);
         if (running && _headlessAnalysisController is not null)
         {
-            Navigate(AnalysisUrl);
+            NavigateCurrentAnalysis();
             await EnsureHeadlessBrowserReadyAsync();
             await _headlessAnalysisController.RestartAsync();
         }
@@ -1739,6 +1851,13 @@ public partial class MainWindow : Window
         _model.Settings.Language = UiText.CurrentLanguage;
         _model.SaveSettings();
         ApplyLanguage();
+        if (_useManiaTracker)
+        {
+            UpdateTrackerStatus(_trackerFrame);
+            NavigateCurrentAnalysis();
+            return;
+        }
+
         _model.SetStatus(L(_model.Tosu.IsRunning ? "status.tosu_running" : "status.tosu_not_running"), _model.Tosu.IsRunning);
         if (ActiveAnalyzer.MatchesAnalysisUri(Browser.Source))
         {
@@ -1753,7 +1872,14 @@ public partial class MainWindow : Window
         {
             await EnterOverlayModeAsync();
         }
-        catch (Exception exception) { AppLogger.Error("Entering overlay mode", exception); }
+        catch (Exception exception)
+        {
+            AppLogger.Error("Entering overlay mode", exception);
+            if (_macOverlay is not null && _overlayMode)
+            {
+                LeaveOverlayMode();
+            }
+        }
     }
 
     private async Task EnterOverlayModeAsync()
@@ -1768,9 +1894,9 @@ public partial class MainWindow : Window
             await InfoAsync(L("dialog.hotkey.title"), L("dialog.hotkey.message"));
             return;
         }
-        if (_model.Settings.OverlayHintVersion < 3)
+        if (_model.Settings.OverlayHintVersion < 3 && DesktopCheck is null)
         {
-            await InfoAsync(L("dialog.overlay.title"), L("dialog.overlay.message"));
+            await InfoAsync(L("dialog.overlay.title"), L(_macOverlay is not null ? "overlay.mac.hint" : "dialog.overlay.message"));
             _model.Settings.OverlayHintVersion = 3;
             _model.SaveSettings();
         }
@@ -1798,7 +1924,7 @@ public partial class MainWindow : Window
         PostShadowRuntimeEvent(sequence => new OverlayModeChanged(sequence, true));
         Opacity = 1;
         Toolbar.IsVisible = false;
-        RootGrid.RowDefinitions[0].Height = new GridLength(0);
+        RootGrid.RowDefinitions[0].Height = new GridLength(OverlayToolbarHeight);
         SystemDecorations = SystemDecorations.None;
         CanResize = false;
         // The normal launcher has a much larger minimum size. In overlay
@@ -1822,8 +1948,9 @@ public partial class MainWindow : Window
         {
             // Companella reserves room for the difficulty timeline before
             // the first settled WebView measurement arrives.
-            "companella" => 560d,
-            "companella-radar" => 720d,
+            OverlayPresetCatalog.DefaultPresetId => 560d,
+            OverlayPresetCatalog.RadarPresetId => 720d,
+            OverlayPresetCatalog.ManiaTrackerLikePresetId => 464d,
             _ => 700d
         };
         PixelPoint? savedPosition = _model.Settings.OverlayX > -30000 && _model.Settings.OverlayY > -30000
@@ -1831,10 +1958,11 @@ public partial class MainWindow : Window
             : null;
         var savedScreen = savedPosition is { } saved ? Screens.ScreenFromPoint(saved) : null;
         var workArea = savedScreen?.WorkingArea ?? GetOverlayWorkArea();
-        var dpiScale = savedScreen?.Scaling ?? RenderScaling;
-        var initialSize = OverlaySizingModel.FitSize(
+        var dpiScale = _macOverlay is not null ? DesktopScaling : savedScreen?.Scaling ?? RenderScaling;
+        var initialCardSize = OverlaySizingModel.FitSize(
             new Size(baseWidth * scale, baseHeight * scale),
-            OverlaySizingModel.ViewportLimit(workArea, dpiScale));
+            OverlaySizingModel.ViewportLimit(workArea, dpiScale, OverlayToolbarHeight));
+        var initialSize = new Size(initialCardSize.Width, initialCardSize.Height + OverlayToolbarHeight);
         ClientSize = initialSize;
         _lastOverlayClientSize = initialSize;
         var initialPosition = savedPosition ??
@@ -1843,24 +1971,39 @@ public partial class MainWindow : Window
         // Keep the native HWND alive while applying Avalonia chrome/size changes
         // that may recreate it. Synchronize visibility and native state only on
         // the final handle so a hidden window is not lost during recreation.
-        _windowsOverlay.Enter();
-        // Keep the final HWND visible until a real gameplay state says the
-        // selected preset should be hidden. Hiding here can leave a permanently
-        // invisible overlay when tosu is unavailable or still starting.
-        _windowsOverlay.ReapplyNativeState(visible: true);
+        if (OperatingSystem.IsMacOS())
+        {
+            EnterMacOverlay();
+        }
+        else
+        {
+            _windowsOverlay.Enter();
+            _windowsOverlay.ReapplyNativeState(visible: true);
+        }
         UpdateOverlayVisibility();
         BrowserHost.Child = Browser;
-        Navigate(AnalysisUrl);
+        NavigateCurrentAnalysis();
+        if (_useManiaTracker && _trackerFrame is { } tracker)
+        {
+            ApplyTrackerGameplay(tracker);
+        }
     }
 
     private void LeaveOverlayMode()
     {
-        if (!_overlayMode || _model is null)
+        if (!_overlayMode || _model is null || _isClosing)
         {
             return;
         }
 
-        SaveOverlayBounds();
+        try
+        {
+            SaveOverlayBounds();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.Warning("Saving overlay bounds", "Could not save launcher settings.", exception);
+        }
         // Mark the Avalonia side as launcher mode before native teardown so
         // controller callbacks from clearing minimized/focus state cannot
         // re-enter overlay visibility or transparency logic.
@@ -1870,7 +2013,14 @@ public partial class MainWindow : Window
         // overlay WebView. Detaching a protected child HWND can otherwise leave
         // the restored launcher top-level HWND disabled until the next native
         // state transition.
-        _windowsOverlay.Leave();
+        if (OperatingSystem.IsMacOS())
+        {
+            ReleaseMacOverlay(windowIsOpen: true);
+        }
+        else
+        {
+            _windowsOverlay.Leave();
+        }
         Browser.IsHitTestVisible = true;
         BrowserHost.IsHitTestVisible = true;
         var launcherBackground = new SolidColorBrush(Color.Parse("#0E1016"));
@@ -1924,7 +2074,7 @@ public partial class MainWindow : Window
             try
             {
                 BrowserHost.Child = Browser;
-                Navigate(AnalysisUrl);
+                NavigateCurrentAnalysis();
             }
             catch (Exception exception)
             {
@@ -1972,10 +2122,10 @@ public partial class MainWindow : Window
         }
 
         _lastOverlayGeometrySequence = geometry.Sequence;
-        var target = geometry.ClientSize;
+        var target = new Size(geometry.ClientSize.Width, geometry.ClientSize.Height + OverlayToolbarHeight);
         var previous = _lastOverlayClientSize ?? ClientSize;
         var position = OverlaySizingModel.FitPosition(
-            Position, previous, target, GetOverlayWorkArea(), RenderScaling, geometry.Direction);
+            Position, previous, target, GetOverlayWorkArea(), OverlayDesktopScaling, geometry.Direction);
         _lastOverlayClientSize = target;
         if (ClientSize != target)
         {
@@ -2007,7 +2157,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var limit = OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), RenderScaling);
+        var limit = OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), OverlayDesktopScaling, OverlayToolbarHeight);
         if (_overlayViewportLimit == limit)
         {
             return;
@@ -2231,7 +2381,7 @@ public partial class MainWindow : Window
         object? sender,
         OverlayViewStateChangedEventArgs e)
     {
-        if (_isClosing)
+        if (_isClosing || _useManiaTracker)
         {
             return;
         }
@@ -2446,7 +2596,9 @@ public partial class MainWindow : Window
         // Windows hides/shows the top-level window.  Skipping the native call
         // based on that cache can leave the launcher HWND permanently hidden
         // when entering overlay mode.
-        var actualVisible = OperatingSystem.IsWindows()
+        visible |= _overlayMode && _macOverlayEditing;
+        var hasNativeVisibility = OperatingSystem.IsWindows() || _macOverlay is not null;
+        var actualVisible = hasNativeVisibility
             ? _overlayWindow.IsVisible
             : IsVisible;
         var expectedOpacity = visible ? GetOverlayOpacity() : 0d;
@@ -2459,7 +2611,7 @@ public partial class MainWindow : Window
         var previousOpacity = Opacity;
         try
         {
-            if (OperatingSystem.IsWindows())
+            if (hasNativeVisibility)
             {
                 _overlayWindow.SetVisible(visible);
             }
@@ -2487,7 +2639,7 @@ public partial class MainWindow : Window
             // actual native visibility so the next request retries correctly.
             try
             {
-                var nativeVisible = OperatingSystem.IsWindows()
+                var nativeVisible = hasNativeVisibility
                     ? _overlayWindow.IsVisible
                     : IsVisible;
                 Opacity = nativeVisible ? GetOverlayOpacity() : 0;
@@ -2508,7 +2660,7 @@ public partial class MainWindow : Window
 
     private void LogOverlayGameplayState(string visibilityPolicy, bool isPlaying, bool? isPaused)
     {
-        var nativeVisible = OperatingSystem.IsWindows()
+        var nativeVisible = OperatingSystem.IsWindows() || _macOverlay is not null
             ? _overlayWindow.IsVisible
             : IsVisible;
         AppLogger.Info(
@@ -2545,8 +2697,8 @@ public partial class MainWindow : Window
 
         _model.Settings.OverlayX = Position.X;
         _model.Settings.OverlayY = Position.Y;
-        _model.Settings.OverlayWidth = (int)Math.Ceiling(ClientSize.Width * RenderScaling);
-        _model.Settings.OverlayHeight = (int)Math.Ceiling(ClientSize.Height * RenderScaling);
+        _model.Settings.OverlayWidth = (int)Math.Ceiling(ClientSize.Width * OverlayDesktopScaling);
+        _model.Settings.OverlayHeight = (int)Math.Ceiling(ClientSize.Height * OverlayDesktopScaling);
         _model.SaveSettings();
     }
 

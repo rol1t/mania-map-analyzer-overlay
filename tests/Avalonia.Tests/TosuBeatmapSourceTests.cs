@@ -282,6 +282,29 @@ public sealed class TosuBeatmapSourceTests
     }
 
     [Fact]
+    public async Task SelectPlayPrefersCustomHalfTimeSettingOverLaggingSpeedRate()
+    {
+        const string payload = """
+        {
+          "state": { "number": 5, "name": "selectPlay" },
+          "beatmap": { "id": 101, "md5": "hash-a", "set": 7, "mode": "mania" },
+          "play": {
+            "speedRate": 0.75,
+            "mods": { "list": [{ "acronym": "HT", "settings": { "speed_change": 0.95 } }] }
+          }
+        }
+        """;
+        var handler = new RecordingHandler(JsonResponse(payload), TextResponse("osu file content"), JsonResponse(payload));
+        using var client = new HttpClient(handler);
+        var source = new TosuBeatmapSource(client, new Uri("http://localhost:24050"));
+
+        var snapshot = await source.GetCurrentAsync();
+
+        Assert.Equal(["HT"], snapshot.Mods.ToArray());
+        Assert.Equal(0.95, snapshot.Rate);
+    }
+
+    [Fact]
     public async Task DoesNotTurnAggregateModsNameIntoAnAdditionalModCode()
     {
         const string payload = """

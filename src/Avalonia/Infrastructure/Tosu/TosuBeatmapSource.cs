@@ -733,10 +733,16 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
         {
             return resultRate;
         }
+        JsonElement selectedPlayMods = default;
         bool playModsPresent = TryGetPath(root, out var playObject, "play")
-            && TryGetProperty(playObject, out _, "mods");
+            && TryGetProperty(playObject, out selectedPlayMods, "mods");
         bool menuModsPresent = TryGetPath(root, out var menuObject, "menu")
             && TryGetProperty(menuObject, out _, "mods");
+        // The explicit settings in the selected mod can update before play.speedRate.
+        if (selectPlay && playModsPresent && FindSpeedChange(selectedPlayMods) is > 0 and var selectedModRate)
+        {
+            return selectedModRate;
+        }
         var paths = selectPlay
             ? new[]
             {
@@ -784,9 +790,8 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
         {
             // Once selectPlay exposes an explicit play.mods container, all
             // other top-level speed fields may belong to the previous
-            // selection. Only direct play.* values can precede the structured
-            // play.mods setting; this also protects an explicit NM selection
-            // from stale root/game/menu rates.
+            // selection. This also protects an explicit NM selection from
+            // stale root/game/menu rates.
             if (selectPlay && playModsPresent && path.Length > 0 &&
                 !string.Equals(path[0], "play", StringComparison.OrdinalIgnoreCase))
             {
@@ -796,20 +801,6 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
             if (TryGetPath(root, out var value, path) && TryReadNumber(value, out var rate) && rate > 0)
             {
                 return rate;
-            }
-        }
-
-        // In song select/edit, play.* can still describe the last played
-        // attempt. SelectPlay is the exception: lazer can update play.mods
-        // before menu.mods, so read that current selection first.
-        if (selectPlay &&
-            TryGetPath(root, out var selectPlayObject, "play") &&
-            TryGetProperty(selectPlayObject, out var selectPlayMods, "mods"))
-        {
-            var selectPlaySettingRate = FindSpeedChange(selectPlayMods);
-            if (selectPlaySettingRate > 0)
-            {
-                return selectPlaySettingRate;
             }
         }
 

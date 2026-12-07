@@ -209,7 +209,9 @@ public sealed class TosuService : IDisposable, ITosuRealtimeLifecycle
         var executable = _findExecutable();
         if (executable is null)
         {
-            Publish("status.tosu_not_found", TosuConnectionState.Unavailable);
+            Publish(
+                OperatingSystem.IsMacOS() ? "update.warning_platform" : "status.tosu_not_found",
+                TosuConnectionState.Unavailable);
             return;
         }
 

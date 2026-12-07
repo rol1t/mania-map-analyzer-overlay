@@ -202,8 +202,8 @@ publish({
 assert.equal(nodes.get("overlay-summary-rc-dan").attributes["data-dan-badge"], "7");
 assert.equal(nodes.get("overlay-summary-rc-dan").attributes["data-dan-tier"], "+");
 assert.equal(nodes.get("overlay-summary-ln-dan").attributes["data-dan-badge"], "6");
-assert.equal(nodes.get("overlay-summary-rc-dan").textContent, "Reform 7");
-assert.equal(nodes.get("overlay-summary-ln-dan").textContent, "LN 6");
+assert.equal(nodes.get("overlay-summary-rc-dan").textContent, "");
+assert.equal(nodes.get("overlay-summary-ln-dan").textContent, "");
 assert.equal(nodes.get("overlay-summary-rc-dan").attributes["aria-label"], "Reform 7 mid/high");
 assert.equal(nodes.get("overlay-summary-ln-dan").attributes["aria-label"], "LN 6 mid");
 assert.equal(nodes.get("overlay-summary-star-method").textContent, "Roxy");
@@ -229,7 +229,7 @@ assert.equal(nodes.get("overlay-summary-rc-dan").attributes["data-dan-badge"], "
 assert.equal(nodes.get("overlay-summary-rc-dan").attributes["data-dan-tier"], "++");
 assert.equal(nodes.get("overlay-summary-ln-dan").attributes["data-dan-badge"], "10");
 assert.equal(nodes.get("overlay-summary-rc-dan").textContent, "Alpha");
-assert.equal(nodes.get("overlay-summary-ln-dan").textContent, "LN 10");
+assert.equal(nodes.get("overlay-summary-ln-dan").textContent, "");
 assert.equal(nodes.get("overlay-summary-rc-dan").attributes["data-dan-image"], "reform/alpha.webp");
 assert.equal(nodes.get("overlay-summary-ln-dan").attributes["data-dan-image"], "ln/10.svg");
 assert.equal(nodes.get("overlay-summary-ln-dan-card").classList.contains("is-dan-primary"), true);

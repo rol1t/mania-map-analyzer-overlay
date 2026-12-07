@@ -33,4 +33,30 @@ public sealed class StableOsrReplayReaderTests
 
         Assert.Equal("replay.corrupt", exception.Code);
     }
+
+    [Fact]
+    public void LazerManiaReplayReadsTheColumnMaskFromTheXCoordinate()
+    {
+        var frames = Convert.FromBase64String("XQAAgAApAAAAAAAAAAAYHx8EWDEQ8Pf9oJawXvFM8JgPImnhTmGc+f//kp4AAA==");
+        using var data = new MemoryStream();
+        using var header = new BinaryWriter(data);
+        header.Write((byte)3);
+        header.Write(30_000_019);
+        header.Write(new byte[3]); // Beatmap hash, username, replay hash.
+        header.Write(new byte[12]); // Judgement counters.
+        header.Write(0); // Score.
+        header.Write((ushort)1);
+        header.Write(false);
+        header.Write(0); // Mods.
+        header.Write((byte)0); // Life graph.
+        header.Write(0L); // Timestamp.
+        header.Write(frames.Length);
+        header.Write(frames);
+        header.Write(0L); // Legacy score ID.
+
+        var decoded = LazerReplayDecoder.Decode(data.ToArray());
+        Assert.Collection(decoded,
+            press => Assert.Equal((1000, 0, ReplayInputKind.Press), (press.MapTimeMs, press.Column, press.Kind)),
+            release => Assert.Equal((1050, 0, ReplayInputKind.Release), (release.MapTimeMs, release.Column, release.Kind)));
+    }
 }

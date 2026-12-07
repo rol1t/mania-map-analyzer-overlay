@@ -6,9 +6,9 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 internal static class OverlaySizingModel
 {
-    internal static Size ViewportLimit(PixelRect workArea, double dpiScale) =>
+    internal static Size ViewportLimit(PixelRect workArea, double dpiScale, double reservedHeight = 0) =>
         new(Math.Max(1, Math.Floor(workArea.Width / dpiScale) - 2),
-            Math.Max(1, Math.Floor(workArea.Height / dpiScale) - 2));
+            Math.Max(1, Math.Floor(workArea.Height / dpiScale) - 2 - reservedHeight));
 
     internal static Size FitSize(Size size, Size limit)
     {

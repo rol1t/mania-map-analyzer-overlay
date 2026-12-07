@@ -11,6 +11,16 @@ public sealed class RuntimeAssetDeploymentTests : IDisposable
         Guid.NewGuid().ToString("N"));
 
     [Fact]
+    public void EmbeddedPayloadUsesPortableResourcePaths()
+    {
+        var names = typeof(RuntimeAssetDeployment).Assembly.GetManifestResourceNames()
+            .Where(name => name.StartsWith(RuntimeAssetDeployment.AssetResourcePrefix, StringComparison.Ordinal));
+
+        Assert.Contains(RuntimeAssetDeployment.AssetResourcePrefix + "Assets/overlay/runtime/tracker.html", names);
+        Assert.DoesNotContain(names, name => name.Contains('\\'));
+    }
+
+    [Fact]
     public void EmbeddedPayloadDeploysAtomicallyAndIsReusable()
     {
         var assembly = typeof(RuntimeAssetDeployment).Assembly;

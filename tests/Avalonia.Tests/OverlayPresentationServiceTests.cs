@@ -83,12 +83,13 @@ public sealed class OverlayPresentationServiceTests
             .ToArray();
 
         Assert.Equal(
-            ["companella", "companella-radar"],
+            ["companella", "companella-radar", "mania-tracker-like"],
             builtIns);
     }
 
     [Theory]
     [InlineData("companella-radar", "overlay-layout-companella-radar")]
+    [InlineData("mania-tracker-like", "overlay-layout-mania-tracker-like")]
     public void CompanellaVariantsComposeBaseTemplateAndVariantStylesheet(
         string presetId,
         string expectedLayoutClass)

@@ -73,6 +73,11 @@ public sealed record DifficultySnapshot
 {
     public string MsdProvider { get; init; } = string.Empty;
 
+    public double? ChartRate
+    {
+        get; init;
+    }
+
     public string PerformanceProvider { get; init; } = string.Empty;
 
     public double? PerformanceRate

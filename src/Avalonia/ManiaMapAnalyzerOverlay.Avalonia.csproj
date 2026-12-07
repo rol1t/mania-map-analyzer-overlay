@@ -22,24 +22,25 @@
     <None Include="..\..\assets\analyzer-engines\**" LinkBase="Assets\analyzer-engines" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\localization\**" LinkBase="Assets\localization" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
 
+    <!-- Use portable resource paths when packaging on a different operating system. -->
     <EmbeddedResource Include="..\..\assets\etterna\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/etterna/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/etterna/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\overlay\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/overlay/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/overlay/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\analyzers\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzers/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzers/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\analyzer-engines\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzer-engines/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzer-engines/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\localization\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/localization/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/localization/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\README.md"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/README.md" />
     <EmbeddedResource Include="..\..\LICENSE"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/LICENSE" />
     <EmbeddedResource Include="..\..\LICENSES\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/LICENSES/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/LICENSES/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\docs\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/docs/%(RecursiveDir)%(Filename)%(Extension)" />
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/docs/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(EmbeddedUpdaterPath)"
                       Condition="'$(EmbeddedUpdaterPath)' != '' and Exists('$(EmbeddedUpdaterPath)')"
                       LogicalName="ManiaMapAnalyzerOverlay.Tools/Updater" />
