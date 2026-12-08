@@ -108,7 +108,7 @@ rm -rf -- "$updater_output"
 
 launcher_binary="$output_path/Mania Map Analyzer Overlay"
 [[ -f "$launcher_binary" ]] || die "Published launcher was not found: $launcher_binary"
-chmod +x -- "$launcher_binary"
+chmod +x "$launcher_binary"
 validate_payload "$output_path" "$runtime_identifier"
 verification_root="$(mktemp -d)"
 trap 'rm -rf -- "$verification_root"' EXIT

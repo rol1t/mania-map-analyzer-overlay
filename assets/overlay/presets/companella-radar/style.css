@@ -3,6 +3,19 @@ html.overlay-layout-companella-radar {
   --overlay-host-width:1080px;
 }
 
+html.launcher-overlay-host.overlay-layout-companella-radar:not(.launcher-transparent-overlay) .dashboard {
+  width:var(--overlay-host-width)!important;
+  min-width:var(--overlay-host-width)!important;
+  max-width:var(--overlay-host-width)!important;
+  zoom:var(--overlay-preview-fit-ratio,1);
+}
+
+html.launcher-overlay-host.overlay-layout-companella-radar:not(.launcher-transparent-overlay) .main-card {
+  width:var(--overlay-host-width)!important;
+  min-width:var(--overlay-host-width)!important;
+  max-width:var(--overlay-host-width)!important;
+}
+
 html.overlay-layout-companella.overlay-layout-companella-radar .main-card[data-overlay-host-root] {
   height:688px!important;
   min-height:688px!important;

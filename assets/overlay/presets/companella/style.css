@@ -987,8 +987,23 @@ html.overlay-layout-companella .main-card[data-overlay-host-root] {
   height:588px!important;
   min-height:588px!important;
   max-height:588px!important;
-  grid-template-rows:32px 60px 92px 184px 148px!important;
+  grid-template-rows:32px 60px 112px 160px 132px!important;
   grid-auto-rows:0!important;
+}
+
+html.overlay-layout-companella:not(.overlay-layout-companella-radar, .overlay-layout-mania-tracker-like) .main-card > #overlay-comp-chart {
+  height:100%!important;
+  min-height:0!important;
+}
+
+html.launcher-overlay-host.overlay-layout-companella:not(.overlay-layout-companella-radar, .overlay-layout-mania-tracker-like) .main-card > #overlay-difficulty-timeline {
+  height:100%!important;
+  min-height:0!important;
+  max-height:100%!important;
+}
+
+html.overlay-map-loading .main-card > #overlay-comp-chart:empty::after {
+  content:none!important;
 }
 
 html.overlay-layout-companella .main-card > #overlay-difficulty-timeline {

@@ -152,6 +152,16 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             throw new InvalidOperationException("The launcher did not open a visible window.");
         }
 
+        if (OperatingSystem.IsWindows())
+        {
+            if (browser.Focusable || browser.Focus() || !browser.IsHitTestVisible)
+            {
+                throw new InvalidOperationException("The Windows widget must receive pointer input without taking keyboard focus.");
+            }
+
+            window.Activate();
+        }
+
         if (verifyOverlay is not null)
         {
             await verifyOverlay();

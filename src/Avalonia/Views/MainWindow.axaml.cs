@@ -278,7 +278,12 @@ public partial class MainWindow : Window
 
     private NativeWebView CreateBrowser(IBrush background, bool offscreen)
     {
-        var browser = new NativeWebView { Background = background };
+        var browser = new NativeWebView
+        {
+            Background = background,
+            // Avoid restoring focus to an invalid WebView2 controller on Windows activation.
+            Focusable = !OperatingSystem.IsWindows()
+        };
         browser.EnvironmentRequested += (_, args) =>
         {
             if (offscreen && args is WindowsWebView2EnvironmentRequestedEventArgs webView2)
@@ -306,6 +311,7 @@ public partial class MainWindow : Window
         var browser = new NativeWebView
         {
             Background = Brushes.Transparent,
+            Focusable = false,
             IsHitTestVisible = false
         };
         browser.EnvironmentRequested += (_, args) =>

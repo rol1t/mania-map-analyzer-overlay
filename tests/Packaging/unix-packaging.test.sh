@@ -12,7 +12,7 @@ mkdir -p -- "$fixture_repo/scripts" "$fixture_repo/payload"
 cp -- "$repo_root/scripts/package.sh" "$repo_root/scripts/unix-common.sh" "$fixture_repo/scripts/"
 printf '2.5.0\n' > "$fixture_repo/VERSION"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture_repo/payload/Mania Map Analyzer Overlay"
-chmod +x -- "$fixture_repo/payload/Mania Map Analyzer Overlay"
+chmod +x "$fixture_repo/payload/Mania Map Analyzer Overlay"
 
 fail() {
     printf 'FAIL: %s\n' "$1" >&2
