@@ -212,24 +212,26 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
     private static void VerifyLauncherPanels(Window window, NativeWebView browser)
     {
         var settings = window.GetControl<ToggleButton>("SettingsToggle");
+        var settingsPanel = window.GetControl<ScrollViewer>("SettingsPanel");
         var skins = window.GetControl<ListBox>("SkinSelector");
         var files = window.GetControl<Button>("OpenSkinsFolderButton");
         var openOverlay = window.GetControl<Button>("OverlayButton");
         var selection = skins.SelectedItem;
-        if (!skins.IsEffectivelyVisible || selection is null || files.IsEffectivelyVisible)
+        if (!skins.IsEffectivelyVisible || selection is null || settingsPanel.IsEffectivelyVisible)
         {
-            throw new InvalidOperationException("The launcher must open with the current skin selected.");
+            throw new InvalidOperationException($"Unexpected skin panel on startup: skins={skins.IsEffectivelyVisible}, selected={skins.SelectedIndex}, settings={settingsPanel.IsEffectivelyVisible}.");
         }
 
         settings.IsChecked = true;
-        if (skins.IsEffectivelyVisible || !files.IsEffectivelyVisible || !openOverlay.IsEffectivelyVisible ||
+        window.UpdateLayout();
+        if (skins.IsEffectivelyVisible || !settingsPanel.IsEffectivelyVisible || !files.IsEffectivelyVisible || !openOverlay.IsEffectivelyVisible ||
             !browser.IsEffectivelyVisible)
         {
             throw new InvalidOperationException("Settings must expose skin management and keep the live preview and overlay action visible.");
         }
 
         settings.IsChecked = false;
-        if (!skins.IsEffectivelyVisible || files.IsEffectivelyVisible || skins.SelectedItem != selection)
+        if (!skins.IsEffectivelyVisible || settingsPanel.IsEffectivelyVisible || skins.SelectedItem != selection)
         {
             throw new InvalidOperationException("Returning from settings must restore the same selected skin.");
         }

@@ -1268,7 +1268,8 @@ public partial class MainWindow : Window
 
     private void Browser_NavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (!_isClosing && !e.Cancel && ReferenceEquals(sender, Browser))
+        // WebKit reports navigation of the embedded skin iframe through this event too.
+        if (!_isClosing && !e.Cancel && ReferenceEquals(sender, Browser) && !_folderSkinPresentation.IsSkinFrame(e.Request))
         {
             InvalidateBrowserNavigation();
         }
@@ -1276,7 +1277,7 @@ public partial class MainWindow : Window
 
     private async void Browser_NavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
-        if (_isClosing || !ReferenceEquals(sender, Browser) || !_analysisNavigationRequested)
+        if (_isClosing || !ReferenceEquals(sender, Browser) || !_analysisNavigationRequested || _folderSkinPresentation.IsSkinFrame(e.Request))
         {
             return;
         }
@@ -1296,6 +1297,10 @@ public partial class MainWindow : Window
             var analysisDocumentReady = _useManiaTracker
                 ? await IsTrackerDocumentAsync(browser).WaitAsync(lifetime)
                 : ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source);
+            if (DesktopCheck is not null)
+            {
+                AppLogger.Info("Checking preview navigation", $"Adapter={browser.AdapterInfo}; tracker={_useManiaTracker}; documentReady={analysisDocumentReady}; superseded={lifetime.IsCancellationRequested}.");
+            }
             if (!analysisDocumentReady || lifetime.IsCancellationRequested)
             {
                 return;

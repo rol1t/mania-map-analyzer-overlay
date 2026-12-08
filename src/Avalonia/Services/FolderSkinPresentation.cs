@@ -8,6 +8,8 @@ internal sealed class FolderSkinPresentation(OverlayPresentationService presenta
     private FolderSkinServer? _server;
     private bool _disposed;
     internal Size InitialSize => _server?.Skin.InitialSize ?? new Size(480, 260);
+    internal bool IsSkinFrame(Uri? request) =>
+        request is { IsAbsoluteUri: true } && _server is { } server && server.IndexUrl.GetLeftPart(UriPartial.Authority) == request.GetLeftPart(UriPartial.Authority);
 
     // Called under the presentation gate on the UI thread. Closing the window can interrupt startup.
     internal async Task<PresentationScripts?> BuildAsync(LauncherSettings settings, bool overlayMode, long layoutId,

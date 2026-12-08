@@ -84,7 +84,7 @@
             <ListBoxItem x:Name="CustomSkinOption" />
           </ListBox>
         </Grid>
-        <ScrollViewer IsVisible="{Binding #SettingsToggle.IsChecked}" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SettingsPanel" IsVisible="{Binding #SettingsToggle.IsChecked}" VerticalScrollBarVisibility="Auto">
           <StackPanel Classes="settings" Spacing="6" Margin="4,0">
             <TextBlock x:Name="SourceLabel" Classes="section" Margin="0,0,0,4" />
             <ComboBox x:Name="SourceSelector" SelectionChanged="SourceSelector_SelectionChanged"
