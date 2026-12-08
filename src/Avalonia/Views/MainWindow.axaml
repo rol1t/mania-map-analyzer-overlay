@@ -4,53 +4,134 @@
         x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Width="980" Height="760" MinWidth="650" MinHeight="550"
-        Background="#0E1016" Title="">
+        RequestedThemeVariant="Dark" Background="#0E1016" Title="">
   <Window.Styles>
-    <Style Selector="Button.toolbar">
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="Padding" Value="14,5" />
-      <Setter Property="CornerRadius" Value="7" />
-      <Setter Property="Background" Value="#222836" />
+    <Style Selector="Button.launcher, ToggleButton.launcher">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="12,6" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#BDA9FF" />
+      <Setter Property="Foreground" Value="#201733" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D5C8FF" />
+      <Setter Property="Foreground" Value="#201733" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="42" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="TextBlock.description">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#B4ADBF" />
+    </Style>
+    <Style Selector="StackPanel.settings Button, StackPanel.settings ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="StackPanel.settings Button">
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
   </Window.Styles>
-  <Grid x:Name="RootGrid" RowDefinitions="Auto,*">
-    <Border x:Name="Toolbar" Background="#171C27" BorderBrush="#2C3445" BorderThickness="0,0,0,1" Padding="24,16">
-      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-        <TextBlock x:Name="BrandText" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Foreground="#F4F6FB" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
-          <ComboBox x:Name="SourceSelector" MinWidth="115" SelectionChanged="SourceSelector_SelectionChanged">
-            <ComboBoxItem x:Name="TosuSourceOption" />
-            <ComboBoxItem x:Name="TrackerSourceOption" />
-          </ComboBox>
-          <TextBlock x:Name="FixedSourceLabel" IsVisible="False" VerticalAlignment="Center" Foreground="#BDC6D8" />
-          <Border Background="#222E42" CornerRadius="7" Padding="10,6" VerticalAlignment="Center">
-            <TextBlock Text="{Binding ActiveGameClient}" Foreground="#CEE0F7" FontSize="13" FontWeight="SemiBold" />
-          </Border>
-          <ComboBox x:Name="LanguageSelector" MinWidth="118" SelectionChanged="LanguageSelector_SelectionChanged" />
-        </StackPanel>
-        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" Margin="0,14,0,0">
-          <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#F5B342" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#BDC6D8" TextTrimming="CharacterEllipsis"
-                     ToolTip.Tip="{Binding Status}" VerticalAlignment="Center" />
-          <Button Grid.Column="2" x:Name="OsuApiButton" Classes="toolbar" Click="OsuApi_Click" IsVisible="False" />
-          <Button Grid.Column="3" x:Name="ExportLogButton" Classes="toolbar" Click="ExportLog_Click" />
-        </Grid>
-        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0"
-                    HorizontalAlignment="Right" VerticalAlignment="Center">
-          <TextBlock x:Name="SkinLabel" Foreground="#BDC6D8" VerticalAlignment="Center" />
-          <ComboBox x:Name="SkinSelector" MinWidth="125" SelectionChanged="SkinSelector_SelectionChanged">
-            <ComboBoxItem x:Name="DefaultSkin" Tag="companella" />
-            <ComboBoxItem x:Name="RadarSkin" Tag="companella-radar" />
-            <ComboBoxItem x:Name="ManiaTrackerLikeSkin" Tag="mania-tracker-like" />
-          </ComboBox>
-          <Button x:Name="TrackerKeyButton" Classes="toolbar" Click="TrackerKey_Click" IsVisible="False" />
-          <Button x:Name="RestartButton" Classes="toolbar" Click="Restart_Click" />
-          <Button x:Name="CopyPngButton" Classes="toolbar" Click="CopyWidgetPng_Click" IsEnabled="False" />
-          <Button x:Name="OverlayButton" Classes="toolbar" Click="Overlay_Click" Background="#205D80" Foreground="White" />
-        </StackPanel>
+  <Grid x:Name="RootGrid" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*">
+    <Border x:Name="Toolbar" Grid.ColumnSpan="2" Background="#181820" BorderBrush="#31313B" BorderThickness="0,0,0,1" Padding="18,12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="BrandText" FontSize="20" FontWeight="SemiBold" Foreground="#F4F1FA"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ToggleButton Grid.Column="1" x:Name="SettingsToggle" Classes="launcher" />
+        <Button Grid.Column="2" x:Name="OverlayButton" Classes="launcher primary" Click="Overlay_Click" />
       </Grid>
     </Border>
-    <Border x:Name="MacOverlayToolbar" IsVisible="False" Height="36" Background="#171C27" CornerRadius="7,7,0,0">
+    <Border Grid.Row="1" Width="232" Background="#191920" Padding="12,18,12,12"
+            BorderBrush="#31313B" BorderThickness="0,0,1,0" IsVisible="{Binding #Toolbar.IsVisible}">
+      <Grid>
+        <Grid RowDefinitions="Auto,*" RowSpacing="12" IsVisible="{Binding !#SettingsToggle.IsChecked}">
+          <TextBlock x:Name="SkinLabel" Classes="section" Margin="8,0" />
+          <ListBox x:Name="SkinSelector" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                   SelectionChanged="SkinSelector_SelectionChanged" AutomationProperties.LabeledBy="{Binding #SkinLabel}">
+            <ListBoxItem x:Name="DefaultSkin" Tag="companella" AutomationProperties.Name="{Binding #DefaultName.Text}">
+              <StackPanel>
+                <TextBlock x:Name="DefaultName" FontWeight="SemiBold" />
+                <TextBlock x:Name="DefaultDescription" Classes="description" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="RadarSkin" Tag="companella-radar" AutomationProperties.Name="{Binding #RadarName.Text}">
+              <StackPanel>
+                <TextBlock x:Name="RadarName" FontWeight="SemiBold" />
+                <TextBlock x:Name="RadarDescription" Classes="description" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="ManiaTrackerLikeSkin" Tag="mania-tracker-like" AutomationProperties.Name="{Binding #TrackerSkinName.Text}">
+              <StackPanel>
+                <TextBlock x:Name="TrackerSkinName" FontWeight="SemiBold" />
+                <TextBlock x:Name="TrackerSkinDescription" Classes="description" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="LazerGraphiteSkin" Tag="lazer-graphite" AutomationProperties.Name="{Binding #GraphiteName.Text}">
+              <StackPanel>
+                <TextBlock x:Name="GraphiteName" Text="Lazer Graphite" FontWeight="SemiBold" />
+                <TextBlock x:Name="GraphiteDescription" Classes="description" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="CustomSkinOption" />
+          </ListBox>
+        </Grid>
+        <ScrollViewer IsVisible="{Binding #SettingsToggle.IsChecked}" VerticalScrollBarVisibility="Auto">
+          <StackPanel Classes="settings" Spacing="6" Margin="4,0">
+            <TextBlock x:Name="SourceLabel" Classes="section" Margin="0,0,0,4" />
+            <ComboBox x:Name="SourceSelector" SelectionChanged="SourceSelector_SelectionChanged"
+                      AutomationProperties.LabeledBy="{Binding #SourceLabel}">
+              <ComboBoxItem x:Name="TosuSourceOption" />
+              <ComboBoxItem x:Name="TrackerSourceOption" />
+            </ComboBox>
+            <TextBlock x:Name="SourceChangeHint" Classes="description" TextWrapping="Wrap"
+                       IsVisible="{Binding #SourceSelector.IsVisible}" />
+            <TextBlock x:Name="FixedSourceLabel" IsVisible="False" />
+            <Button x:Name="TrackerKeyButton" Classes="launcher" Click="TrackerKey_Click" IsVisible="False" />
+            <Button x:Name="OsuApiButton" Classes="launcher" Click="OsuApi_Click" IsVisible="False" />
+            <TextBlock x:Name="LanguageLabel" Classes="section" Margin="0,12,0,4" />
+            <ComboBox x:Name="LanguageSelector" SelectionChanged="LanguageSelector_SelectionChanged"
+                      AutomationProperties.LabeledBy="{Binding #LanguageLabel}" />
+            <TextBlock x:Name="SkinFilesLabel" Classes="section" Margin="0,12,0,4" />
+            <Button x:Name="OpenSkinsFolderButton" Classes="launcher" Click="OpenSkinFolder_Click" />
+            <Button x:Name="OpenBuiltInSkinsButton" Classes="launcher" Click="OpenSkinFolder_Click" />
+            <Button x:Name="RefreshSkinsButton" Classes="launcher" Click="RefreshSkins_Click" />
+            <Button x:Name="ExportLogButton" Classes="launcher" Margin="0,16,0,0" Click="ExportLog_Click" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*">
+      <Grid IsVisible="{Binding #Toolbar.IsVisible}" Margin="18,12,14,4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="PreviewLabel" Classes="section" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="CopyPngButton" Classes="launcher" Click="CopyWidgetPng_Click" IsEnabled="False" />
+      </Grid>
+      <Border x:Name="BrowserHost" Grid.Row="1" Background="#0E1016" />
+      <Border x:Name="HeadlessBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
+              Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
+    </Grid>
+    <Border Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding #Toolbar.IsVisible}" Background="#181820"
+            BorderBrush="#31313B" BorderThickness="0,1,0,0" Padding="18,8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#F5B342" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <TextBlock Text="{Binding ActiveGameClient}" FontWeight="SemiBold" FontSize="13" />
+          <TextBlock Text="{Binding Status}" Classes="description" ToolTip.Tip="{Binding Status}"
+                     TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="CopyErrorButton" Classes="launcher" Click="CopyLastError_Click" IsVisible="False" />
+        <Button Grid.Column="3" x:Name="RestartButton" Classes="launcher" Click="Restart_Click" />
+      </Grid>
+    </Border>
+    <Border x:Name="MacOverlayToolbar" Grid.ColumnSpan="2" IsVisible="False" Height="36" Background="#171C27" CornerRadius="7,7,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="5,2">
         <Border Background="Transparent" PointerPressed="MacOverlayDrag_PointerPressed" Cursor="SizeAll">
           <TextBlock x:Name="MacOverlayDragLabel" Margin="5,0" VerticalAlignment="Center" Foreground="#BDC6D8"
@@ -60,8 +141,5 @@
         <Button Grid.Column="2" x:Name="MacOverlayExitButton" Click="MacOverlayExit_Click" />
       </Grid>
     </Border>
-    <Border x:Name="BrowserHost" Grid.Row="1" Background="#0E1016" />
-    <Border x:Name="HeadlessBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
-            Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
   </Grid>
 </Window>

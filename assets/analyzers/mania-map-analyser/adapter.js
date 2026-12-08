@@ -985,6 +985,11 @@
   queuePublish();
 
   window.__overlayAnalyzerAdapter = {
+    modeTagsFor(id) {
+      if (!id || String(id) !== String(beatmap.id)) return [];
+      const nodes = document.querySelectorAll("#mode-tag-subgroup:not([hidden]) .mode-tag:not(.hidden-tag), #sv-tag.visible:not([hidden])");
+      return Array.from(nodes, node => node.textContent.trim()).filter(Boolean);
+    },
     id: SOURCE_ID,
     schemaVersion: SCHEMA_VERSION,
     dispose: function () {

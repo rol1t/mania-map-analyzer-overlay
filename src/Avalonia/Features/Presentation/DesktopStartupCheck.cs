@@ -4,10 +4,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using ManiaMapAnalyzerOverlay.Application;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
+using ManiaMapAnalyzerOverlay.Avalonia.Views;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 
@@ -19,6 +22,13 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
 
     private const string TrackerPage = """
         (() => {
+            if (document.title === 'Lazer Graphite') {
+                const field = id => document.getElementById(id)?.textContent.replace(',', '.');
+                const card = document.querySelector('.card');
+                return String(card?.offsetWidth === 360 && card.offsetHeight === 164 && field('msd') === '21.42' &&
+                    field('rc-level') === 'Gamma+' && field('ln-level') === '4+' &&
+                    !document.getElementById('last-play').hidden);
+            }
             const layout = document.documentElement.classList;
             const horizontal = layout.contains('overlay-layout-mania-tracker-like');
             const radar = layout.contains('overlay-layout-companella-radar');
@@ -26,14 +36,39 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             const dan = document.getElementById('overlay-summary-rc-dan-value');
             const rate = document.getElementById('overlay-comp-rate');
             if (!rating || rating.hidden || rating.getBoundingClientRect().width <= 0 ||
-                !dan?.textContent.includes('7.34') || rate?.textContent.trim() !== '· 0.95×')
+                rate?.textContent.trim() !== '· 0.95×')
                 return 'false';
 
             const chart = document.getElementById('overlay-comp-chart');
+            if (radar) {
+                const tiles = [...document.querySelectorAll('.overlay-comp-summary-dan')];
+                const result = document.getElementById('overlay-play-result');
+                const card = chart.closest('[data-overlay-host-root]');
+                const height = card.offsetHeight;
+                const badgesFit = tiles.length === 2 && tiles.every(tile => tile.offsetWidth === tile.offsetHeight &&
+                    tile.offsetWidth > 0 && tile.querySelector('[data-dan-image]'));
+                const star = document.getElementById('overlay-summary-star');
+                const method = document.getElementById('overlay-summary-star-method');
+                const panel = star.closest('.overlay-comp-summary-rating').getBoundingClientRect();
+                const ratingFits = method.textContent === 'Companella' && [method, star, rating].every(field => {
+                    const bounds = field.getBoundingClientRect();
+                    return field.clientHeight > 0 && field.scrollHeight <= field.clientHeight + 1 &&
+                        bounds.top >= panel.top && bounds.bottom <= panel.bottom;
+                });
+                if (result.hidden) return 'false';
+                try {
+                    result.hidden = true;
+                    return String(ratingFits && badgesFit && card.offsetHeight < height && rating.textContent === '21.42 MSD · ManiaTracker API');
+                } finally {
+                    result.hidden = false;
+                }
+            }
+            if (dan?.textContent !== '≈ 7.34' || document.getElementById('overlay-summary-ln-dan-value')?.textContent !== '≈ 4.18')
+                return 'false';
             const labels = Array.from(chart.querySelectorAll('.overlay-comp-label'), label => label.textContent).join(',');
             const sortedSkills = 'Technical,Stream,Jumpstream,Stamina,Handstream,Chordjack,JackSpeed';
             if (!horizontal)
-                return String(rating.textContent === '21.42 MSD · ManiaTracker API' && (radar || labels === 'Overall,' + sortedSkills));
+                return String(rating.textContent === '21.42 MSD · ManiaTracker API' && labels === 'Overall,' + sortedSkills);
 
             const card = chart.closest('[data-overlay-host-root]');
             const result = document.getElementById('overlay-play-result');
@@ -103,6 +138,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             Keys = 4,
             ChartRate = 0.95,
             StarRating = 4.82,
+            StarRatingAlgorithm = "Companella",
             MsdProvider = ManiaTrackerChartRatings.ProviderName,
             PerformanceMsd = 18.30,
             PerformanceAccuracy = 0.97,
@@ -128,7 +164,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
         Ranks =
         [
             new() { SystemId = "rc-dan", Value = "Reform Gamma+", NumericValue = 7.34, IsPrimary = true },
-            new() { SystemId = "ln-dan", Value = "LN 4+" }
+            new() { SystemId = "ln-dan", Value = "LN 4+", NumericValue = 4.18 }
         ]
     });
 
@@ -152,6 +188,8 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             throw new InvalidOperationException("The launcher did not open a visible window.");
         }
 
+        VerifyLauncherPanels(window, browser);
+
         if (OperatingSystem.IsWindows())
         {
             if (browser.Focusable || browser.Focus() || !browser.IsHitTestVisible)
@@ -171,8 +209,246 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
         desktop.Shutdown();
     }
 
+    private static void VerifyLauncherPanels(Window window, NativeWebView browser)
+    {
+        var settings = window.GetControl<ToggleButton>("SettingsToggle");
+        var skins = window.GetControl<ListBox>("SkinSelector");
+        var files = window.GetControl<Button>("OpenSkinsFolderButton");
+        var openOverlay = window.GetControl<Button>("OverlayButton");
+        var selection = skins.SelectedItem;
+        if (!skins.IsEffectivelyVisible || selection is null || files.IsEffectivelyVisible)
+        {
+            throw new InvalidOperationException("The launcher must open with the current skin selected.");
+        }
+
+        settings.IsChecked = true;
+        if (skins.IsEffectivelyVisible || !files.IsEffectivelyVisible || !openOverlay.IsEffectivelyVisible ||
+            !browser.IsEffectivelyVisible)
+        {
+            throw new InvalidOperationException("Settings must expose skin management and keep the live preview and overlay action visible.");
+        }
+
+        settings.IsChecked = false;
+        if (!skins.IsEffectivelyVisible || files.IsEffectivelyVisible || skins.SelectedItem != selection)
+        {
+            throw new InvalidOperationException("Returning from settings must restore the same selected skin.");
+        }
+    }
+
     public static Task VerifyTrackerCardAsync(NativeWebView browser, Action navigate) =>
-        VerifyPageAsync(browser, TrackerPage, "Mania Tracker card", navigate);
+        VerifyPageAsync(browser, "String(!!document.querySelector('#folder-skin-host[data-skin-sized] iframe') && window.__overlayLatestViewState?.beatmapId === '123456')",
+            "Mania Tracker card", navigate);
+
+    public static async Task VerifyFolderSkinAsync(ListBox selector, NativeWebView browser, Action reload)
+    {
+        var previous = (ListBoxItem)selector.SelectedItem!;
+        var expectedTitle = JsonSerializer.Serialize(BuiltInSkinFolders.ForLayout((string)previous.Tag!, BuiltInSkinFolders.Root).Name);
+        var library = new FolderSkins();
+        var name = "WebView fixture " + Guid.NewGuid().ToString("N");
+        var directory = Path.Combine(library.Root, name);
+        Directory.CreateDirectory(Path.Combine(directory, "js"));
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(directory, "index.html"),
+                """<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="skin.css"><output></output><script type="module" src="js/render.js"></script>""");
+            await File.WriteAllTextAsync(Path.Combine(directory, "skin.css"), "output { color: rgb(42, 43, 44); }");
+            await File.WriteAllTextAsync(Path.Combine(directory, "js", "render.js"), """
+                import { subscribe, setSize } from "../skin-api.js";
+                const badge = new Image();
+                badge.src = "./dan-images/reform/1.svg";
+                await badge.decode();
+                subscribe(state => {
+                    const output = document.querySelector("output");
+                    output.textContent = state.difficulty.performanceMsd;
+                    if (output.textContent === "18.3" && state.source === "mania-tracker" &&
+                        getComputedStyle(output).color === "rgb(42, 43, 44)") setSize(371, 173);
+                });
+                """);
+            reload();
+            selector.SelectedItem = selector.Items.OfType<ListBoxItem>().Single(item => Equals(item.Tag, FolderSkins.Prefix + name));
+            await WaitForScriptAsync("String(document.querySelector('#folder-skin-host')?.offsetWidth === 371)");
+            // Inspect each copy inside its own frame, with the same origin rules as a real skin.
+            foreach (var original in Directory.EnumerateDirectories(BuiltInSkinFolders.Root))
+            {
+                var copyName = Path.GetFileName(original) + " " + Guid.NewGuid().ToString("N");
+                var copy = Path.Combine(library.Root, copyName);
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(original, "*", SearchOption.AllDirectories))
+                    {
+                        var target = Path.Combine(copy, Path.GetRelativePath(original, file));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.Copy(file, target);
+                    }
+                    await File.AppendAllTextAsync(Path.Combine(copy, "skin.js"), $$"""
+
+                        subscribe(state => {
+                          if (state.beatmap?.id === "123456" && ({{TrackerPage}}) === "true") {
+                            // Signal after the skin has reported layout changes for this state.
+                            queueMicrotask(() => setSize(373, 181));
+                          }
+                        });
+                        """);
+                    reload();
+                    selector.SelectedItem = selector.Items.OfType<ListBoxItem>().Single(item => Equals(item.Tag, FolderSkins.Prefix + copyName));
+                    var title = JsonSerializer.Serialize(copyName);
+                    await WaitForScriptAsync($"String(document.querySelector('#folder-skin-host iframe')?.title === {title} && document.querySelector('#folder-skin-host')?.offsetWidth === 373)");
+                }
+                finally
+                {
+                    selector.SelectedItem = previous;
+                    await WaitForScriptAsync($"String(document.querySelector('#folder-skin-host[data-skin-sized] iframe')?.title === {expectedTitle})");
+                    if (Directory.Exists(copy))
+                    {
+                        Directory.Delete(copy, recursive: true);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+            reload();
+        }
+
+        async Task WaitForScriptAsync(string script)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            while ((await browser.InvokeScript(script).WaitAsync(timeout.Token))?.Trim('"') != "true")
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+        }
+    }
+
+    public static async Task VerifyBuiltInSkinMenuAsync(ListBox selector, NativeWebView browser, string expectedLayout,
+        params ListBoxItem[] builtInItems)
+    {
+        if (!selector.Items.Take(builtInItems.Length).SequenceEqual(builtInItems) || selector.SelectedItem is not ListBoxItem { Tag: string id } || id != expectedLayout)
+        {
+            throw new InvalidOperationException("The skin menu did not resolve to a built-in skin with Custom paused.");
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var result = await browser.InvokeScript("String(document.documentElement.classList.contains('overlay-layout-custom'))")
+            .WaitAsync(timeout.Token);
+        if (!string.Equals(result?.Trim('"'), "false", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("The widget applied a custom stylesheet with Custom paused.");
+        }
+
+        AppLogger.Info("Desktop startup check", "The menu and widget use built-in skins with Custom paused.");
+    }
+
+    public async Task VerifyCustomSkinMenuAsync(ListBox selector, ListBoxItem customOption)
+    {
+        var previous = selector.SelectedItem;
+        var items = selector.Items.ToArray();
+        selector.SelectedItem = customOption;
+        if (!ReferenceEquals(selector.SelectedItem, customOption) || !selector.Items.SequenceEqual(items))
+        {
+            throw new InvalidOperationException("Custom changed the selection or list while the selector was committing the choice.");
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CustomWidgetSkinDialog? dialog;
+        while ((dialog = desktop.Windows.OfType<CustomWidgetSkinDialog>().FirstOrDefault(window => window.IsVisible)) is null)
+        {
+            await Task.Delay(25, timeout.Token);
+        }
+
+        await VerifyDesignBriefAsync(dialog, timeout.Token);
+        await VerifyCustomSkinPreviewAsync(dialog, timeout.Token);
+        dialog.Close();
+        if (!ReferenceEquals(selector.SelectedItem, previous) || !selector.Items.SequenceEqual(items))
+        {
+            throw new InvalidOperationException("Closing the Custom dialog changed the selected skin or the saved options.");
+        }
+
+        AppLogger.Info("Desktop startup check", "Custom opened after the selection settled and preserved the selected skin and skin list.");
+    }
+
+    private static async Task VerifyDesignBriefAsync(CustomWidgetSkinDialog dialog, CancellationToken cancellationToken)
+    {
+        var brief = dialog.FindControl<TextBox>("DesignBriefBox") ?? throw new InvalidOperationException("The skin design brief is missing.");
+        var prompt = dialog.FindControl<TextBox>("PromptBox") ?? throw new InvalidOperationException("The assembled skin prompt is missing.");
+        const string request = "Put the last play next to the chart title and hide the difficulty graph.";
+        brief.Text = request;
+        while (prompt.Text?.Contains(request, StringComparison.Ordinal) != true)
+        {
+            await Task.Delay(25, cancellationToken);
+        }
+
+        if (prompt.Text.IndexOf(request, StringComparison.Ordinal) >= prompt.Text.IndexOf("`html.overlay-layout-custom`", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The design brief should appear before the CSS reference.");
+        }
+
+        AppLogger.Info("Desktop startup check", "The Custom design brief appeared before the CSS reference in the assembled prompt.");
+    }
+
+    private async Task VerifyCustomSkinPreviewAsync(CustomWidgetSkinDialog dialog, CancellationToken cancellationToken)
+    {
+        var tab = dialog.FindControl<TabItem>("PreviewTab") ?? throw new InvalidOperationException("The Custom preview tab is missing.");
+        var host = dialog.FindControl<Border>("PreviewHost") ?? throw new InvalidOperationException("The Custom preview surface is missing.");
+        var choices = dialog.FindControl<ComboBox>("PreviewSkinSelector") ?? throw new InvalidOperationException("The preview skin selector is missing.");
+        var delete = dialog.FindControl<Button>("DeleteSkinButton") ?? throw new InvalidOperationException("The Delete skin button is missing.");
+        tab.IsSelected = true;
+
+        const string verifyCard = """
+            (() => {
+                const card = document.querySelector('[data-overlay-host-root]');
+                const size = card?.getBoundingClientRect();
+                return String(document.documentElement.classList.contains('overlay-layout-custom') &&
+                    document.getElementById('overlay-summary-msd')?.textContent.includes('21.42') &&
+                    document.getElementById('overlay-play-result-value')?.textContent.includes('18.3') &&
+                    size?.width > 0 && getComputedStyle(card).visibility === 'visible' &&
+                    size.right <= window.innerWidth + 2 && size.bottom <= window.innerHeight + 2);
+            })()
+            """;
+        while (true)
+        {
+            if (host.Child is NativeWebView browser && browser.TryGetPlatformHandle() is IWindowsWebView2PlatformHandle)
+            {
+                var result = await browser.InvokeScript(verifyCard).WaitAsync(cancellationToken);
+                if (string.Equals(result?.Trim('"'), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+            }
+
+            await Task.Delay(25, cancellationToken);
+        }
+
+        if (delete.IsEnabled)
+        {
+            throw new InvalidOperationException("The draft can be selected for deletion.");
+        }
+
+        if (choices.Items.Count > 1)
+        {
+            choices.SelectedIndex = 1;
+            if (!delete.IsEnabled)
+            {
+                throw new InvalidOperationException("A saved skin cannot be selected for deletion.");
+            }
+
+            delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            MessageDialog? confirmation;
+            while ((confirmation = desktop.Windows.OfType<MessageDialog>().FirstOrDefault(window => window.IsVisible)) is null)
+            {
+                await Task.Delay(25, cancellationToken);
+            }
+
+            confirmation.Close(false);
+            while (!delete.IsEffectivelyEnabled)
+            {
+                await Task.Delay(25, cancellationToken);
+            }
+        }
+
+        AppLogger.Info("Desktop startup check", "Custom preview rendered a sample chart and kept deletion limited to saved skins.");
+    }
 
     private static async Task VerifyPageAsync(NativeWebView browser, string script, string pageName, Action navigate)
     {

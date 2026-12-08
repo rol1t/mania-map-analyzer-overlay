@@ -24,12 +24,14 @@ public sealed class OverlayPresentationDeliveryController
         Action clearFullscreen,
         Action<Exception>? desktopPublishFailed = null,
         Action<Exception>? fullscreenPublishFailed = null,
-        TimeSpan? desktopPublishTimeout = null)
+        TimeSpan? desktopPublishTimeout = null,
+        Action<Action>? dispatchDesktop = null)
     {
         _desktop = new LatestWinsSnapshotPublisher<OverlayViewState>(
             publishDesktopAsync,
             desktopPublishFailed,
-            desktopPublishTimeout);
+            desktopPublishTimeout,
+            dispatchDesktop);
         _fullscreen = new LatestWinsSnapshotPublisher<OverlayViewState>(
             publishFullscreenAsync,
             fullscreenPublishFailed);

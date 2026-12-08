@@ -43,7 +43,7 @@ public sealed class GitHubReleaseClient
                 content,
                 _jsonOptions,
                 cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"GitHub returned an empty release for {repository}.");
+            ?? throw new InvalidDataException($"GitHub returned an empty release for {repository}.");
     }
 }
 

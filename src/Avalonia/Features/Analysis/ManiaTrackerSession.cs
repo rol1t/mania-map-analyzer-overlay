@@ -11,14 +11,16 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
 {
     private static readonly TimeSpan _selectionSettleDelay = TimeSpan.FromMilliseconds(200);
     private readonly CancellationTokenSource _stop = new();
-    private readonly PlayMsdHistory _history = new(AppPaths.PlayMsdDirectory);
     private readonly Task _loop;
-    private readonly Func<LazerPlayMsdInput, CancellationToken, Task<double?>> _calculate;
 
-    public ManiaTrackerSession(Action<ManiaTrackerFrame> publish, Func<LazerPlayMsdInput, CancellationToken, Task<double?>> calculate)
+    public ManiaTrackerSession(Action<ManiaTrackerFrame> publish, Func<LazerPlayMsdInput, CancellationToken, Task<LazerPlayMsdResult?>> calculate)
     {
-        _calculate = calculate;
-        _loop = Task.Run(() => RunAsync(publish, _stop.Token));
+        _loop = Task.Run(async () =>
+        {
+            using var ratings = new ManiaTrackerChartRatings();
+            await RunAsync(publish, ratings, new PlayMsdHistory(AppPaths.PlayMsdDirectory), new LazerBeatmapFeed().RunAsync,
+                OsuScoreCredentials.Read(), calculate, _stop.Token).ConfigureAwait(false);
+        });
     }
 
     public async ValueTask DisposeAsync()
@@ -37,9 +39,11 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
         }
     }
 
-    private async Task RunAsync(Action<ManiaTrackerFrame> publish, CancellationToken cancellationToken)
+    internal static async Task RunAsync(Action<ManiaTrackerFrame> publish, ManiaTrackerChartRatings ratings,
+        PlayMsdHistory history, Func<Action<LazerFeedState>, CancellationToken, Task> runFeed,
+        OsuScoreCredentials? credentials, Func<LazerPlayMsdInput, CancellationToken, Task<LazerPlayMsdResult?>> calculate,
+        CancellationToken cancellationToken)
     {
-        using var ratings = new ManiaTrackerChartRatings();
         var updates = Channel.CreateBounded<bool>(new BoundedChannelOptions(1)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
@@ -51,7 +55,8 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
             SingleReader = true,
             SingleWriter = true
         });
-        var credentials = OsuScoreCredentials.Read();
+        DateTimeOffset? retryAt = null;
+        using var retryTimer = new Timer(_ => updates.Writer.TryWrite(true), null, Timeout.Infinite, Timeout.Infinite);
         var observer = new LazerPlayObserver();
         FeedUpdate? latest = null;
         var selectionChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,8 +69,8 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
         }
 
         var scores = credentials is null ? Task.CompletedTask :
-            WatchScoresAsync(credentials, ratings, attempts.Reader, PublishScoreProgress, feedStop.Token);
-        var feed = WatchFeedAsync(updates.Writer, state =>
+            WatchScoresAsync(credentials, ratings, history, calculate, attempts.Reader, PublishScoreProgress, feedStop.Token);
+        var feed = WatchFeedAsync(runFeed, updates.Writer, state =>
         {
             var previousSelectionChanged = selectionChanged;
             if (Volatile.Read(ref latest)?.State.Map != state.Map)
@@ -98,6 +103,8 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
                 var state = update.State;
                 if (state.Map is not { } map)
                 {
+                    retryAt = null;
+                    retryTimer.Change(Timeout.Infinite, Timeout.Infinite);
                     resolvedMap = null;
                     resolved = null;
                     resolvedStatus = null;
@@ -107,8 +114,9 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
                     continue;
                 }
 
-                if (map != resolvedMap || resolved is null)
+                if (map != resolvedMap || resolved is null || retryAt <= DateTimeOffset.UtcNow)
                 {
+                    retryTimer.Change(Timeout.Infinite, Timeout.Infinite);
                     var pending = new AnalysisSnapshot
                     {
                         Beatmap = map.Beatmap,
@@ -120,7 +128,7 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
                             StarRatingAlgorithm = "osu!lazer"
                         }
                     };
-                    var pendingWithHistory = await _history.ApplySavedOsuAsync(map.OnlineId, pending, cancellationToken).ConfigureAwait(false);
+                    var pendingWithHistory = await history.ApplySavedOsuAsync(map.OnlineId, pending, cancellationToken).ConfigureAwait(false);
                     if (update.SelectionChanged.IsCompleted)
                     {
                         continue;
@@ -140,11 +148,18 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
                         }
                         continue;
                     }
-                    (resolved, resolvedStatus) = await request.ConfigureAwait(false);
+                    (resolved, resolvedStatus, retryAt) = await request.ConfigureAwait(false);
                     resolvedMap = map;
                 }
 
-                var withHistory = await _history.ApplySavedOsuAsync(map.OnlineId, resolved, cancellationToken).ConfigureAwait(false);
+                if (retryAt is { } deadline)
+                {
+                    // A long Retry-After may exceed the native timer limit. Recheck the absolute deadline on wake.
+                    var delayMs = Math.Clamp((deadline - DateTimeOffset.UtcNow).TotalMilliseconds, 1, TimeSpan.FromDays(1).TotalMilliseconds);
+                    retryTimer.Change(TimeSpan.FromMilliseconds(Math.Ceiling(delayMs)), Timeout.InfiniteTimeSpan);
+                }
+
+                var withHistory = await history.ApplySavedOsuAsync(map.OnlineId, resolved, cancellationToken).ConfigureAwait(false);
                 if (ReferenceEquals(update, Volatile.Read(ref latest)))
                 {
                     var status = resolvedStatus ?? "tracker.request_failed";
@@ -172,13 +187,14 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
     }
 
     private static async Task WatchFeedAsync(
+        Func<Action<LazerFeedState>, CancellationToken, Task> runFeed,
         ChannelWriter<bool> writer,
         Action<LazerFeedState> remember,
         CancellationToken cancellationToken)
     {
         try
         {
-            await new LazerBeatmapFeed().RunAsync(state =>
+            await runFeed(state =>
             {
                 remember(state);
                 writer.TryWrite(true);
@@ -191,12 +207,13 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
         }
     }
 
-    private async Task WatchScoresAsync(OsuScoreCredentials credentials, ManiaTrackerChartRatings charts,
+    private static async Task WatchScoresAsync(OsuScoreCredentials credentials, ManiaTrackerChartRatings charts,
+        PlayMsdHistory history, Func<LazerPlayMsdInput, CancellationToken, Task<LazerPlayMsdResult?>> calculate,
         ChannelReader<LazerCompletedPlay> attempts, Action<int, string> report, CancellationToken cancellationToken)
     {
         using var osu = new OsuSubmittedScoreClient(credentials);
         using var localReplays = LazerLocalReplays.Open();
-        var scorer = new LazerPlayRating(osu, localReplays, charts, _history, _calculate);
+        var scorer = new LazerPlayRating(osu, localReplays, charts, history, calculate);
         try
         {
             await foreach (var attempt in attempts.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -226,16 +243,16 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
         }
     }
 
-    private static async Task<(AnalysisSnapshot Snapshot, string Status)> ResolveAsync(
+    private static async Task<(AnalysisSnapshot Snapshot, string Status, DateTimeOffset? RetryAt)> ResolveAsync(
         ManiaTrackerChartRatings ratings, LazerSelection map, AnalysisSnapshot snapshot, CancellationToken cancellationToken)
     {
         if (map.OnlineId <= 0)
         {
-            return (snapshot, "tracker.local_map");
+            return (snapshot, "tracker.local_map", null);
         }
         if (!map.SupportedMods || map.Rate is < 0.5 or > 2)
         {
-            return (snapshot, "tracker.mods_unavailable");
+            return (snapshot, "tracker.mods_unavailable", null);
         }
 
         // Selecting a speed mod can emit its default rate before the slider value arrives.
@@ -253,7 +270,7 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
             },
             Skills = chart.Rating?.Skills ?? [],
             Ranks = chart.Rating?.Ranks ?? []
-        }, chart.StatusKey);
+        }, chart.StatusKey, chart.RetryAt);
     }
 
     private static ManiaTrackerFrame BuildFrame(

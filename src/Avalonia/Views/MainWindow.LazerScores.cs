@@ -39,7 +39,7 @@ public partial class MainWindow
         }
     }
 
-    private Task<double?> CalculateLazerMsdAsync(LazerPlayMsdInput input, CancellationToken cancellationToken) =>
+    private Task<LazerPlayMsdResult?> CalculateLazerMsdAsync(LazerPlayMsdInput input, CancellationToken cancellationToken) =>
         Dispatcher.UIThread.InvokeAsync(async () =>
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -79,11 +79,11 @@ public partial class MainWindow
         var rows = Enumerable.Range(0, 256).Select(i => FormattableString.Invariant($"{64 + i % 4 * 128},192,{1000 + i * 100},1,0,0:0:0:0:"));
         var raw = header + string.Join('\n', rows);
         var msd = await CalculateLazerMsdAsync(new(raw, 0.98, [230, 20, 2, 2, 1, 1], [], 4, 0, 8, 1, null), CancellationToken.None);
-        if (msd is not > 0)
+        if (msd is not { Msd: > 0, UsedReplay: false })
         {
             throw new InvalidOperationException("MinaCalc returned no play rating for the verification chart.");
         }
 
-        AppLogger.Info("Desktop startup check", FormattableString.Invariant($"Lazer MinaCalc produced {msd:F2} MSD."));
+        AppLogger.Info("Desktop startup check", FormattableString.Invariant($"Lazer MinaCalc produced {msd.Msd:F2} MSD."));
     }
 }

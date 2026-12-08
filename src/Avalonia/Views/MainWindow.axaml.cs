@@ -33,6 +33,8 @@ public partial class MainWindow : Window
 {
     private const string BaseUrl = "http://127.0.0.1:24050";
     private static readonly Uri _tosuBaseUri = new(BaseUrl);
+    private static readonly TimeSpan _overlayFrameTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _documentLoadTimeout = TimeSpan.FromSeconds(15);
 
     private readonly OverlayPresetCatalog _presetCatalog = new();
     private readonly AnalyzerAdapterCatalog _analyzerCatalog = new();
@@ -53,6 +55,8 @@ public partial class MainWindow : Window
     private static readonly JsonSerializerOptions _overlaySnapshotJsonOptions = new(JsonSerializerDefaults.Web);
     private NativeWebView Browser { get; set; } = null!;
     private long _browserNavigationGeneration;
+    private CancellationTokenSource _documentLifetime = new();
+    private bool _analysisDocumentLoaded;
     private MainViewModel? _model;
     private AnalyzerCoordinator? _analyzerCoordinator;
     private HeadlessAnalysisController? _headlessAnalysisController;
@@ -103,13 +107,19 @@ public partial class MainWindow : Window
         get; init;
     }
 
+    internal bool OpenSourceSettings
+    {
+        get; init;
+    }
+
     public MainWindow()
     {
         AppLogger.ErrorRaised += AppLogger_ErrorRaised;
         InitializeComponent();
         _widgetRecoveryTimer.Tick += WidgetRecoveryTimer_Tick;
         _overlaySurfaceLiveness = new OverlaySurfaceLivenessMonitor(
-            TimeSpan.FromSeconds(1),
+            _overlayFrameTimeout,
+            RequestOverlayFrame,
             RecoverFrozenOverlaySurface,
             recoveryFailed: exception =>
                 AppLogger.Error("Recovering frozen overlay surface", exception, userVisible: false));
@@ -136,14 +146,21 @@ public partial class MainWindow : Window
         // Transparent overlay and headless surfaces opt into offscreen mode
         // explicitly below.
         Browser = CreateBrowser(new SolidColorBrush(Color.Parse("#0E1016")), offscreen: false);
-        BrowserHost.Child = Browser;
-        _presentation = new OverlayPresentationService(_presetCatalog, _analyzerCatalog);
+        _presentation = new OverlayPresentationService(_presetCatalog, _analyzerCatalog,
+            CustomWidgetSkins.IsEnabled ? _customWidgetSkins : null);
+        _folderSkinPresentation = new(_presentation, _folderSkins);
         _presentationDelivery = new OverlayPresentationDeliveryController(
-            PublishNativePauseCoachSnapshotToBrowserAsync,
+            PublishDesktopSnapshotAsync,
             _ => Task.CompletedTask,
             () => { },
-            desktopPublishFailed: exception => ReportWidgetFailure(L("widget_error.runtime"), exception.ToString()),
-            desktopPublishTimeout: TimeSpan.FromSeconds(1));
+            desktopPublishFailed: exception =>
+            {
+                SetNativeBrowserReady(false);
+                ReportWidgetFailure(L("widget_error.runtime"), exception.ToString());
+            },
+            desktopPublishTimeout: _overlayFrameTimeout,
+            dispatchDesktop: action => Dispatcher.UIThread.Post(action));
+        BrowserHost.Child = Browser;
         _windowsOverlay = new WindowsOverlayController(this);
         if (OperatingSystem.IsMacOS())
         {
@@ -221,9 +238,11 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosing = true;
+        _documentLifetime.Cancel();
+        _documentLifetime.Dispose();
+        _ = ObserveControllerDisposeAsync(_folderSkinPresentation.DisposeAsync().AsTask());
         AppLogger.ErrorRaised -= AppLogger_ErrorRaised;
         _widgetRecoveryTimer.Stop();
-        _widgetError?.Close();
         if (_trackerSession is { } tracker)
         {
             _trackerSession = null;
@@ -281,7 +300,8 @@ public partial class MainWindow : Window
         var browser = new NativeWebView
         {
             Background = background,
-            // Avoid restoring focus to an invalid WebView2 controller on Windows activation.
+            // Restoring keyboard focus on Windows activation can call MoveFocus on an invalid WebView2 controller.
+            // The widget only needs pointer input, which is independent of keyboard focus.
             Focusable = !OperatingSystem.IsWindows()
         };
         browser.EnvironmentRequested += (_, args) =>
@@ -295,13 +315,14 @@ public partial class MainWindow : Window
                 webView2.ExperimentalOffscreen = true;
             }
         };
+        browser.NavigationStarted += Browser_NavigationStarted;
         browser.NavigationCompleted += Browser_NavigationCompleted;
+        browser.AdapterDestroyed += Browser_AdapterDestroyed;
         browser.WebMessageReceived += Browser_WebMessageReceived;
         browser.NewWindowRequested += Browser_NewWindowRequested;
         if (offscreen)
         {
             browser.AdapterCreated += (_, args) => OverlayBrowserAdapterCreated(browser, args);
-            browser.AdapterDestroyed += (_, args) => OverlayBrowserAdapterDestroyed(browser, args);
         }
         return browser;
     }
@@ -335,7 +356,9 @@ public partial class MainWindow : Window
         InvalidateBrowserNavigation();
         BeginNativePresentationSession();
         var previous = Browser;
+        previous.NavigationStarted -= Browser_NavigationStarted;
         previous.NavigationCompleted -= Browser_NavigationCompleted;
+        previous.AdapterDestroyed -= Browser_AdapterDestroyed;
         previous.WebMessageReceived -= Browser_WebMessageReceived;
         previous.NewWindowRequested -= Browser_NewWindowRequested;
         BrowserHost.Child = null;
@@ -372,12 +395,13 @@ public partial class MainWindow : Window
         UpdateOverlaySurfaceLiveness();
     }
 
-    private void OverlayBrowserAdapterDestroyed(NativeWebView browser, WebViewAdapterEventArgs args)
+    private void Browser_AdapterDestroyed(object? sender, WebViewAdapterEventArgs args)
     {
         _offscreenFrameObserver.Detach(args.TryGetPlatformHandle());
-        if (ReferenceEquals(browser, Browser))
+        if (!_isClosing && ReferenceEquals(sender, Browser))
         {
             _overlaySurfaceLiveness.Reset();
+            InvalidateBrowserNavigation();
         }
     }
 
@@ -402,7 +426,23 @@ public partial class MainWindow : Window
             return;
         }
 
-        ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.frozen"));
+        var details = FormattableString.Invariant(
+            $"No WebView frame or probe reply within {_overlayFrameTimeout.TotalSeconds}s. Skin={_model?.Settings.OverlayPresetId}, beatmap={DisplayedBeatmapId}.");
+        ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.frozen") + Environment.NewLine + details);
+    }
+
+    private async void RequestOverlayFrame(long id)
+    {
+        try
+        {
+            await Browser.InvokeScript(FormattableString.Invariant($"window.__overlayHostRuntime?.probeFrame({id});"))
+                .WaitAsync(_overlayFrameTimeout);
+        }
+        catch (Exception exception)
+        {
+            // A late compositor frame can still satisfy the probe before the monitor's deadline.
+            AppLogger.Debug("Checking overlay responsiveness", exception.Message);
+        }
     }
 
     private static async Task ObserveControllerDisposeAsync(Task disposeTask)
@@ -433,7 +473,7 @@ public partial class MainWindow : Window
             _model?.SetStatus(status);
             if (_initialized)
             {
-                ShowErrorPopup(entry.Operation, entry.Message, entry.Exception);
+                RememberWidgetError(entry.Operation, entry.Message, entry.Exception);
             }
         });
     }
@@ -485,9 +525,11 @@ public partial class MainWindow : Window
         _initialized = true;
         _model = DataContext as MainViewModel ?? throw new InvalidOperationException("Main view model is unavailable.");
         _useManiaTracker = TrackerSourceRequested;
+        SettingsToggle.IsChecked = OpenSourceSettings;
         ManiaMapAnalyzerOverlay.UiText.Initialize(_model.Settings.Language);
         InitializeLanguageSelector();
         ApplyLanguage();
+        InitializeSkinSelector();
         if (UiText.LoadError is { } localizationError)
         {
             if (DesktopCheck is not null)
@@ -530,13 +572,39 @@ public partial class MainWindow : Window
                     _useManiaTracker = true;
                     _trackerFrame = DesktopStartupCheck.TrackerFixture;
                     NavigateCurrentAnalysis();
-                }, check.VerifyLazerRating ? VerifyLazerRatingAsync : OperatingSystem.IsMacOS() ? VerifyMacOverlayAsync : null);
+                }, async () =>
+                {
+                    if (!CustomWidgetSkins.IsEnabled)
+                    {
+                        await DesktopStartupCheck.VerifyBuiltInSkinMenuAsync(SkinSelector, Browser,
+                            BuiltInSkinFolders.ResolveId(_model.Settings), DefaultSkin, RadarSkin, ManiaTrackerLikeSkin, LazerGraphiteSkin);
+                        await DesktopStartupCheck.VerifyFolderSkinAsync(SkinSelector, Browser, ReloadFolderSkinOptions);
+                    }
+                    else if (OperatingSystem.IsWindows())
+                    {
+                        await check.VerifyCustomSkinMenuAsync(SkinSelector, CustomSkinOption);
+                    }
+
+                    if (check.VerifyLazerRating)
+                    {
+                        await VerifyLazerRatingAsync();
+                    }
+                    else if (OperatingSystem.IsMacOS())
+                    {
+                        await VerifyMacOverlayAsync();
+                    }
+                });
             return;
         }
 
         if (_useManiaTracker)
         {
             await StartTrackerModeAsync();
+            var launcherUpdate = await _updates.CheckLauncherAsync();
+            if (!_isClosing)
+            {
+                await OfferLauncherUpdateAsync(launcherUpdate);
+            }
             return;
         }
 
@@ -944,6 +1012,29 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task<bool> OfferLauncherUpdateAsync(UpdateResult result)
+    {
+        if (result.LauncherUpdateAvailable)
+        {
+            if (_updates.SupportsSelfUpdate)
+            {
+                var accept = await ConfirmAsync(L("dialog.update_available.title"),
+                    UiText.Format("dialog.update_available.message", result.LatestLauncherVersion));
+                if (accept && _updates.StartSelfUpdate())
+                {
+                    Close();
+                    return true;
+                }
+            }
+            else
+            {
+                await InfoAsync(L("dialog.update_available.title"),
+                    UiText.Format("dialog.update_available.manual_message", result.LatestLauncherVersion));
+            }
+        }
+        return false;
+    }
+
     private async Task<bool> CheckUpdatesAsync()
     {
         if (_model is null)
@@ -962,23 +1053,9 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException(result.Error ?? L("status.update_failed"));
             }
 
-            if (result.LauncherUpdateAvailable)
+            if (await OfferLauncherUpdateAsync(result))
             {
-                if (_updates.SupportsSelfUpdate)
-                {
-                    var accept = await ConfirmAsync(L("dialog.update_available.title"),
-                        UiText.Format("dialog.update_available.message", result.LatestLauncherVersion));
-                    if (accept && _updates.StartSelfUpdate())
-                    {
-                        Close();
-                        return false;
-                    }
-                }
-                else
-                {
-                    await InfoAsync(L("dialog.update_available.title"),
-                        UiText.Format("dialog.update_available.manual_message", result.LatestLauncherVersion));
-                }
+                return false;
             }
             if (result.UpdatedTosu || result.UpdatedAddon)
             {
@@ -1062,22 +1139,31 @@ public partial class MainWindow : Window
         BrandText.Text = L("app.brand");
         _model.RefreshActiveGameClientLabel();
         SkinLabel.Text = L("launcher.skin");
-        DefaultSkin.Content = L("launcher.skin_default");
-        RadarSkin.Content = L("launcher.skin_radar");
-        ManiaTrackerLikeSkin.Content = L("launcher.skin_mania_tracker_like");
-        SkinSelector.SelectedItem = OverlayPresentationService.ResolveLayout(_model.Settings) switch
-        {
-            OverlayPresetCatalog.RadarPresetId => RadarSkin,
-            OverlayPresetCatalog.ManiaTrackerLikePresetId => ManiaTrackerLikeSkin,
-            _ => DefaultSkin
-        };
-        OverlayButton.Content = L("button.overlay");
+        SettingsToggle.Content = L("launcher.settings");
+        SourceLabel.Text = L("launcher.data_source");
+        SourceChangeHint.Text = L("tracker.source_change_hint");
+        LanguageLabel.Text = L("button.language");
+        SkinFilesLabel.Text = L("launcher.skin_files");
+        PreviewLabel.Text = L("launcher.preview");
+        DefaultName.Text = L("launcher.skin_default");
+        DefaultDescription.Text = L("launcher.default_description");
+        RadarName.Text = L("launcher.skin_radar");
+        RadarDescription.Text = L("launcher.radar_description");
+        TrackerSkinName.Text = L("launcher.skin_mania_tracker_like");
+        TrackerSkinDescription.Text = L("launcher.tracker_description");
+        GraphiteDescription.Text = L("launcher.graphite_description");
+        CustomSkinOption.Content = L("custom_skin.menu");
+        OpenSkinsFolderButton.Content = L("folder_skin.open");
+        OpenBuiltInSkinsButton.Content = L("folder_skin.originals");
+        RefreshSkinsButton.Content = L("folder_skin.refresh");
+        OverlayButton.Content = L("launcher.open_overlay");
         MacOverlayDragLabel.Text = L("overlay.mac.drag");
         MacOverlayLockButton.Content = L("overlay.mac.lock");
         MacOverlayExitButton.Content = L("overlay.mac.back");
         ApplyTrackerSourceLabels();
         CopyPngButton.Content = L("widget_png.button");
         ExportLogButton.Content = L("log.export");
+        CopyErrorButton.Content = L("widget_error.copy");
         ExportLogButton.IsEnabled = StorageProvider.CanSave;
         RefreshWidgetPngButton();
         SetComponentPreparationState(_componentPreparationFailed);
@@ -1133,30 +1219,8 @@ public partial class MainWindow : Window
 
     private void SetControlsEnabled(bool enabled, bool keepRestart = false)
     {
-        SkinSelector.IsEnabled = enabled;
         OverlayButton.IsEnabled = enabled;
         RestartButton.IsEnabled = enabled || keepRestart;
-    }
-
-    private async void SkinSelector_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_model is null || SkinSelector.SelectedItem is not ComboBoxItem { Tag: string id } ||
-            OverlayPresentationService.ResolveLayout(_model.Settings) == id)
-        {
-            return;
-        }
-
-        try
-        {
-            _model.Settings.OverlayPresetId = id;
-            _model.Settings.OverlayLayoutMode = id;
-            _model.SaveSettings();
-            await ApplyPresentationAsync();
-        }
-        catch (Exception exception)
-        {
-            AppLogger.Error("Applying widget skin", exception);
-        }
     }
 
     private void Navigate(string url)
@@ -1202,64 +1266,53 @@ public partial class MainWindow : Window
         }
     }
 
+    private void Browser_NavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
+    {
+        if (!_isClosing && !e.Cancel && ReferenceEquals(sender, Browser))
+        {
+            InvalidateBrowserNavigation();
+        }
+    }
+
     private async void Browser_NavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
+        if (_isClosing || !ReferenceEquals(sender, Browser) || !_analysisNavigationRequested)
+        {
+            return;
+        }
+        var lifetime = _documentLifetime.Token;
         try
         {
-            if (!ReferenceEquals(sender, Browser))
-            {
-                return;
-            }
-
             var browser = Browser;
-            long navigationGeneration = Volatile.Read(ref _browserNavigationGeneration);
-
-            if (!e.IsSuccess && _analysisNavigationRequested &&
-                (_useManiaTracker || ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source)))
+            if (!e.IsSuccess)
             {
-                ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"));
+                if (_useManiaTracker || ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source))
+                {
+                    ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"), onlyWhileLoading: true);
+                }
                 return;
             }
 
-            var analysisDocumentReady = e.IsSuccess && (_useManiaTracker
-                ? _analysisNavigationRequested && await IsTrackerDocumentAsync(browser)
-                : ActiveAnalyzer.MatchesAnalysisUri(browser.Source));
-            if (!ReferenceEquals(browser, Browser) || navigationGeneration != Volatile.Read(ref _browserNavigationGeneration))
+            var analysisDocumentReady = _useManiaTracker
+                ? await IsTrackerDocumentAsync(browser).WaitAsync(lifetime)
+                : ActiveAnalyzer.MatchesAnalysisUri(e.Request ?? browser.Source);
+            if (!analysisDocumentReady || lifetime.IsCancellationRequested)
             {
                 return;
             }
-            if (analysisDocumentReady)
-            {
-                var presentationApplied = await ApplyPresentationAsync(
-                    _model?.Settings ?? new LauncherSettings(),
-                    _overlayMode,
-                    CancellationToken.None);
-                if (!ReferenceEquals(browser, Browser) ||
-                    navigationGeneration != Volatile.Read(ref _browserNavigationGeneration))
-                {
-                    return;
-                }
-                if (!presentationApplied)
-                {
-                    SetNativeBrowserReady(false);
-                    return;
-                }
-            }
 
-            if (analysisDocumentReady)
+            _analysisDocumentLoaded = true;
+            var applied = await ApplyPresentationAsync(_model?.Settings ?? new LauncherSettings(), _overlayMode, lifetime);
+            if (applied && !lifetime.IsCancellationRequested)
             {
-                // Mark readiness only after the fresh renderer and any cached
-                // headless snapshot have been injected. The coalescer then
-                // flushes its newest native frame when this document is
-                // visible, including the normal launcher preview.
-                SetNativeBrowserReady(true);
-                // Avalonia's IsVisible describes the top-level control, not
-                // the native overlay HWND. The HWND may be SW_HIDE/opacity 0
-                // while the WebView document remains loaded; do not flush
-                // realtime frames into that hidden presentation surface.
+                // An overlay HWND can be hidden while its document remains loaded.
                 SetNativePresentationVisible(
                     _overlayMode ? _overlayWindowVisible && Opacity > 0 : IsVisible);
             }
+        }
+        catch (Exception) when (lifetime.IsCancellationRequested)
+        {
+            // The next document owns readiness and recovery.
         }
         catch (Exception exception)
         {
@@ -1291,6 +1344,14 @@ public partial class MainWindow : Window
         }
 
         var message = e.Body;
+
+        const string framePrefix = "overlay:frame:";
+        if (message.StartsWith(framePrefix, StringComparison.Ordinal) &&
+            long.TryParse(message.AsSpan(framePrefix.Length), out var probe))
+        {
+            _overlaySurfaceLiveness.ObserveProbeReply(probe);
+            return;
+        }
 
         if (string.Equals(message, "overlay:native-drag", StringComparison.Ordinal))
         {
@@ -1486,9 +1547,34 @@ public partial class MainWindow : Window
     private void InvalidateBrowserNavigation()
     {
         Interlocked.Increment(ref _browserNavigationGeneration);
+        var previous = _documentLifetime;
+        _documentLifetime = new CancellationTokenSource();
+        _analysisDocumentLoaded = false;
         _activeOverlayLayoutId = 0;
         _overlayViewportLimit = null;
         SetNativeBrowserReady(false);
+        DiscardDocumentRecovery();
+        previous.Cancel();
+        previous.Dispose();
+        if (_analysisNavigationRequested && !_isClosing)
+        {
+            _ = CheckDocumentReadyAsync(_documentLifetime.Token);
+        }
+    }
+
+    private async Task CheckDocumentReadyAsync(CancellationToken lifetime)
+    {
+        try
+        {
+            await Task.Delay(_documentLoadTimeout, lifetime);
+            if (!lifetime.IsCancellationRequested && !_shadowPresentationReady && CanRecoverWidget())
+            {
+                ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"), onlyWhileLoading: true);
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+        }
     }
 
     private static bool TryHandlePauseCoachTrace(string message)
@@ -1633,12 +1719,12 @@ public partial class MainWindow : Window
 
     private async Task ApplyPresentationAsync()
     {
-        if (_model is null)
+        if (_model is null || !_analysisDocumentLoaded || _isClosing)
         {
             return;
         }
 
-        await ApplyPresentationAsync(_model.Settings, _overlayMode, CancellationToken.None);
+        await ApplyPresentationAsync(_model.Settings, _overlayMode, _documentLifetime.Token);
     }
 
     private async Task<bool> ApplyPresentationAsync(
@@ -1652,14 +1738,20 @@ public partial class MainWindow : Window
         {
             await _presentationGate.WaitAsync(cancellationToken);
             entered = true;
+            cancellationToken.ThrowIfCancellationRequested();
+            SetNativeBrowserReady(false);
             var browser = Browser;
             var navigation = Volatile.Read(ref _browserNavigationGeneration);
             var layoutId = presentationOverlayMode ? ++_nextOverlayLayoutId : 0;
             Size? limit = presentationOverlayMode
                 ? OverlaySizingModel.ViewportLimit(GetOverlayWorkArea(), OverlayDesktopScaling, OverlayToolbarHeight)
                 : null;
-            var scripts = _presentation.Build(settings, presentationOverlayMode, layoutId, limit, _useManiaTracker);
-            await browser.InvokeScript(scripts.SetupScript);
+            var scripts = await _folderSkinPresentation.BuildAsync(settings, presentationOverlayMode, layoutId, limit, _useManiaTracker, cancellationToken);
+            if (scripts is null || _isClosing || !ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
+            {
+                return false;
+            }
+            await browser.InvokeScript(scripts.SetupScript).WaitAsync(_documentLoadTimeout, cancellationToken);
             if (!ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
             {
                 return false;
@@ -1668,34 +1760,36 @@ public partial class MainWindow : Window
             _activeOverlayLayoutId = layoutId;
             _lastOverlayGeometrySequence = 0;
             _overlayViewportLimit = limit;
-            await browser.InvokeScript(scripts.ObserverScript);
+            await browser.InvokeScript(scripts.ObserverScript).WaitAsync(_documentLoadTimeout, cancellationToken);
             if (!ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
             {
                 return false;
             }
             try
             {
-                var bridgeCapability = await Browser.InvokeScript(
-                    "JSON.stringify({chrome:typeof chrome !== 'undefined',webview:typeof chrome !== 'undefined' && !!chrome.webview,postMessage:typeof chrome !== 'undefined' && !!chrome.webview && typeof chrome.webview.postMessage === 'function',hostRuntime:!!window.__overlayHostRuntime,hostSend:typeof window.__overlayHostSend === 'function',resizeHandles:document.querySelectorAll('.overlay-resize-handle').length,pointerEvents:typeof window.PointerEvent === 'function'})");
+                var bridgeCapability = await browser.InvokeScript(
+                    "JSON.stringify({chrome:typeof chrome !== 'undefined',webview:typeof chrome !== 'undefined' && !!chrome.webview,postMessage:typeof chrome !== 'undefined' && !!chrome.webview && typeof chrome.webview.postMessage === 'function',hostRuntime:!!window.__overlayHostRuntime,hostSend:typeof window.__overlayHostSend === 'function',resizeHandles:document.querySelectorAll('.overlay-resize-handle').length,pointerEvents:typeof window.PointerEvent === 'function'})").WaitAsync(_overlayFrameTimeout, cancellationToken);
                 AppLogger.Debug(
                     "Overlay bridge capability",
                     bridgeCapability ?? "The WebView returned no bridge capability.");
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 AppLogger.Warning("Probing overlay bridge capability", exception.Message, exception);
             }
 
             try
             {
-                await Browser.InvokeScript(
-                    "if (typeof chrome !== 'undefined' && chrome.webview && typeof chrome.webview.postMessage === 'function') { chrome.webview.postMessage('overlay:bridge-self-test'); }");
+                cancellationToken.ThrowIfCancellationRequested();
+                await browser.InvokeScript(
+                    "if (typeof chrome !== 'undefined' && chrome.webview && typeof chrome.webview.postMessage === 'function') { chrome.webview.postMessage('overlay:bridge-self-test'); }").WaitAsync(_overlayFrameTimeout, cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 AppLogger.Warning("Invoking overlay bridge self-test", exception.Message, exception);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             if (_useManiaTracker && _trackerFrame is { } tracker)
             {
                 SubmitTrackerView(tracker);
@@ -1709,11 +1803,13 @@ public partial class MainWindow : Window
                 _presentationDelivery.SubmitDesktop(
                     _runtimeCoordinator.CurrentViewState);
             }
+            DiscardDocumentRecovery(onlyLoadingFailures: true);
+            SetNativeBrowserReady(true);
             applied = true;
         }
-        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
-            AppLogger.Info("Applying overlay presentation", $"Operation canceled: {exception.Message}");
+            // A replaced WebView may finish with a platform exception after cancellation.
         }
         catch (Exception exception)
         {
@@ -1778,11 +1874,7 @@ public partial class MainWindow : Window
         _widgetRecovery.Reset();
         try
         {
-            if (TrackerSourceRequested != _useManiaTracker)
-            {
-                await InfoAsync(L("tracker.source"), L("tracker.restart_needed"));
-            }
-            else if (CanLaunchLazer)
+            if (CanLaunchLazer)
             {
                 await LaunchLazerAsync(model);
             }
@@ -1947,18 +2039,8 @@ public partial class MainWindow : Window
         RecreateOverlayBrowser();
         ApplyOverlayWindowAppearance(_overlayWindow.IsMinimized);
 
-        var layout = OverlayPresentationService.ResolveLayout(_model.Settings);
         var scale = Math.Clamp(_model.Settings.OverlayScalePercent, 50, 180) / 100d;
-        var baseWidth = OverlayPresentationService.GetBaseWidth(layout);
-        var baseHeight = layout switch
-        {
-            // Companella reserves room for the difficulty timeline before
-            // the first settled WebView measurement arrives.
-            OverlayPresetCatalog.DefaultPresetId => 560d,
-            OverlayPresetCatalog.RadarPresetId => 720d,
-            OverlayPresetCatalog.ManiaTrackerLikePresetId => 464d,
-            _ => 700d
-        };
+        var baseSize = _folderSkinPresentation.InitialSize;
         PixelPoint? savedPosition = _model.Settings.OverlayX > -30000 && _model.Settings.OverlayY > -30000
             ? new PixelPoint(_model.Settings.OverlayX, _model.Settings.OverlayY)
             : null;
@@ -1966,7 +2048,7 @@ public partial class MainWindow : Window
         var workArea = savedScreen?.WorkingArea ?? GetOverlayWorkArea();
         var dpiScale = _macOverlay is not null ? DesktopScaling : savedScreen?.Scaling ?? RenderScaling;
         var initialCardSize = OverlaySizingModel.FitSize(
-            new Size(baseWidth * scale, baseHeight * scale),
+            new Size(baseSize.Width * scale, baseSize.Height * scale),
             OverlaySizingModel.ViewportLimit(workArea, dpiScale, OverlayToolbarHeight));
         var initialSize = new Size(initialCardSize.Width, initialCardSize.Height + OverlayToolbarHeight);
         ClientSize = initialSize;
@@ -2532,39 +2614,16 @@ public partial class MainWindow : Window
             $"session={snapshot.SessionId}; coach={snapshot.WidgetState}");
     }
 
-    private Task PublishNativePauseCoachSnapshotToBrowserAsync(OverlayViewState viewState)
+    private Task PublishDesktopSnapshotAsync(OverlayViewState viewState)
     {
-        if (Dispatcher.UIThread.CheckAccess())
-        {
-            return PublishNativePauseCoachSnapshotToBrowserCoreAsync(viewState);
-        }
-
-        var completion = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        Dispatcher.UIThread.Post(async () =>
-        {
-            try
-            {
-                await PublishNativePauseCoachSnapshotToBrowserCoreAsync(viewState);
-                completion.TrySetResult(null);
-            }
-            catch (Exception exception)
-            {
-                completion.TrySetException(exception);
-            }
-        });
-        return completion.Task;
-    }
-
-    private async Task PublishNativePauseCoachSnapshotToBrowserCoreAsync(OverlayViewState viewState)
-    {
-        var browser = Browser;
+        Dispatcher.UIThread.VerifyAccess();
         string json = JsonSerializer.Serialize(viewState, _overlaySnapshotJsonOptions);
         // The renderer handles the event and performs one render. Calling its
         // exported function as well would rebuild the DOM twice and cause
         // visible jitter. The publisher guarantees this is the newest frame
         // for the current browser/document session.
         string script = "window.dispatchEvent(new CustomEvent('overlay:view-state',{detail:" + json + "}));";
-        await browser.InvokeScript(script).ConfigureAwait(true);
+        return Browser.InvokeScript(script);
     }
 
     private void UpdateOverlayVisibility()

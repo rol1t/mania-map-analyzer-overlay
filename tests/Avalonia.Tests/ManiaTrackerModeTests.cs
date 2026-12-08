@@ -3,10 +3,14 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Channels;
+using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Lazer;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 using ManiaMapAnalyzerOverlay.Avalonia.Models;
 using ManiaMapAnalyzerOverlay.Avalonia.Platform;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
+using ManiaMapAnalyzerOverlay.Core.Analysis;
 using Xunit;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
@@ -245,6 +249,28 @@ public sealed class ManiaTrackerModeTests
     }
 
     [Fact]
+    public async Task TemporaryFailureReturnsTheSameDeadlineUntilTheCooldownExpires()
+    {
+        var clock = new TrackerClock();
+        var requests = 0;
+        using var ratings = new ManiaTrackerChartRatings(new TrackerHandler(_ =>
+            ++requests == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : ChartResponse(123)),
+            "test-key", clock: clock);
+
+        var failed = await ratings.GetChartAsync(123, 1, default);
+        Assert.Equal("tracker.request_failed", failed.StatusKey);
+        Assert.Equal(clock.Now.AddMinutes(1), failed.RetryAt);
+        clock.Now += TimeSpan.FromSeconds(59);
+        Assert.Equal(failed, await ratings.GetChartAsync(123, 1, default));
+        Assert.Equal(1, requests);
+        clock.Now += TimeSpan.FromSeconds(1);
+        var recovered = await ratings.GetChartAsync(123, 1, default);
+        Assert.Equal("tracker.ready", recovered.StatusKey);
+        Assert.Null(recovered.RetryAt);
+        Assert.Equal(2, requests);
+    }
+
+    [Fact]
     public async Task ARejectedKeyDoesNotBlockTheNextRequest()
     {
         var requests = 0;
@@ -294,6 +320,101 @@ public sealed class ManiaTrackerModeTests
         Assert.Contains("overlay-summary-star", scripts.SetupScript, StringComparison.Ordinal);
         Assert.Contains("__overlayRenderViewState", scripts.ObserverScript, StringComparison.Ordinal);
         Assert.DoesNotContain("/api/v2", scripts.ObserverScript, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SessionRetriesAfterBackoffAndHonoursSelectionChanges(bool changeMap)
+    {
+        var directory = Directory.CreateTempSubdirectory("tracker-retry-");
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var requests = new List<int>();
+        using var ratings = new ManiaTrackerChartRatings(new TrackerHandler(request =>
+        {
+            var id = int.Parse(request.RequestUri!.Segments[^1], System.Globalization.CultureInfo.InvariantCulture);
+            requests.Add(id);
+            if (requests.Count > 1)
+            {
+                return ChartResponse(id);
+            }
+
+            var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            limited.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+            return limited;
+        }), "test-key");
+        var frames = Channel.CreateUnbounded<ManiaTrackerFrame>();
+        var feed = Channel.CreateUnbounded<LazerFeedState>();
+        var session = ManiaTrackerSession.RunAsync(frame => frames.Writer.TryWrite(frame), ratings, new(directory.FullName),
+            async (publish, ct) =>
+            {
+                await foreach (var state in feed.Reader.ReadAllAsync(ct))
+                {
+                    publish(state);
+                }
+            }, null, (_, _) => throw new InvalidOperationException(), stop.Token);
+        try
+        {
+            var map = new LazerSelection(new BeatmapSnapshot { Id = "123" }, 123, 1, null, true);
+            feed.Writer.TryWrite(new(true, map, false));
+            await ReadStatusAsync("tracker.rate_limited");
+            if (changeMap)
+            {
+                map = map with
+                {
+                    OnlineId = 456,
+                    Beatmap = new BeatmapSnapshot { Id = "456" }
+                };
+                feed.Writer.TryWrite(new(true, map, false));
+            }
+
+            var ready = await ReadStatusAsync("tracker.ready");
+            Assert.Equal(map.Beatmap.Id, ready.View.BeatmapId);
+            Assert.Equal(new[] { 123, map.OnlineId }, requests);
+        }
+        finally
+        {
+            feed.Writer.TryComplete();
+            await session;
+            directory.Delete(recursive: true);
+        }
+
+        async Task<ManiaTrackerFrame> ReadStatusAsync(string status)
+        {
+            while (true)
+            {
+                var frame = await frames.Reader.ReadAsync(stop.Token);
+                if (frame.StatusKey == status)
+                {
+                    return frame;
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TosuPersistsThePlayDanCalculatedFromTheApiChart()
+    {
+        var directory = Directory.CreateTempSubdirectory("tracker-play-dan-");
+        try
+        {
+            using var ratings = new ManiaTrackerChartRatings(new TrackerHandler(_ => ChartResponse(123)), "test-key");
+            var history = new PlayMsdHistory(directory.FullName);
+            var beatmap = new TosuBeatmapSnapshot(new BeatmapIdentity("123", "hash"), "chart", new(), 1.2, [], DateTimeOffset.UtcNow)
+            {
+                FinalAccuracy = 0.96
+            };
+            var local = new AnalysisSnapshot { Difficulty = new() { PerformanceMsd = 20, PerformanceProvider = "MinaCalc" } };
+            var view = await HeadlessAnalysisController.ApplyChartAndPlayRatingsAsync(beatmap, local, ratings, history, true, default);
+            Assert.Equal(8.34, Assert.Single(view.Ranks).NumericValue);
+            Assert.Equal(8.34, view.Difficulty.PerformanceDan?.NumericValue);
+            var saved = await history.ApplySavedOsuAsync(123, new(), default);
+            Assert.Equal(view.Difficulty.PerformanceDan, saved.Difficulty.PerformanceDan);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     private static LazerFeedState Apply(LazerFeedState state, string json)

@@ -29,6 +29,7 @@ public partial class App : global::Avalonia.Application
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainViewModel(),
+                OpenSourceSettings = desktop.Args is [LauncherRestart.SourceChangedArgument],
                 DesktopCheck = desktop.Args is [DesktopStartupCheck.Argument or DesktopStartupCheck.LazerRatingArgument, _]
                     ? new DesktopStartupCheck(desktop) : null,
             };

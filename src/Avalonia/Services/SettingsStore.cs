@@ -34,6 +34,15 @@ public sealed class SettingsStore
     public void Save(LauncherSettings settings)
     {
         Directory.CreateDirectory(AppPaths.DataDirectory);
-        File.WriteAllText(AppPaths.SettingsPath, JsonSerializer.Serialize(settings, _options));
+        var temporaryPath = AppPaths.SettingsPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(settings, _options));
+            File.Move(temporaryPath, AppPaths.SettingsPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 }

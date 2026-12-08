@@ -13,7 +13,7 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 
 internal sealed partial class LazerPlayRating(
     OsuSubmittedScoreClient osu, LazerLocalReplays localReplays, ManiaTrackerChartRatings charts, PlayMsdHistory history,
-    Func<LazerPlayMsdInput, CancellationToken, Task<double?>> calculate)
+    Func<LazerPlayMsdInput, CancellationToken, Task<LazerPlayMsdResult?>> calculate)
 {
     private readonly HashSet<long> _seen = [];
 
@@ -66,10 +66,10 @@ internal sealed partial class LazerPlayRating(
             {
                 Keys = parsed.KeyCount,
                 LnPercent = holdRatio * 100,
-                PerformanceMsd = msd,
+                PerformanceMsd = msd.Msd,
                 PerformanceAccuracy = score.Accuracy,
                 PerformanceRate = score.Rate,
-                PerformanceProvider = timing is null ? "MinaCalc · estimate" : "MinaCalc · replay"
+                PerformanceProvider = msd.UsedReplay ? "MinaCalc · replay" : "MinaCalc · estimate"
             }
         };
         var scoringInput = new TosuBeatmapSnapshot(new BeatmapIdentity(map.Beatmap.Id, map.BeatmapHash, map.Beatmap.SetId),

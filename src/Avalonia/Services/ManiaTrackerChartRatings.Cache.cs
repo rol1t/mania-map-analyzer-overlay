@@ -60,7 +60,7 @@ internal sealed partial class ManiaTrackerChartRatings
             CancellationToken cancellationToken)
         {
             var rated = result.Rating is not null;
-            var entry = new CachedChart(Clock.GetUtcNow() + (rated ? _cacheLifetime : _retryDelay), result);
+            var entry = new CachedChart(result.RetryAt ?? (Clock.GetUtcNow() + (rated ? _cacheLifetime : _retryDelay)), result);
             Remember(lookup, entry);
             if (!rated || directory is null || path is null)
             {

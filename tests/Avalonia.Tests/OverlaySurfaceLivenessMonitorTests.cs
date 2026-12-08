@@ -11,8 +11,10 @@ public sealed class OverlaySurfaceLivenessMonitorTests
     {
         var now = DateTimeOffset.UnixEpoch;
         var recoveries = 0;
+        long requested = 0;
         var monitor = new OverlaySurfaceLivenessMonitor(
             TimeSpan.FromSeconds(1),
+            id => requested = id,
             () => recoveries++,
             () => now);
 
@@ -22,6 +24,10 @@ public sealed class OverlaySurfaceLivenessMonitorTests
         Assert.Equal(0, recoveries);
 
         now += TimeSpan.FromMilliseconds(1);
+        monitor.Check();
+        Assert.True(requested > 0);
+        Assert.Equal(0, recoveries);
+        now += TimeSpan.FromSeconds(1);
         monitor.Check();
         Assert.Equal(1, recoveries);
     }
@@ -33,6 +39,7 @@ public sealed class OverlaySurfaceLivenessMonitorTests
         var recoveries = 0;
         var monitor = new OverlaySurfaceLivenessMonitor(
             TimeSpan.FromSeconds(1),
+            _ => { },
             () => recoveries++,
             () => now);
 
@@ -45,6 +52,12 @@ public sealed class OverlaySurfaceLivenessMonitorTests
 
         now += TimeSpan.FromMilliseconds(100);
         monitor.Check();
+        monitor.ObserveFrame();
+        now += TimeSpan.FromSeconds(1);
+        monitor.Check();
+        Assert.Equal(0, recoveries);
+        now += TimeSpan.FromSeconds(1);
+        monitor.Check();
         Assert.Equal(1, recoveries);
     }
 
@@ -55,6 +68,7 @@ public sealed class OverlaySurfaceLivenessMonitorTests
         var recoveries = 0;
         var monitor = new OverlaySurfaceLivenessMonitor(
             TimeSpan.FromSeconds(1),
+            _ => { },
             () => recoveries++,
             () => now);
 
@@ -78,6 +92,7 @@ public sealed class OverlaySurfaceLivenessMonitorTests
         var failures = 0;
         var monitor = new OverlaySurfaceLivenessMonitor(
             TimeSpan.FromSeconds(1),
+            _ => { },
             () =>
             {
                 attempts++;
@@ -89,13 +104,48 @@ public sealed class OverlaySurfaceLivenessMonitorTests
         monitor.SetExpected(true);
         now += TimeSpan.FromSeconds(1);
         monitor.Check();
+        now += TimeSpan.FromSeconds(1);
+        monitor.Check();
         monitor.Check();
         Assert.Equal(1, attempts);
         Assert.Equal(1, failures);
 
         now += TimeSpan.FromSeconds(1);
         monitor.Check();
+        now += TimeSpan.FromSeconds(1);
+        monitor.Check();
         Assert.Equal(2, attempts);
         Assert.Equal(2, failures);
+    }
+
+    [Fact]
+    public void StaticResponsiveCardSurvivesAndOldRepliesCannotKeepANewSurfaceAlive()
+    {
+        var now = DateTimeOffset.UnixEpoch;
+        long requested = 0;
+        var recoveries = 0;
+        var monitor = new OverlaySurfaceLivenessMonitor(TimeSpan.FromSeconds(5),
+            id => requested = id, () => recoveries++, () => now);
+        monitor.SetExpected(true);
+        for (var i = 0; i < 3; i++)
+        {
+            now += TimeSpan.FromSeconds(5);
+            monitor.Check();
+            monitor.ObserveProbeReply(requested);
+        }
+        Assert.Equal(0, recoveries);
+
+        now += TimeSpan.FromSeconds(5);
+        monitor.Check();
+        var old = requested;
+        monitor.Reset();
+        monitor.SetExpected(true);
+        now += TimeSpan.FromSeconds(5);
+        monitor.Check();
+        Assert.NotEqual(old, requested);
+        monitor.ObserveProbeReply(old);
+        now += TimeSpan.FromSeconds(5);
+        monitor.Check();
+        Assert.Equal(1, recoveries);
     }
 }

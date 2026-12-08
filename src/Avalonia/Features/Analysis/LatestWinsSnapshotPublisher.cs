@@ -13,6 +13,7 @@ public sealed class LatestWinsSnapshotPublisher<T>
     private readonly Func<T, Task> _publishAsync;
     private readonly Action<Exception>? _publishFailed;
     private readonly TimeSpan? _publishTimeout;
+    private readonly Action<Action>? _dispatch;
     private readonly object _gate = new();
     private T? _latestSnapshot;
     private bool _hasLatestSnapshot;
@@ -26,7 +27,8 @@ public sealed class LatestWinsSnapshotPublisher<T>
     public LatestWinsSnapshotPublisher(
         Func<T, Task> publishAsync,
         Action<Exception>? publishFailed = null,
-        TimeSpan? publishTimeout = null)
+        TimeSpan? publishTimeout = null,
+        Action<Action>? dispatch = null)
     {
         _publishAsync = publishAsync ?? throw new ArgumentNullException(nameof(publishAsync));
         _publishFailed = publishFailed;
@@ -39,6 +41,7 @@ public sealed class LatestWinsSnapshotPublisher<T>
         }
 
         _publishTimeout = publishTimeout;
+        _dispatch = dispatch;
     }
 
     public T? LatestSnapshot
@@ -149,38 +152,58 @@ public sealed class LatestWinsSnapshotPublisher<T>
 
     private void Start(PublishWork? work)
     {
-        if (work is not null)
+        if (work is null)
+        {
+            return;
+        }
+
+        if (_dispatch is null)
         {
             _ = PublishCoreAsync(work);
+        }
+        else
+        {
+            _dispatch(() => _ = PublishCoreAsync(work));
         }
     }
 
     private async Task PublishCoreAsync(PublishWork work)
     {
+        // Navigation and visibility can change while this work is in the UI queue.
+        // Check on the target thread, immediately before touching its document.
+        lock (_gate)
+        {
+            if (work.Generation != _generation)
+            {
+                return;
+            }
+            if (!_presentationVisible)
+            {
+                _publishInFlight = false;
+                return;
+            }
+            if (_latestVersion != work.Version)
+            {
+                work = new PublishWork(_latestSnapshot!, _generation, _latestVersion);
+            }
+        }
+
         Exception? failure = null;
         try
         {
             Task publishTask = _publishAsync(work.Snapshot);
             if (_publishTimeout is { } timeout)
             {
-                await publishTask.WaitAsync(timeout).ConfigureAwait(false);
+                await publishTask.WaitAsync(timeout).ConfigureAwait(_dispatch is not null);
             }
             else
             {
-                await publishTask.ConfigureAwait(false);
+                await publishTask.ConfigureAwait(_dispatch is not null);
             }
         }
         catch (Exception exception)
         {
             failure = exception;
-            try
-            {
-                _publishFailed?.Invoke(exception);
-            }
-            catch
-            {
-                // Diagnostics must never break the coalescer's recovery path.
-            }
         }
 
         PublishWork? next = null;
@@ -207,6 +230,17 @@ public sealed class LatestWinsSnapshotPublisher<T>
             }
         }
 
+        if (failure is not null)
+        {
+            try
+            {
+                _publishFailed?.Invoke(failure);
+            }
+            catch
+            {
+                // Diagnostics must never break the coalescer's recovery path.
+            }
+        }
         Start(next);
     }
 

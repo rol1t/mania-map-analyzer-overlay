@@ -426,6 +426,20 @@ html.overlay-layout-companella .overlay-comp-summary-dan.is-dan-reference {
   opacity:.82!important;
 }
 
+html.overlay-layout-companella:not(.overlay-layout-mania-tracker-like, .overlay-layout-companella-radar) .overlay-comp-summary-dan {
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:18px minmax(38px,auto)!important;
+}
+
+html.overlay-layout-companella:not(.overlay-layout-mania-tracker-like, .overlay-layout-companella-radar) .overlay-comp-summary-dan .overlay-comp-summary-value {
+  grid-area:2 / 1 / auto / -1;
+}
+
+html.overlay-layout-companella:not(.overlay-layout-mania-tracker-like, .overlay-layout-companella-radar) .overlay-comp-summary-dan .overlay-comp-summary-note {
+  grid-area:1 / 2;
+  font-variant-numeric:tabular-nums;
+}
+
 html.overlay-layout-companella .overlay-comp-summary-label {
   position:relative!important;
   z-index:1!important;

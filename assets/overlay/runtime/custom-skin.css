@@ -1,0 +1,17 @@
+html.overlay-layout-custom .main-card[data-overlay-host-root] {
+    background: #111925 !important;
+    border: 1px solid #487185 !important;
+    border-radius: 13px !important;
+}
+
+html.overlay-layout-custom #status {
+    color: #b8e8ef !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item {
+    border-color: #487185;
+}
+
+html.overlay-layout-custom #overlay-play-result-value {
+    color: #8ee8d0;
+}

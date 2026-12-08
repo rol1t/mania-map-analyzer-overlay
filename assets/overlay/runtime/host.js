@@ -143,15 +143,19 @@
     listen(document, "wheel", function (event) {
       if (!event.ctrlKey || resizeGesture || event.deltaY === 0) return;
       event.preventDefault();
-      const now = Date.now();
-      if (now - lastWheelAt < 70) return;
-      lastWheelAt = now;
-      const effectivePercent = Math.round(lastEffectiveScale * 100);
-      const next = clampPercent(event.deltaY < 0 ? requestedPercent + 5 : Math.min(requestedPercent, effectivePercent) - 5);
-      if (next === requestedPercent) return;
-      requestedPercent = next;
-      reportSize("", true);
+      scaleByWheel(event.deltaY);
     }, { capture: true, passive: false });
+  }
+
+  function scaleByWheel(deltaY) {
+    const now = Date.now();
+    if (!overlayMode || resizeGesture || now - lastWheelAt < 70) return;
+    lastWheelAt = now;
+    const effectivePercent = Math.round(lastEffectiveScale * 100);
+    const next = clampPercent(deltaY < 0 ? requestedPercent + 5 : Math.min(requestedPercent, effectivePercent) - 5);
+    if (next === requestedPercent) return;
+    requestedPercent = next;
+    reportSize("", true);
   }
 
   function reportSize(direction = "", commit = false) {
@@ -218,13 +222,35 @@
     }
   }
 
+  let probeFrame = null;
+  let probeId = null;
+  function replyToProbe() {
+    if (probeFrame !== null) cancelAnimationFrame(probeFrame);
+    probeFrame = null;
+    if (probeId !== null) send("overlay:frame:" + probeId);
+    probeId = null;
+  }
+  listen(document, "visibilitychange", function () {
+    if (document.hidden) replyToProbe();
+  });
+
   window.__overlayHostRuntime = {
+    scaleByWheel,
+    probeFrame: function (id) {
+      if (probeFrame !== null) cancelAnimationFrame(probeFrame);
+      probeId = id;
+      if (document.hidden) replyToProbe();
+      else probeFrame = requestAnimationFrame(replyToProbe);
+    },
     setViewportLimit: function (layoutId, width, height) {
       if (layoutId !== config.layoutId) return;
       limit = { width, height };
       queueSizeReport();
     },
     dispose: function () {
+      if (probeFrame !== null) cancelAnimationFrame(probeFrame);
+      probeFrame = null;
+      probeId = null;
       disposers.splice(0).forEach(function (dispose) {
         try { dispose(); }
         catch (exception) { console.error("Disposing overlay event listener failed", exception); }

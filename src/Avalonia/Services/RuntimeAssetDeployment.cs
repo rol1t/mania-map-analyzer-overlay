@@ -70,6 +70,7 @@ public static class RuntimeAssetDeployment
                 input.CopyTo(output);
             }
 
+            BuiltInSkinFolders.Deploy(temporary);
             ValidatePayload(temporary);
             File.WriteAllText(Path.Combine(temporary, ReadyMarker), buildIdentity);
             try
@@ -170,8 +171,24 @@ public static class RuntimeAssetDeployment
             "Assets/overlay/presets/companella/manifest.json",
             "Assets/overlay/presets/mania-tracker-like/manifest.json",
             "Assets/overlay/presets/mania-tracker-like/style.css",
+            "Assets/overlay/runtime/snapshot-stream.js",
             "Assets/overlay/runtime/renderer.js",
+            "Assets/overlay/runtime/legacy-renderer.js",
+            "Built-in skins/Default/index.html",
+            "Built-in skins/Radar/index.html",
+            "Built-in skins/Mania Tracker Like/index.html",
+            "Built-in skins/Lazer Graphite/index.html",
+            "Built-in skins/Lazer Graphite/skin.js",
+            "Built-in skins/Lazer Graphite/style.css",
+            "Assets/overlay/runtime/folder-skin-host.js",
+            "Assets/overlay/runtime/folder-skin-host.css",
+            "Assets/overlay/runtime/skin-api.js",
+            "Assets/overlay/runtime/skin-input.js",
             "Assets/overlay/runtime/tracker.html",
+            "Assets/overlay/runtime/custom-skin-en.md",
+            "Assets/overlay/runtime/custom-skin-ru.md",
+            "Assets/overlay/runtime/custom-skin.css",
+            "Assets/overlay/runtime/custom-skin-preview.js",
             "Assets/analyzers/mania-map-analyser/manifest.json",
             "Assets/analyzer-engines/mania-map-analyser/manifest.json",
             "Assets/analyzer-engines/mania-map-analyser/worker.mjs",

@@ -72,4 +72,16 @@ if (
     fail "macOS payload validation accepted an unexpected directory"
 fi
 [[ -z "$(find "$fixture_repo/artifacts" -name '.installer-stage-*' -print)" ]] || fail "Staging directory leaked"
+# Run the real build entry point against a throwaway repository with source files.
+cp -- "$repo_root/scripts/build.sh" "$fixture_repo/scripts/"
+mkdir -p -- "$fixture_repo/src/Avalonia" "$fixture_repo/src/Updater"
+touch "$fixture_repo/src/Avalonia/ManiaMapAnalyzerOverlay.Avalonia.csproj" "$fixture_repo/src/Updater/ManiaMapAnalyzerOverlay.Updater.csproj"
+printf 'keep me' > "$fixture_repo/src/.user-file"
+runtime=linux-x64
+[[ "$(uname -s)" != Darwin ]] || runtime=osx-arm64
+if bash "$fixture_repo/scripts/build.sh" --runtime "$runtime" --output src > "$fixture_root/build.log" 2>&1; then
+    fail "Build accepted the source directory as output"
+fi
+grep -q 'Payload launcher is missing' "$fixture_root/build.log" || fail "Unexpected build error"
+[[ "$(cat "$fixture_repo/src/.user-file")" == "keep me" ]] || fail "Build removed unrelated files"
 printf 'Unix packaging tests passed.\n'

@@ -1175,11 +1175,13 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
             return;
         }
 
-        var headlessSnapshot = await _playMsdHistory.ApplyAsync(
-            snapshot, HeadlessSnapshotConverter.FromComposed(snapshot, null, firstWidget), cancellationToken).ConfigureAwait(false);
-        if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
+        bool hasTransientEngineFailure = sceneSnapshot.OrderedSnapshots.Any(HasTransientEngineFailure);
+        var headlessSnapshot = await GetCurrentRatedSnapshotAsync(
+            snapshot, HeadlessSnapshotConverter.FromComposed(snapshot, null, firstWidget), analysisKey,
+            !hasTransientEngineFailure && firstWidget.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial,
+            cancellationToken).ConfigureAwait(false);
+        if (headlessSnapshot is null)
         {
-            AppLogger.Info("Headless snapshot push", $"Skipped stale scene result for beatmap {snapshot.Identity.Id}; Tosu now reports another map.");
             return;
         }
 
@@ -1191,7 +1193,6 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         // complete forever and no later request could recreate the runtime.
         // Let the next poll retry transient worker/bootstrap failures while
         // keeping ordinary beatmap parse failures cached as before.
-        bool hasTransientEngineFailure = sceneSnapshot.OrderedSnapshots.Any(HasTransientEngineFailure);
         if (hasTransientEngineFailure)
         {
             lock (_sync)
@@ -1211,15 +1212,6 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         }
 
         var actualAlgorithm = firstWidget.Metrics.Values.FirstOrDefault()?.Provenance.ActualAlgorithm;
-        if (_maniaTracker.Enabled && !hasTransientEngineFailure &&
-            firstWidget.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial)
-        {
-            headlessSnapshot = await _maniaTracker.ApplyAsync(snapshot, headlessSnapshot, cancellationToken).ConfigureAwait(false);
-            if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
-            {
-                return;
-            }
-        }
         if (hasTransientEngineFailure)
         {
             // Publish the diagnostic snapshot, but do not mark this analysis
@@ -1358,21 +1350,12 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
         AnalysisRequestId requestId,
         CancellationToken cancellationToken)
     {
-        var headlessSnapshot = await _playMsdHistory.ApplyAsync(
-            snapshot, HeadlessSnapshotConverter.FromAnalysisResult(snapshot, null, result), cancellationToken).ConfigureAwait(false);
-        if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
+        var headlessSnapshot = await GetCurrentRatedSnapshotAsync(
+            snapshot, HeadlessSnapshotConverter.FromAnalysisResult(snapshot, null, result), analysisKey,
+            result.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial, cancellationToken).ConfigureAwait(false);
+        if (headlessSnapshot is null)
         {
-            AppLogger.Info("Headless snapshot push", $"Skipped stale analysis result for beatmap {snapshot.Identity.Id}; Tosu now reports another map.");
             return;
-        }
-
-        if (_maniaTracker.Enabled && result.Outcome is AnalysisOutcome.Success or AnalysisOutcome.Partial)
-        {
-            headlessSnapshot = await _maniaTracker.ApplyAsync(snapshot, headlessSnapshot, cancellationToken).ConfigureAwait(false);
-            if (!await IsCurrentAnalysisAsync(analysisKey, cancellationToken).ConfigureAwait(false))
-            {
-                return;
-            }
         }
         await PushSnapshotAsync(headlessSnapshot, requestId, analysisKey, cancellationToken).ConfigureAwait(false);
 
@@ -1384,6 +1367,33 @@ public sealed class HeadlessAnalysisController : IAsyncDisposable
             headlessSnapshot,
             isSceneResult: false,
             requestId: requestId));
+    }
+
+    private async Task<AnalysisSnapshot?> GetCurrentRatedSnapshotAsync(TosuBeatmapSnapshot beatmap,
+        AnalysisSnapshot analysis, HeadlessAnalysisKey key, bool useChartRating, CancellationToken cancellationToken)
+    {
+        // A finished play belongs in its map's history even when the player has already selected another chart.
+        if (useChartRating && _maniaTracker.Enabled && beatmap.FinalAccuracy is null &&
+            !await IsCurrentAnalysisAsync(key, cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var rated = await ApplyChartAndPlayRatingsAsync(beatmap, analysis, _maniaTracker, _playMsdHistory,
+            useChartRating, cancellationToken).ConfigureAwait(false);
+        return await IsCurrentAnalysisAsync(key, cancellationToken).ConfigureAwait(false) ? rated : null;
+    }
+
+    internal static async Task<AnalysisSnapshot> ApplyChartAndPlayRatingsAsync(TosuBeatmapSnapshot beatmap,
+        AnalysisSnapshot analysis, ManiaTrackerChartRatings tracker, PlayMsdHistory history, bool useChartRating,
+        CancellationToken cancellationToken)
+    {
+        if (useChartRating)
+        {
+            analysis = await tracker.ApplyAsync(beatmap, analysis, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await history.ApplyAsync(beatmap, analysis, cancellationToken).ConfigureAwait(false);
     }
 
     private void LogSceneResult(WidgetAnalysisSceneSnapshot sceneSnapshot)

@@ -52,32 +52,42 @@ while (($# > 0)); do
 done
 
 validate_unix_runtime
-case "$runtime_identifier:$(uname -s)" in
-    linux-*:Linux|osx-*:Darwin) ;;
-    *) die "Build on the target operating system so the published launcher can be verified." ;;
-esac
 
 project_path="$repo_root/src/Avalonia/ManiaMapAnalyzerOverlay.Avalonia.csproj"
 updater_project_path="$repo_root/src/Updater/ManiaMapAnalyzerOverlay.Updater.csproj"
-output_path="$(resolve_path "$output_directory")"
+requested_path="$output_directory"
+[[ "$requested_path" == /* ]] || requested_path="$repo_root/$requested_path"
+[[ ! -L "$requested_path" ]] || die "Output directory cannot be a symbolic link."
+output_path="$(resolve_path "$requested_path")"
 repo_prefix="$repo_root/"
 
 [[ "$output_path" == "$repo_root" || "$output_path" == "$repo_prefix"* ]] \
     || die "Output directory must be inside the repository."
 [[ "$output_path" != "$repo_root" ]] || die "Output directory cannot be the repository root."
-[[ ! -L "$output_path" ]] || die "Output directory cannot be a symbolic link."
 [[ -f "$project_path" ]] || die "Avalonia project was not found: $project_path"
 [[ -f "$updater_project_path" ]] || die "Updater project was not found: $updater_project_path"
 
+# Only replace files produced by this build. Never recursively clean the caller's directory.
+validate_destination() (
+    shopt -s nullglob dotglob
+    local entry
+    for entry in "$output_path"/*; do
+        validate_payload "$output_path" "$runtime_identifier"
+        break
+    done
+)
+validate_destination
+case "$runtime_identifier:$(uname -s)" in
+    linux-*:Linux|osx-*:Darwin) ;;
+    *) die "Build on the target operating system so the published launcher can be verified." ;;
+esac
 dotnet_command="$(command -v dotnet || true)"
 [[ -n "$dotnet_command" ]] || die ".NET 8 SDK was not found. Install it from https://dotnet.microsoft.com/download/dotnet/8.0"
 
-if [[ -e "$output_path" ]]; then
-    rm -rf -- "$output_path"
-fi
-mkdir -p -- "$output_path"
-
-updater_output="$output_path/.updater-build"
+mkdir -p -- "$(dirname "$output_path")"
+stage="$(mktemp -d "$(dirname "$output_path")/.payload.XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+updater_output="$stage/.updater-build"
 mkdir -p -- "$updater_output"
 "$dotnet_command" publish "$updater_project_path" \
     --configuration Release \
@@ -95,7 +105,7 @@ updater_binary="$updater_output/Mania Map Analyzer Overlay.Updater"
     --configuration Release \
     --runtime "$runtime_identifier" \
     --self-contained true \
-    --output "$output_path" \
+    --output "$stage" \
     -p:PublishSingleFile=true \
     -p:IncludeNativeLibrariesForSelfExtract=true \
     -p:EnableCompressionInSingleFile=true \
@@ -106,15 +116,23 @@ updater_binary="$updater_output/Mania Map Analyzer Overlay.Updater"
     --nologo
 rm -rf -- "$updater_output"
 
-launcher_binary="$output_path/Mania Map Analyzer Overlay"
+launcher_binary="$stage/Mania Map Analyzer Overlay"
 [[ -f "$launcher_binary" ]] || die "Published launcher was not found: $launcher_binary"
 chmod +x "$launcher_binary"
-validate_payload "$output_path" "$runtime_identifier"
-verification_root="$(mktemp -d)"
-trap 'rm -rf -- "$verification_root"' EXIT
+validate_payload "$stage" "$runtime_identifier"
+verification_root="$stage/.verification"
+mkdir -- "$verification_root"
 "$launcher_binary" --verify-runtime-package "$verification_root"
 rm -rf -- "$verification_root"
-trap - EXIT
+validate_destination
+mkdir -p -- "$output_path"
+# Do not leave obsolete libraries behind or remove files we did not generate.
+for previous in "$output_path"/*; do
+    [[ ! -e "$previous" || -f "$stage/${previous##*/}" ]] || die "Unexpected previous output: $previous"
+done
+for built in "$stage"/*; do
+    mv -f -- "$built" "$output_path/"
+done
 
 printf 'Mania Map Analyzer Overlay %s built at: %s\n' "$version" "$output_path"
 printf 'Launch the application executable; component setup runs inside the GUI.\n'

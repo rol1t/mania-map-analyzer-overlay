@@ -58,6 +58,20 @@ public sealed class UpdateServicePlatformTests : IDisposable
         Assert.NotEqual(default, (await stateStore.LoadAsync()).LastCheckUtc);
     }
 
+    [Fact]
+    public async Task LauncherOnlyCheckReadsTheReleaseWithoutProbingOrInstallingComponents()
+    {
+        var handler = new StubHandler(apiAvailable: false, analyzerAvailable: false);
+        using var http = new HttpClient(handler);
+        using var service = new UpdateService(http, CreateStateStore(), null);
+        var result = await service.CheckLauncherAsync();
+        Assert.True(result.Success);
+        Assert.True(result.LauncherUpdateAvailable);
+        Assert.Equal("99.0.0", result.LatestLauncherVersion);
+        Assert.Equal("/repos/rol1t/mania-map-analyzer-overlay/releases/latest", Assert.Single(handler.RequestPaths));
+        Assert.False(Directory.Exists(_root));
+    }
+
     private UpdateStateStore CreateStateStore() => new(
         Path.Combine(_root, "install-state.json"),
         Path.Combine(_root, "legacy", "install-state.json"),
@@ -83,7 +97,7 @@ public sealed class UpdateServicePlatformTests : IDisposable
             RequestPaths.Add(path);
             return path switch
             {
-                "/repos/rol1t/mania-map-analyzer-overlay/releases/latest" => Task.FromResult(JsonResponse("{\"tag_name\":\"v0.0.0\",\"assets\":[]}")),
+                "/repos/rol1t/mania-map-analyzer-overlay/releases/latest" => Task.FromResult(JsonResponse("{\"tag_name\":\"v99.0.0\",\"assets\":[]}")),
                 "/json/v2" => Task.FromResult(apiAvailable
                     ? JsonResponse("{\"state\":{\"name\":\"SelectPlay\",\"number\":1}}")
                     : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)),

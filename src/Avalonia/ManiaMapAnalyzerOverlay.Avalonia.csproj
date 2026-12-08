@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <InternalsVisibleTo Include="ManiaMapAnalyzerOverlay.Avalonia.Tests" />
     <ProjectReference Include="..\Core\ManiaMapAnalyzerOverlay.Core.csproj" />
     <ProjectReference Include="..\RealtimeAnalysis\ManiaMapAnalyzerOverlay.RealtimeAnalysis.csproj" />
@@ -23,6 +24,8 @@
     <None Include="..\..\assets\localization\**" LinkBase="Assets\localization" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
 
     <!-- Use portable resource paths when packaging on a different operating system. -->
+    <EmbeddedResource Include="..\..\examples\folder-skins\Lazer Graphite\**"
+                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Built-in skins/Lazer Graphite/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\etterna\**"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/etterna/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\overlay\**"

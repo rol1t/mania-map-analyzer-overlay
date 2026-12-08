@@ -8,7 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "../..");
-const source = fs.readFileSync(path.join(root, "assets/overlay/runtime/renderer.js"), "utf8");
+const source = ["snapshot-stream.js", "renderer.js", "legacy-renderer.js"].map(file => fs.readFileSync(path.join(root, "assets/overlay/runtime", file), "utf8")).join("\n");
 const listeners = new Map();
 let renderCount = 0;
 const styleProperties = {};
@@ -24,11 +24,13 @@ const statusElement = {
 const scoreNodes = new Map(["overlay-play-result", "overlay-play-result-label", "overlay-play-result-value", "overlay-play-result-details",
   "overlay-play-dan", "overlay-play-dan-label", "overlay-play-dan-value", "overlay-play-accuracy", "overlay-play-accuracy-label",
   "overlay-play-accuracy-area", "overlay-play-accuracy-line", "overlay-play-accuracy-floor", "overlay-play-accuracy-end",
-  "overlay-comp-rate", "overlay-summary-rc-dan", "overlay-summary-ln-dan"]
+  "overlay-comp-rate", "overlay-summary-rc-dan", "overlay-summary-ln-dan", "overlay-summary-rc-dan-card", "overlay-summary-ln-dan-card",
+  "overlay-summary-rc-dan-value", "overlay-summary-ln-dan-value"]
   .map(id => [id, {
     hidden: true,
     textContent: "",
     attributes: {},
+    classList: { toggle() {} },
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; },
   }]));
@@ -52,6 +54,7 @@ const document = {
   querySelector: () => null,
 };
 const window = {
+  __overlayDanAssets: { "ln/10.svg": "./dan-images/ln/10.svg" },
   setTimeout,
   clearTimeout,
   __overlayHostQueueSizeReport: () => { renderCount++; },
@@ -512,4 +515,41 @@ publishViewState({ ...customRate, version: 18, analysisPending: false, difficult
 assert.equal(window.__overlayLatestAnalysisSnapshot.ranks[0].value, "Gamma+");
 assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "Gamma");
 assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "—");
+documentClasses.add("overlay-layout-companella-radar");
+const radar = { ...customRate, analysisPending: false, difficulty: { chartRate: 1, keys: 4 } };
+publishViewState({ ...radar, version: 19, ranks: [
+  { systemId: "ln-dan", value: "LN 10+", numericValue: 10.27, isPrimary: true },
+  { systemId: "rc-dan", value: "Reform Gamma", numericValue: 13.1 },
+] });
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-tier"], "+");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-image"], "ln/10.svg");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan-card").hidden, false);
+assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
+assert.equal(scoreNodes.get("overlay-summary-rc-dan-value").textContent, "");
+publishViewState({ ...radar, version: 20, ranks: [{ systemId: "ln-dan", value: "LN 6 mid/high" }] });
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "6");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-image"], undefined);
+assert.equal(scoreNodes.get("overlay-summary-rc-dan-card").hidden, true);
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-tier"], "+");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
+assert.equal(scoreNodes.get("overlay-summary-rc-dan-value").textContent, "");
+publishViewState({ ...radar, version: 21, ranks: [{ systemId: "ln-dan", value: "Intro", numericValue: 0 }] });
+assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
+publishViewState({ ...radar, version: 22, ranks: [] });
+assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "—");
+assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
+documentClasses.delete("overlay-layout-companella-radar");
+let nextVersion = 23;
+for (const layout of ["overlay-layout-companella", "overlay-layout-mania-tracker-like"]) {
+  documentClasses.add(layout);
+  publishViewState({ ...radar, version: nextVersion++, ranks: [
+    { systemId: "ln-dan", value: "LN 4+", numericValue: 4.18 },
+  ] });
+  assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "≈ 4.18");
+  assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-badge"], "4");
+  publishViewState({ ...radar, version: nextVersion++, ranks: [{ systemId: "ln-dan", value: "LN 6+" }] });
+  assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
+  documentClasses.delete(layout);
+}
 console.log("renderer-native-precedence.test.js: all assertions passed");

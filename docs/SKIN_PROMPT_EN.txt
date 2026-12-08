@@ -1,0 +1,131 @@
+Create an installable HTML skin for Mania Map Analyzer Overlay from the user's description, in whatever language they use. Treat their requested content, references and visual priorities as the design brief. For a new skin, choose the composition, typography, assets and rendering technique yourself. For an edit, work in a copy of the supplied skin and preserve the details the user wants to keep. The field list below is a menu of available data. Show only the parts that serve the brief.
+
+FOLDER AND RUNTIME
+
+The folder name is the name in the skin picker. Put index.html at its root. The skin owns the entire document and can include its own HTML, CSS, JS modules, SVG, Canvas, images and fonts. Use relative paths for bundled files. The host provides ./skin-api.js and optional DAN artwork under ./dan-images/ (for example ./dan-images/reform/1.svg). A skin can supply its own artwork.
+
+From a module at the skin root, import { subscribe, setSize } from "./skin-api.js". Call setSize(width, height) with the design dimensions in CSS pixels. The launcher applies the user's scale. Call subscribe(render) with your render function. It receives the latest available state and subsequent full snapshots and returns an unsubscribe function. Use the incoming snapshot as the source of truth. The launcher already handles API access, replay lookup and persistence.
+
+INTERACTIVE CONTROLS
+
+When the user asks for interaction, use ordinary HTML buttons or form controls and attach event listeners once. Keep local UI choices (for example the selected tab) across state updates. The current ./skin-api.js enables input automatically. When editing an older copied skin or using raw state messages, import "./skin-input.js" from a root-level module. The host supplies it. For a clickable canvas or another custom hit area, mark the element with data-skin-interactive. Use state.language for button text and native button semantics where possible.
+
+Controls work in the preview and in an unlocked overlay. Windows protects the active game's input. Keep controls clear of the outer resize handles. Clicking background space can start a window drag, and Ctrl+wheel adjusts the overlay scale. A button can change what the skin displays using the latest snapshot.
+
+STATE REFERENCE (schemaVersion 1, camelCase)
+
+Each heading is a path from the callback argument, state. Names listed under a path are properties of that object. Fields can be absent, null, empty strings or empty arrays depending on the source, selected chart and stage of play. Test numeric values with Number.isFinite(value) so 0% LN, zero misses and time 0 remain valid.
+
+state — widget context
+  schemaVersion        Number, currently 1.
+  source               Integration ID: "tosu", "mania-tracker" or "etterna". Both osu!stable and osu!lazer can use tosu.
+  language             "en" or "ru". Use this for user-facing labels.
+  overlayMode          Boolean. True in the floating widget, false in the launcher preview.
+  analysisPending      Boolean. The selected chart's analysis is loading. Clear stale values when the chart changes and keep the layout stable.
+  modeTags             Array of display strings from the analyzer, e.g. an SV tag if present.
+  labels               Localized strings. labels.overallMsdLabel names the overall rating. labels.resultLabels contains label, latest, latestCompact, unavailable, dan and accuracyTimeline.
+
+state.beatmap — selected difficulty
+  id, setId            String chart and mapset identifiers. A local chart can have a nonnumeric ID.
+  artist, title        Song metadata as strings.
+  version, mapper      Difficulty name and chart creator as strings.
+  bpmLabel             Display string, possibly a BPM range.
+  overallDifficulty    Numeric osu! OD setting.
+  healthDrain          Numeric map HP setting.
+  backgroundUrl        Optional browser-loadable image URL. Allow for a missing image or a load error.
+
+state.gameplay — game status
+  state                Source-reported state string when available.
+  isPlaying, isPaused, isFocused
+                       Optional booleans for play, pause and game focus. Missing means unknown.
+
+state.difficulty — chart ratings
+  chartRate            Selected speed multiplier, e.g. 0.95 for 0.95x.
+  keys                 Integer key count, e.g. 4 or 7.
+  lnPercent            Share of long notes in percent (0–100). A value of 12.5 means 12.5%.
+  starRating, starLabel, unit
+                       Numeric star rating, optional formatted label and unit (typically "SR").
+  starRatingProvider, starRatingAlgorithm, msdProvider
+                       Display strings identifying the SR producer, SR algorithm and chart MSD provider respectively.
+  riceTimeline, lnTimeline
+                       Independent regular-note and long-note difficulty series. Each has the shape {durationMs, points: [{timeMs, value}]}. Times are milliseconds from chart start. Values use the analyzer's difficulty scale. timeline is the compatibility alias for riceTimeline.
+
+state.skills[] — chart MSD and skill breakdown
+  Each entry has id, label, value (numeric rating), valueLabel (formatted text), normalizedValue (producer-specific scale) and detail (optional display text). Read chart MSD with state.skills?.find(s => s.id === "skills.overall")?.value. Standard skill IDs have the "skills." prefix followed by stream, jumpstream, handstream, stamina, jackspeed, chordjack or technical. Iterate the returned entries to support partial lists and extra skills. Use value for ordering and comparable bar lengths. The order and normalizedValue scale can vary by producer.
+
+state.ranks[] — chart DAN
+  Each entry has systemId ("rc-dan" for regular charts or "ln-dan" for long-note charts), label (ladder name), value (display tier including any suffix), numericValue (optional numeric estimate) and isPrimary (the main ladder for this chart). A chart can have one, two or no ranks. Look up by systemId or isPrimary.
+
+state.difficulty — last rated play saved for this chart
+  performanceMsd       Numeric rating earned on the last rated play. It persists across restarts.
+  performanceAccuracy  Final accuracy as a fraction (0–1). For example, 0.9704 displays as 97.04%.
+  performanceRate      Speed multiplier used for that play. It may differ from the currently selected chartRate.
+  performanceProvider  Display string identifying the rating method, e.g. "MinaCalc · replay", "MinaCalc · estimate" or "Etterna".
+  performanceDan       Optional earned DAN estimate using the rank shape above. Use its value for the displayed tier.
+  performanceAccuracyTimeline
+                       Array of {timeMs, accuracy} samples for the saved play. Time is in chart milliseconds and accuracy is cumulative, in fractions. A saved rating can exist without a graph.
+
+state.realtime — optional native live attempt telemetry
+  mapTimeMs, score, accuracy, health, combo, maxCombo, mods. These are position in chart milliseconds, current score, accuracy (0–1), live health, current and maximum combo, and an array of mod strings.
+  recentOffsets is an array of hit offsets in milliseconds. Negative means early, positive means late. unstableRate is the live UR.
+  timing contains sampleCount, meanMs, medianMs, standardDeviationMs, unstableRate, earlyPercentage, latePercentage, baselineMeanMs and baselineUnstableRate. The early and late shares use 0–100.
+  performance contains hits, misses, accuracy, recentHits, recentMisses, recentAccuracy, baselineAccuracy and baselineWindowAccuracy. These describe the whole attempt and rolling windows.
+  currentSection, sections[], columns[] and insights[] can carry section or column analysis when supported. hasEnoughData and dataQuality indicate how much evidence is available.
+
+state.replay, state.realtimeReplay, state.pauseCoach — optional timing and coaching
+  replay and realtimeReplay can carry mapProgressMs, score, accuracy, ur, meanMs, medianMs, sdMs, earlyCount, lateCount, sampleCount and recentOffsets[]. Check isProvisional, fidelity and hasData. realtimeReplay summarizes live telemetry. replay may also carry columns[], sections[] and insights[]. For a live percentage read native realtime.accuracy where available. Browser fallback replay.accuracy can arrive in the source's percentage scale.
+  pauseCoach can include state, hasData, dataQuality, reason, failed, mapProgressMs, score, accuracy, health, combo, maxCombo and mods. Its timing, overall, recent and performance objects describe timing bias, accuracy, hits and misses. For example, recent.windowSeconds and recent.misses describe the recent window. When available, section and sections[] carry startTimeMs, endTimeMs, label, misses and timingDeviationMs. columns[] can include column, hitCount, missCount and meanTimingErrorMs. insights[] can include title, description, severity and confidence. Empty sections or columns mean that the source supplied no usable breakdown.
+
+state.presentation — optional launcher status
+  visibilityPolicy, osuWindowMinimized, ready, visible, desiredVisibility, surfaceReady and actualVisibility describe the native overlay surface. For preview-specific styling, use the top-level overlayMode. Some snapshots also carry producer, sourceId, beatmapId, presentationEpoch, version, runtimeVersion, beatmapGeneration or extensions as diagnostic metadata. Use source for the active integration and beatmap.id for the selected chart.
+
+SOURCE AVAILABILITY
+
+Read each field defensively, even where a source supports it.
+
+| Data | tosu | ManiaTracker API | Etterna |
+| --- | --- | --- | --- |
+| Chart ID, artist, title, difficulty name | Map metadata | lazer selection | Bridge metadata |
+| Set ID, mapper, BPM label, OD | Map metadata | lazer metadata | Unavailable |
+| Map HP, chart background | When available | Unavailable | No Etterna artwork or HP |
+| Game status | Play, pause and optional focus | isPlaying while connected | Selection, play, results |
+| modeTags | Visible analyzer tags | Empty | Empty |
+| Selected chartRate | Unavailable | Selected lazer rate | Unavailable |
+| Keys, LN%, chart MSD, skills, chart DAN | Local analysis or Tracker enrichment | Tracker chart data | Local chart analysis |
+| msdProvider | Set when Tracker supplies ratings | Set when rated | Usually empty |
+| SR | Analyzer or map | lazer | Local analyzer |
+| Rice/LN difficulty series | Local analyzer | Unavailable | Local analyzer |
+| Last play MSD, accuracy, rate | Rated play | Matched or saved osu! play | Overall SSR, Wife accuracy, rate |
+| Play DAN | Eligible osu! play | Eligible osu! play | Unavailable |
+| Play accuracy graph | Recorded samples | Saved or recovered samples | Unavailable |
+| Live score, offsets, coaching | When telemetry exists | Unavailable | Unavailable |
+
+In Tracker mode, chart ratings depend on the online chart ID, selected rate and supported mods. A new play result requires a matching submitted lazer score. The launcher can estimate play MSD from judgements when replay timing is unavailable. Supported replay timing recovery covers 4K without long notes or Mirror at OD 0–10.
+
+Etterna needs the result bridge for a new saved result. It supplies final Wife accuracy and Overall SSR. The local analyzer supplies chart ratings separately.
+
+EXAMPLE SNAPSHOT
+
+This is an abbreviated, synthetic ManiaTracker snapshot for testing. The selected chart is at 0.95x. The saved play was at 1.00x. Bind production rendering to subscribe so the user's actual data replaces the fixture.
+
+{
+  "schemaVersion": 1, "source": "mania-tracker", "language": "en",
+  "overlayMode": true, "analysisPending": false, "modeTags": [],
+  "beatmap": { "id": "1234567", "title": "Night Drive", "artist": "Example Artist", "version": "Insane", "bpmLabel": "175" },
+  "gameplay": { "isPlaying": false },
+  "skills": [
+    { "id": "skills.overall", "label": "Overall", "value": 16.8, "valueLabel": "16.80" },
+    { "id": "skills.stream", "label": "Stream", "value": 16.71, "valueLabel": "16.71" }
+  ],
+  "ranks": [{ "systemId": "rc-dan", "value": "3++", "numericValue": 3.34, "isPrimary": true }],
+  "difficulty": {
+    "chartRate": 0.95, "keys": 4, "lnPercent": 0, "starRating": 3.61, "msdProvider": "ManiaTracker API",
+    "performanceMsd": 17.12, "performanceAccuracy": 0.9704, "performanceRate": 1, "performanceProvider": "MinaCalc · replay",
+    "performanceDan": { "systemId": "rc-dan", "value": "Reform 4", "numericValue": 4.05 },
+    "performanceAccuracyTimeline": [{ "timeMs": 1200, "accuracy": 1 }, { "timeMs": 82000, "accuracy": 0.9704 }]
+  }
+}
+
+DELIVERY
+
+Check a long title, a loading snapshot with empty data, a chart with no saved play, and genuine zero values. Return a ready-to-install folder or ZIP including its assets. In a text-only chat, provide the folder tree and the full contents of each file you create. Give the user the short installation path: Settings → Open skins folder… → place <skin name>/index.html and its files there → Reload skins → select the new name in the skin list.

@@ -1,0 +1,43 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lazer Graphite</title>
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./skin.js"></script>
+</head>
+<body>
+    <main class="card">
+        <header>
+            <div class="track">
+                <h1 id="title" dir="auto">—</h1>
+                <p id="subtitle" dir="auto"></p>
+            </div>
+            <div class="settings">
+                <span id="chart-rate" hidden></span>
+                <span id="keys" hidden></span>
+            </div>
+        </header>
+        <dl class="metrics">
+            <div class="primary">
+                <dt id="msd-label">Chart MSD</dt>
+                <dd id="msd">—</dd>
+            </div>
+            <div id="rc-dan" hidden>
+                <dt>RC DAN</dt>
+                <dd class="dan"><span id="rc-level">—</span></dd>
+            </div>
+            <div id="ln-dan" hidden>
+                <dt>LN DAN</dt>
+                <dd class="dan"><span id="ln-level">—</span></dd>
+            </div>
+        </dl>
+        <footer id="last-play" hidden>
+            <span class="history-icon" aria-hidden="true"></span>
+            <span id="last-label"></span>
+            <span id="last-values"></span>
+        </footer>
+    </main>
+</body>
+</html>

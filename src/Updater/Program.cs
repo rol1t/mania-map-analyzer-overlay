@@ -113,23 +113,29 @@ internal static class Program
         using var response = await client.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
         await using var input = await response.Content.ReadAsStreamAsync();
-        await using var output = File.Create(destination);
-        await input.CopyToAsync(output);
-        await output.FlushAsync();
+        await SaveVerifiedArchiveAsync(input, destination, asset.Digest);
+    }
+
+    internal static async Task SaveVerifiedArchiveAsync(Stream input, string destination, string? digest)
+    {
+        await using (var output = File.Create(destination))
+        {
+            await input.CopyToAsync(output);
+        }
         if (new FileInfo(destination).Length == 0)
         {
             throw new InvalidOperationException("The launcher archive is empty.");
         }
 
-        if (string.IsNullOrWhiteSpace(asset.Digest) ||
-            !asset.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(digest) ||
+            !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("GitHub did not provide a SHA-256 digest for the launcher archive.");
         }
 
         await using var hashStream = File.OpenRead(destination);
         var actual = Convert.ToHexString(await SHA256.HashDataAsync(hashStream));
-        if (!string.Equals(actual, asset.Digest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actual, digest["sha256:".Length..], StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("The launcher archive failed its SHA-256 integrity check.");
         }

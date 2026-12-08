@@ -5,4 +5,7 @@
     <AssemblyName>Mania Map Analyzer Overlay.Updater</AssemblyName>
     <RootNamespace>ManiaMapAnalyzerOverlay.Updater</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ManiaMapAnalyzerOverlay.Avalonia.Tests" />
+  </ItemGroup>
 </Project>

@@ -236,6 +236,82 @@ public sealed class LatestWinsSnapshotPublisherTests
             return Task.CompletedTask;
         });
 
+    [Fact]
+    public void QueuedFrameCannotInvokeScriptOnAnUnloadedOrReplacedDocument()
+    {
+        var ui = new Queue<Action>();
+        var delivered = new List<string>();
+        var publisher = new LatestWinsSnapshotPublisher<string>(snapshot =>
+        {
+            delivered.Add(snapshot);
+            return Task.CompletedTask;
+        }, dispatch: ui.Enqueue);
+
+        publisher.SetBrowserReady(true);
+        publisher.SetPresentationVisible(true);
+        publisher.Submit("old document");
+        var oldDispatch = ui.Dequeue();
+        publisher.SetBrowserReady(false);
+        publisher.Submit("during navigation");
+        Assert.Empty(ui);
+        publisher.SetBrowserReady(true);
+        publisher.Submit("latest after mount");
+        oldDispatch();
+        Assert.Empty(delivered);
+        Assert.True(publisher.HasPendingSnapshot);
+        ui.Dequeue()();
+        Assert.Equal(["latest after mount"], delivered);
+        Assert.Empty(ui);
+        Assert.False(publisher.HasPendingSnapshot);
+    }
+
+    [Fact]
+    public void HiddenDispatcherWorkRetainsTheLatestFrameForTheNextShow()
+    {
+        var ui = new Queue<Action>();
+        var published = new List<string>();
+        var publisher = new LatestWinsSnapshotPublisher<string>(snapshot =>
+        {
+            published.Add(snapshot);
+            return Task.CompletedTask;
+        }, dispatch: ui.Enqueue);
+        publisher.SetBrowserReady(true);
+        publisher.SetPresentationVisible(true);
+        publisher.Submit("last play");
+        publisher.SetPresentationVisible(false);
+        ui.Dequeue()();
+        Assert.Empty(published);
+        Assert.True(publisher.HasPendingSnapshot);
+        publisher.SetPresentationVisible(true);
+        ui.Dequeue()();
+        Assert.Equal(["last play"], published);
+    }
+
+    [Fact]
+    public void FailureFromReplacedBrowserCannotRequestRecoveryOfItsSuccessor()
+    {
+        // Complete the old script inline on the same context as the simulated UI dispatch.
+        var oldScript = new TaskCompletionSource();
+        var failures = new List<Exception>();
+        var delivered = new List<string>();
+        var publisher = new LatestWinsSnapshotPublisher<string>(snapshot =>
+        {
+            delivered.Add(snapshot);
+            return snapshot == "before" ? oldScript.Task : Task.CompletedTask;
+        }, failures.Add, dispatch: action => action());
+        publisher.SetBrowserReady(true);
+        publisher.SetPresentationVisible(true);
+        publisher.Submit("before");
+        publisher.BeginPresentationSession();
+        publisher.Submit("during");
+        publisher.SetBrowserReady(true);
+        publisher.SetPresentationVisible(true);
+        oldScript.SetException(new InvalidOperationException("Page unloaded"));
+        publisher.Submit("after");
+        Assert.Empty(failures);
+        Assert.Equal(["before", "during", "after"], delivered);
+    }
+
     private static async Task EventuallyAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 100; attempt++)

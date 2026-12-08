@@ -18,6 +18,7 @@ public sealed class OverlayPresentationService
 {
     private readonly OverlayPresetCatalog _presets;
     private readonly AnalyzerAdapterCatalog _analyzers;
+    private readonly CustomWidgetSkins? _customSkins;
 
     public OverlayPresentationService()
         : this(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog())
@@ -25,13 +26,51 @@ public sealed class OverlayPresentationService
     }
 
     public OverlayPresentationService(OverlayPresetCatalog presets, AnalyzerAdapterCatalog analyzers)
+        : this(presets, analyzers, CustomWidgetSkins.IsEnabled ? new CustomWidgetSkins() : null)
     {
-        this._presets = presets;
-        this._analyzers = analyzers;
+    }
+
+    internal OverlayPresentationService(OverlayPresetCatalog presets, AnalyzerAdapterCatalog analyzers, CustomWidgetSkins? customSkins)
+    {
+        _presets = presets;
+        _analyzers = analyzers;
+        _customSkins = customSkins;
     }
 
     public PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId = 0, Size? viewportLimit = null,
-        bool useManiaTracker = false)
+        bool useManiaTracker = false) =>
+        Build(settings, overlayMode, layoutId, viewportLimit, useManiaTracker, _customSkins?.Read(settings.OverlayPresetId)?.Css);
+
+    internal PresentationScripts BuildCustomPreviewScripts() =>
+        Build(new LauncherSettings(), false, 0, null, true, string.Empty);
+
+    internal PresentationScripts BuildFolderSkin(LauncherSettings settings, FolderSkin skin, Uri url, bool overlayMode,
+        long layoutId, Size? viewportLimit, bool useManiaTracker)
+    {
+        var scalePercent = Math.Clamp(settings.OverlayScalePercent, 50, 180);
+        var options = JsonSerializer.Serialize(new
+        {
+            name = skin.Name,
+            width = skin.InitialSize?.Width ?? 480,
+            height = skin.InitialSize?.Height ?? 260,
+            url = url.AbsoluteUri,
+            language = UiText.CurrentLanguage,
+            overlayMode,
+            useManiaTracker,
+            scale = scalePercent / 100d,
+            css = RequireRuntimeAsset("folder-skin-host.css") + Environment.NewLine + RequireRuntimeAsset("resize-handles.css")
+        });
+        var adapter = useManiaTracker ? null : _analyzers.Require(settings.AnalyzerProviderId);
+        var setup = RequireRuntimeAsset("folder-skin-host.js").TrimEnd() + "(" + options + ");";
+        var observer = BuildRuntimeScript(RequireRuntimeAsset("host.js"), RequireRuntimeAsset("pause-coach.js"),
+            RequireRuntimeAsset("snapshot-stream.js") + "\nwindow.__overlaySnapshotStream.setRenderer(window.__overlayFolderSurface.publish);",
+            string.Empty, adapter?.ReadBridgeScript() ?? string.Empty,
+            "#folder-skin-host", overlayMode, layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default, useManiaTracker);
+        return new(setup, observer);
+    }
+
+    private PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId, Size? viewportLimit,
+        bool useManiaTracker, string? customCss)
     {
         var layout = ResolveLayout(settings);
         var preset = _presets.Require(layout);
@@ -40,19 +79,25 @@ public sealed class OverlayPresentationService
         var presetWidth = GetPresetWidth(layout);
 
         var css = _presets.ReadStylesheet(preset.Id) ?? string.Empty;
+        if (!string.IsNullOrEmpty(customCss))
+        {
+            css += Environment.NewLine + customCss;
+        }
+
         var template = _presets.ReadTemplate(preset.Id) ?? string.Empty;
         var interactionCss = RequireRuntimeAsset("interaction.css") + Environment.NewLine +
             RequireRuntimeAsset("resize-handles.css");
         var hostScript = RequireRuntimeAsset("host.js");
         var pauseCoachScript = RequireRuntimeAsset("pause-coach.js");
-        var rendererScript = RequireRuntimeAsset("renderer.js");
+        var rendererScript = string.Join(Environment.NewLine, RequireRuntimeAsset("snapshot-stream.js"),
+            RequireRuntimeAsset("renderer.js"), RequireRuntimeAsset("legacy-renderer.js"));
         var danAssetsScript = BuildDanAssetsScript();
         var adapterScript = analyzer?.ReadBridgeScript() ?? string.Empty;
         var hostSelector = analyzer?.HostSelector ?? ".main-card";
 
         var setup = BuildSetupScript(
             css, interactionCss, template, hostSelector, analyzer?.PresetAnchorSelector,
-            layout, overlayMode, scalePercent / 100d, presetWidth);
+            layout, customCss is not null, overlayMode, scalePercent / 100d, presetWidth);
         var observer = BuildRuntimeScript(
             hostScript, pauseCoachScript, rendererScript, danAssetsScript, adapterScript, hostSelector, overlayMode,
             layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default, useManiaTracker);
@@ -65,9 +110,7 @@ public sealed class OverlayPresentationService
     internal string ReadTrackerDocument() => RequireRuntimeAsset("tracker.html");
 
     public static string ResolveLayout(LauncherSettings settings) =>
-        NormalizeLayout(string.IsNullOrWhiteSpace(settings.OverlayPresetId) || settings.OverlayPresetId == "default"
-            ? settings.OverlayLayoutMode
-            : settings.OverlayPresetId);
+        NormalizeLayout(BuiltInSkinFolders.ResolveId(settings));
 
     public static string NormalizeLayout(string? layout) => layout?.Trim().ToLowerInvariant() switch
     {
@@ -132,12 +175,13 @@ public sealed class OverlayPresentationService
         string hostSelector,
         string? presetAnchorSelector,
         string layout,
+        bool customSkin,
         bool transparent,
         double scale,
         string presetWidth)
     {
         string Js(string value) => JsonSerializer.Serialize(value);
-        return "(function(){" +
+        return "window.__overlayFolderSurface?.dispose();(function(){" +
             "var s=document.getElementById('launcher-host-style');if(!s){s=document.createElement('style');s.id='launcher-host-style';document.head.appendChild(s);}s.textContent=" + Js(css) + ";" +
             "var i=document.getElementById('launcher-interaction-style');if(!i){i=document.createElement('style');i.id='launcher-interaction-style';document.head.appendChild(i);}i.textContent=" + Js(interactionCss) + ";" +
             "document.documentElement.style.setProperty('--overlay-host-scale'," + Js(scale.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + ");" +
@@ -146,6 +190,7 @@ public sealed class OverlayPresentationService
             "document.documentElement.classList.toggle('launcher-overlay-host',true);" +
             "document.documentElement.classList.toggle('launcher-transparent-overlay'," + Bool(transparent) + ");" +
             "document.documentElement.classList.add('overlay-layout-companella');" +
+            "document.documentElement.classList.toggle('overlay-layout-custom'," + Bool(customSkin) + ");" +
             "document.documentElement.classList.toggle('overlay-layout-companella-radar'," + Bool(layout == RadarPresetId) + ");" +
             "document.documentElement.classList.toggle('overlay-layout-mania-tracker-like'," + Bool(layout == ManiaTrackerLikePresetId) + ");" +
             "if(!" + Bool(transparent) + "){var fitPreview=function(){var root=document.documentElement,hostScale=parseFloat(root.style.getPropertyValue('--overlay-host-scale'))||1,base=parseFloat(root.style.getPropertyValue('--overlay-preset-width'))||760,available=Math.max(240,(window.innerWidth-36)/hostScale),width=Math.min(base,available);root.style.setProperty('--overlay-preview-width',width+'px');root.style.setProperty('--overlay-preview-fit-ratio',String(width/base));};if(window._overlayPreviewFit)window.removeEventListener('resize',window._overlayPreviewFit);window._overlayPreviewFit=fitPreview;window.addEventListener('resize',fitPreview);fitPreview();}else{if(window._overlayPreviewFit)window.removeEventListener('resize',window._overlayPreviewFit);window._overlayPreviewFit=null;document.documentElement.style.removeProperty('--overlay-preview-width');document.documentElement.style.removeProperty('--overlay-preview-fit-ratio');}" +

@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.CustomWidgetSkinDialog"
+        Width="820" Height="680" MinWidth="460" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid x:Name="Form" Margin="22" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+    <StackPanel Spacing="5">
+      <TextBlock x:Name="NameLabel" FontWeight="SemiBold" />
+      <TextBox x:Name="NameBox" TextChanged="Input_Changed" />
+    </StackPanel>
+    <TabControl Grid.Row="1" x:Name="EditorTabs" SelectionChanged="EditorTabs_SelectionChanged">
+      <TabItem x:Name="TemplateTab">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,8,0,0">
+          <StackPanel Spacing="5">
+            <TextBlock x:Name="DesignBriefLabel" FontWeight="SemiBold" />
+            <TextBox x:Name="DesignBriefBox" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="62" MaxHeight="116" TextChanged="DesignBrief_Changed" />
+          </StackPanel>
+          <TextBox Grid.Row="1" x:Name="PromptBox" IsReadOnly="True" AcceptsReturn="True"
+                   FontFamily="monospace" TextWrapping="Wrap" />
+        </Grid>
+      </TabItem>
+      <TabItem x:Name="CssTab">
+        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,8,0,0">
+          <TextBlock x:Name="CssHelp" TextWrapping="Wrap" />
+          <TextBox Grid.Row="1" x:Name="CssBox" AcceptsReturn="True" FontFamily="monospace"
+                   TextWrapping="Wrap" TextChanged="Input_Changed" />
+        </Grid>
+      </TabItem>
+      <TabItem x:Name="PreviewTab">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" Margin="0,8,0,0">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <ComboBox x:Name="PreviewSkinSelector" HorizontalAlignment="Stretch"
+                      SelectionChanged="PreviewSkinSelector_SelectionChanged" />
+            <Button Grid.Column="1" x:Name="DeleteSkinButton" Click="DeleteSkin_Click" IsEnabled="False" />
+          </Grid>
+          <TextBlock Grid.Row="1" x:Name="PreviewHelp" TextWrapping="Wrap" />
+          <Border Grid.Row="2" x:Name="PreviewHost" Background="#0E1016" />
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <TextBlock Grid.Row="2" x:Name="Feedback" TextWrapping="Wrap" IsVisible="False" />
+    <WrapPanel Grid.Row="3" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+      <Button x:Name="CopyPromptButton" Click="CopyPrompt_Click" />
+      <Button x:Name="LoadCssButton" Click="LoadCss_Click" />
+      <Button x:Name="CancelButton" IsCancel="True" Click="Cancel_Click" />
+      <Button x:Name="CreateButton" IsEnabled="False" Click="Create_Click" />
+    </WrapPanel>
+  </Grid>
+</Window>

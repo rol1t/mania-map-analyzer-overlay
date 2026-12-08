@@ -9,7 +9,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "../..");
-const source = fs.readFileSync(path.join(root, "assets/overlay/runtime/renderer.js"), "utf8");
+const source = ["snapshot-stream.js", "renderer.js", "legacy-renderer.js"].map(file => fs.readFileSync(path.join(root, "assets/overlay/runtime", file), "utf8")).join("\n");
 const nodes = new Map();
 const listeners = new Map();
 const styleProperties = {};

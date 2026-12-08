@@ -3,13 +3,13 @@
 namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 
 /// <summary>
-/// Detects a presentation surface that stopped producing frames while it is
-/// expected to be visible. Recovery is edge-triggered and may be retried after
-/// the stale interval when an earlier recovery attempt fails.
+/// After a quiet interval, ask the visible document for a frame. Recover only
+/// if neither a compositor frame nor the matching reply arrives in the next interval.
 /// </summary>
 public sealed class OverlaySurfaceLivenessMonitor
 {
     private readonly TimeSpan _staleAfter;
+    private readonly Action<long> _requestFrame;
     private readonly Action _recover;
     private readonly Func<DateTimeOffset> _getUtcNow;
     private readonly Action<Exception>? _recoveryFailed;
@@ -17,9 +17,12 @@ public sealed class OverlaySurfaceLivenessMonitor
     private DateTimeOffset _lastActivity;
     private bool _expected;
     private bool _recoveryInProgress;
+    private long _nextProbe;
+    private long? _pendingProbe;
 
     public OverlaySurfaceLivenessMonitor(
         TimeSpan staleAfter,
+        Action<long> requestFrame,
         Action recover,
         Func<DateTimeOffset>? getUtcNow = null,
         Action<Exception>? recoveryFailed = null)
@@ -33,6 +36,7 @@ public sealed class OverlaySurfaceLivenessMonitor
         }
 
         _staleAfter = staleAfter;
+        _requestFrame = requestFrame ?? throw new ArgumentNullException(nameof(requestFrame));
         _recover = recover ?? throw new ArgumentNullException(nameof(recover));
         _getUtcNow = getUtcNow ?? (() => DateTimeOffset.UtcNow);
         _recoveryFailed = recoveryFailed;
@@ -44,6 +48,19 @@ public sealed class OverlaySurfaceLivenessMonitor
         lock (_gate)
         {
             _lastActivity = _getUtcNow();
+            _pendingProbe = null;
+        }
+    }
+
+    public void ObserveProbeReply(long probe)
+    {
+        lock (_gate)
+        {
+            if (_pendingProbe == probe)
+            {
+                _lastActivity = _getUtcNow();
+                _pendingProbe = null;
+            }
         }
     }
 
@@ -59,6 +76,10 @@ public sealed class OverlaySurfaceLivenessMonitor
             }
 
             _expected = expected;
+            if (!expected)
+            {
+                _pendingProbe = null;
+            }
         }
     }
 
@@ -67,6 +88,7 @@ public sealed class OverlaySurfaceLivenessMonitor
         lock (_gate)
         {
             _expected = false;
+            _pendingProbe = null;
             _recoveryInProgress = false;
             _lastActivity = _getUtcNow();
         }
@@ -74,6 +96,7 @@ public sealed class OverlaySurfaceLivenessMonitor
 
     public void Check()
     {
+        long? probe;
         lock (_gate)
         {
             if (!_expected || _recoveryInProgress || _getUtcNow() - _lastActivity < _staleAfter)
@@ -82,13 +105,21 @@ public sealed class OverlaySurfaceLivenessMonitor
             }
 
             _recoveryInProgress = true;
-            // Prevent a failed recovery from causing a tight retry loop.
             _lastActivity = _getUtcNow();
+            probe = _pendingProbe.HasValue ? null : ++_nextProbe;
+            _pendingProbe = probe;
         }
 
         try
         {
-            _recover();
+            if (probe is long id)
+            {
+                _requestFrame(id);
+            }
+            else
+            {
+                _recover();
+            }
         }
         catch (Exception exception)
         {

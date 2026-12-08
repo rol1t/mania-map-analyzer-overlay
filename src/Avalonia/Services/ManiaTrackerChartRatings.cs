@@ -62,6 +62,8 @@ internal sealed partial class ManiaTrackerChartRatings : IDisposable
             {
                 Difficulty = analysis.Difficulty with
                 {
+                    Keys = result.Keys ?? analysis.Difficulty.Keys,
+                    LnPercent = result.LnPercent ?? analysis.Difficulty.LnPercent,
                     MsdProvider = ProviderName
                 },
                 Skills = rating.Skills,
@@ -99,11 +101,25 @@ internal sealed partial class ManiaTrackerChartRatings : IDisposable
 
             if (_cache.RetryAfter > now)
             {
-                return new(null, null, null, "tracker.rate_limited");
+                return new(null, null, null, "tracker.rate_limited", _cache.RetryAfter);
             }
 
             var result = await ReadAsync(id, rate, cancellationToken).ConfigureAwait(false);
-            if (result.StatusKey is not ("tracker.rate_limited" or "tracker.key_rejected"))
+            if (result.StatusKey == "tracker.rate_limited")
+            {
+                return result with
+                {
+                    RetryAt = _cache.RetryAfter
+                };
+            }
+            if (result.StatusKey == "tracker.request_failed")
+            {
+                result = result with
+                {
+                    RetryAt = _cache.Clock.GetUtcNow() + _retryDelay
+                };
+            }
+            if (result.StatusKey != "tracker.key_rejected")
             {
                 await _cache.StoreAsync(lookup, path, result, cancellationToken).ConfigureAwait(false);
             }
@@ -243,5 +259,6 @@ internal sealed partial class ManiaTrackerChartRatings : IDisposable
 
     internal sealed record Rating(IReadOnlyList<SkillMetric> Skills, IReadOnlyList<RankEstimate> Ranks);
 
-    internal sealed record ChartResult(Rating? Rating, int? Keys, double? LnPercent, string StatusKey);
+    internal sealed record ChartResult(Rating? Rating, int? Keys, double? LnPercent, string StatusKey,
+        DateTimeOffset? RetryAt = null);
 }

@@ -73,35 +73,45 @@ public sealed class UpdateService : IDisposable
     public bool SupportsSelfUpdate => OperatingSystem.IsWindows();
     public bool SupportsManagedTosu => _tosuAssetPattern is not null;
 
+    public async Task<UpdateResult> CheckLauncherAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        var result = new UpdateResult { Success = true };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var launcherVersion = GetCurrentLauncherVersion();
+        result.InstalledLauncherVersion = launcherVersion.ToString();
+
+        // A rate-limited launcher endpoint must never prevent already-installed
+        // components from starting.
+        try
+        {
+            var launcherRelease = await _releaseClient.GetLatestAsync(LauncherRepository, timeout.Token);
+            var latestLauncherVersion = ParseVersion(launcherRelease.TagName);
+            result.LatestLauncherVersion = latestLauncherVersion.ToString();
+            result.LauncherUpdateAvailable = latestLauncherVersion > launcherVersion;
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested &&
+            (IsRecoverableNetworkError(exception) || exception is JsonException or InvalidDataException))
+        {
+            AppLogger.Warning("Checking launcher release", "The launcher release check failed.", exception);
+            result.Warning = "update.warning_launcher";
+        }
+        return result;
+    }
+
     public async Task<UpdateResult> CheckComponentsAsync(
         CancellationToken cancellationToken = default,
         IProgress<UpdateProgress>? progress = null)
     {
         ThrowIfDisposed();
-        var result = new UpdateResult();
+        var result = await CheckLauncherAsync(cancellationToken);
+        result.Success = false;
         var state = await _stateStore.LoadAsync(cancellationToken);
 
         try
         {
             progress?.Report(new UpdateProgress("status.update_checking"));
-
-            var launcherVersion = GetCurrentLauncherVersion();
-            result.InstalledLauncherVersion = launcherVersion.ToString();
-
-            // A rate-limited launcher endpoint must never prevent already-installed
-            // components from starting.
-            try
-            {
-                var launcherRelease = await _releaseClient.GetLatestAsync(LauncherRepository, cancellationToken);
-                var latestLauncherVersion = ParseVersion(launcherRelease.TagName);
-                result.LatestLauncherVersion = latestLauncherVersion.ToString();
-                result.LauncherUpdateAvailable = latestLauncherVersion > launcherVersion;
-            }
-            catch (Exception exception) when (IsRecoverableNetworkError(exception))
-            {
-                AppLogger.Warning("Checking launcher release", "The launcher release check failed.", exception);
-                result.Warning = "update.warning_launcher";
-            }
 
             // A compatible server which predates this application session is
             // externally owned. Do not replace its executable or addon files:

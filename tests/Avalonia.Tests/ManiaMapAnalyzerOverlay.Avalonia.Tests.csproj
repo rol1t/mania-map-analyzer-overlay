@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Updater\ManiaMapAnalyzerOverlay.Updater.csproj" />
     <ProjectReference Include="..\..\src\Avalonia\ManiaMapAnalyzerOverlay.Avalonia.csproj" />
     <ProjectReference Include="..\..\src\RealtimeAnalysis\ManiaMapAnalyzerOverlay.RealtimeAnalysis.csproj" />
   </ItemGroup>

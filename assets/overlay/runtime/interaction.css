@@ -68,9 +68,7 @@ html.launcher-overlay-host .overlay-comp-summary-dan .overlay-comp-summary-value
   gap: 8px !important;
 }
 
-/* RC has a raw numeric estimate while the LN table does not. Reserve the same
-   three rows in both cards so their labels, badges and verdict baselines stay
-   aligned even when only the RC note contains text. */
+/* Keep both DAN cards aligned when the source supplies only one estimate. */
 html.launcher-overlay-host .overlay-comp-summary-dan {
   display: grid !important;
   grid-template-rows: 18px minmax(38px, auto) 12px !important;

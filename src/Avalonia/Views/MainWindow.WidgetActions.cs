@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -15,32 +15,59 @@ public partial class MainWindow
 {
     private readonly WidgetRecoveryQueue _widgetRecovery = new();
     private readonly DispatcherTimer _widgetRecoveryTimer = new() { Interval = WidgetRecoveryQueue.Delay };
-    private WidgetErrorWindow? _widgetError;
+    private string? _lastWidgetError;
     private bool _analysisNavigationRequested;
     private bool _recoveringWidget;
     private bool _manualRestartInProgress;
     private bool _copyingWidgetPng;
 
-    private void ReportWidgetFailure(string operation, string message, bool restartAnalyzer = false)
+    private void ReportWidgetFailure(string operation, string message, bool restartAnalyzer = false, bool onlyWhileLoading = false)
     {
+        var navigation = Volatile.Read(ref _browserNavigationGeneration);
         AppLogger.Error(operation, message, userVisible: false);
-        Dispatcher.UIThread.Post(() =>
+        if (Dispatcher.UIThread.CheckAccess())
         {
+            QueueRecovery();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(QueueRecovery);
+        }
+
+        void QueueRecovery()
+        {
+            if (_isClosing || (!restartAnalyzer && navigation != Volatile.Read(ref _browserNavigationGeneration)) ||
+                (onlyWhileLoading && _shadowPresentationReady))
+            {
+                return;
+            }
+            RememberWidgetError(operation, message);
             if (!CanRecoverWidget())
             {
                 return;
             }
 
-            if (_widgetRecovery.Enqueue(DateTimeOffset.UtcNow, restartAnalyzer) && !_recoveringWidget && !_manualRestartInProgress)
+            if (_widgetRecovery.Enqueue(DateTimeOffset.UtcNow, restartAnalyzer, onlyWhileLoading))
             {
-                _widgetRecoveryTimer.Start();
+                _widgetRecoveryTimer.Interval = _widgetRecovery.RetryDelay;
+                if (!_recoveringWidget && !_manualRestartInProgress)
+                {
+                    _widgetRecoveryTimer.Start();
+                }
             }
-
-            ShowErrorPopup(operation, message);
-        });
+        }
     }
 
     private bool CanRecoverWidget() => _initialized && !_isClosing && !_componentPreparationFailed && _analysisNavigationRequested;
+
+    private void DiscardDocumentRecovery(bool onlyLoadingFailures = false)
+    {
+        _widgetRecovery.DiscardDocumentFailure(onlyLoadingFailures);
+        if (!_widgetRecovery.IsPending)
+        {
+            _widgetRecoveryTimer.Stop();
+        }
+    }
 
     private async void WidgetRecoveryTimer_Tick(object? sender, EventArgs e)
     {
@@ -51,7 +78,7 @@ public partial class MainWindow
             return;
         }
 
-        if (_recoveringWidget || _manualRestartInProgress || !_widgetRecovery.TryDequeue(out var restartAnalyzer))
+        if (_recoveringWidget || _manualRestartInProgress || !_widgetRecovery.TryDequeue(DateTimeOffset.UtcNow, out var restartAnalyzer))
         {
             return;
         }
@@ -102,43 +129,45 @@ public partial class MainWindow
         }
     }
 
-    private void ShowErrorPopup(string operation, string message, Exception? exception = null)
+    private void RememberWidgetError(string operation, string message, Exception? exception = null)
     {
-        if (_isClosing || !IsVisible)
+        if (_isClosing)
         {
             return;
         }
 
         var preview = operation + " — " + message;
-        var report = exception is null ? preview : operation + Environment.NewLine + exception;
-        if (_widgetError is { } current)
+        _lastWidgetError = exception is null ? preview : operation + Environment.NewLine + exception;
+        var firstLine = preview.Split('\n', 2)[0].TrimEnd();
+        ToolTip.SetTip(CopyErrorButton, firstLine.Length > 180 ? firstLine[..180] + "…" : firstLine);
+        CopyErrorButton.Content = L("widget_error.copy");
+        CopyErrorButton.IsVisible = true;
+    }
+
+    private async void CopyLastError_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_lastWidgetError is not { } report)
         {
-            current.UpdateError(preview, report);
             return;
         }
 
-        var popup = new WidgetErrorWindow { Topmost = _overlayMode };
-        popup.UpdateError(preview, report);
-        var area = (Screens.ScreenFromPoint(Position) ?? Screens.Primary)?.WorkingArea;
-        if (area is { } work)
-        {
-            var width = (int)Math.Ceiling(popup.Width * OverlayDesktopScaling);
-            var right = Position.X + (int)Math.Round(ClientSize.Width * OverlayDesktopScaling);
-            popup.Position = new PixelPoint(
-                Math.Clamp(right - width - 16, work.X, Math.Max(work.X, work.Right - width - 8)),
-                Math.Clamp(Position.Y + 48, work.Y, Math.Max(work.Y, work.Bottom - (int)(150 * OverlayDesktopScaling))));
-        }
-
-        popup.Closed += (_, _) => _widgetError = null;
-        _widgetError = popup;
         try
         {
-            popup.Show(this);
+            if (Clipboard is not { } clipboard)
+            {
+                CopyErrorButton.Content = L("widget_error.copy_failed");
+                return;
+            }
+            await clipboard.SetTextAsync(report);
+            if (!_isClosing && report == _lastWidgetError)
+            {
+                CopyErrorButton.Content = L("widget_error.copied");
+            }
         }
-        catch (Exception showException)
+        catch (Exception exception)
         {
-            _widgetError = null;
-            AppLogger.Error("Opening widget error notification", showException, userVisible: false);
+            AppLogger.Error("Copying widget error", exception, userVisible: false);
+            CopyErrorButton.Content = L("widget_error.copy_failed");
         }
     }
 

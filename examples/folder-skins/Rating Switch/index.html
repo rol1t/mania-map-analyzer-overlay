@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rating Switch</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #f6f4fc; font: 15px system-ui, sans-serif; }
+    main { width: 360px; height: 124px; padding: 16px 24px 22px; background: #22202d; border-radius: 12px; }
+    h1 { margin: 0 0 10px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    section { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    span { display: block; color: #d5c9f1; font-size: 12px; }
+    output { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    button { padding: 8px 12px; cursor: pointer; font: inherit; border: 1px solid #9581b8; border-radius: 6px; background: #393048; color: inherit; }
+    button:hover, button:focus-visible { background: #534166; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>—</h1>
+    <section>
+      <div><span id="metric">Chart MSD</span><output aria-labelledby="metric">—</output></div>
+      <button type="button">Show last play</button>
+    </section>
+  </main>
+  <script type="module">
+    import { setSize, subscribe } from "./skin-api.js";
+
+    const title = document.querySelector("h1");
+    const metric = document.querySelector("#metric");
+    const output = document.querySelector("output");
+    const button = document.querySelector("button");
+    let latest = {};
+    let showPlay = false;
+
+    function render() {
+      const ru = latest.language === "ru";
+      const chart = ru ? "MSD карты" : "Chart MSD";
+      const play = ru ? "MSD прохождения" : "Last play MSD";
+      const value = showPlay ? latest.difficulty?.performanceMsd :
+        latest.skills?.find(skill => skill.id === "skills.overall")?.value;
+      document.documentElement.lang = ru ? "ru" : "en";
+      title.textContent = latest.beatmap?.title || (ru ? "Ожидание карты" : "Waiting for a map");
+      metric.textContent = showPlay ? play : chart;
+      output.textContent = Number.isFinite(value) ? value.toFixed(2) : "—";
+      button.textContent = showPlay ? (ru ? "К карте" : "Show chart") : (ru ? "К результату" : "Show last play");
+    }
+
+    button.addEventListener("click", () => {
+      showPlay = !showPlay;
+      render();
+    });
+    setSize(360, 124);
+    subscribe(state => {
+      latest = state;
+      render();
+    });
+  </script>
+</body>
+</html>

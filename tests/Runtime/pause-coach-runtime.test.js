@@ -192,7 +192,7 @@ for (const mods of ["dt nc", ["dt", "nc"], { array: [{ acronym: "dt" }, { acrony
 // Regression guards for reinjection/standalone rendering and responsive CSS.
 {
   const adapter = fs.readFileSync(path.join(root, "assets/analyzers/mania-map-analyser/adapter.js"), "utf8");
-  const renderer = fs.readFileSync(path.join(root, "assets/overlay/runtime/renderer.js"), "utf8");
+  const renderer = ["snapshot-stream.js", "renderer.js", "legacy-renderer.js"].map(file => fs.readFileSync(path.join(root, "assets/overlay/runtime", file), "utf8")).join("\n");
   assert.match(adapter, /__overlayPauseCoachRuntime/);
   assert.match(adapter, /function booleanValue/);
   assert.match(adapter, /stateToken === "pause"/);

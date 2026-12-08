@@ -50,6 +50,20 @@ jobs:
         run: node --test (Get-ChildItem tests/Runtime -Filter '*.test.js').FullName
       - name: Run headless analyzer protocol fixtures
         run: node assets/analyzer-engines/mania-map-analyser/fixtures/test-harness.mjs
+      - name: Check out the production MinaCalc version for MSD parity
+        uses: actions/checkout@v4
+        with:
+          repository: LeoBlackMT/osumania_map_analyser
+          ref: ef2415382e132ce3f9264e283c245672482968df
+          path: artifacts/parity-mma
+          sparse-checkout: ManiaMapAnalyser by Leo_Black/js
+          persist-credentials: false
+      - name: Compare chart and play MSD with ManiaTracker references
+        run: node tests/Parity/msd-parity.mjs "artifacts/parity-mma/ManiaMapAnalyser by Leo_Black"
+      - name: Test Windows build output protection
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/Packaging/build-output.test.ps1
       - name: Test Unix packaging scripts
         if: runner.os != 'Windows'
         shell: bash

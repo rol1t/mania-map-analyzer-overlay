@@ -2,6 +2,7 @@
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using ManiaMapAnalyzerOverlay.Application;
@@ -81,7 +82,8 @@ public partial class MainWindow
 
     private void SourceSelector_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (OperatingSystem.IsMacOS() || _model is not { } model || SourceSelector.SelectedItem is not ComboBoxItem selected)
+        if (OperatingSystem.IsMacOS() || _isClosing || !SourceSelector.IsEnabled ||
+            _model is not { } model || SourceSelector.SelectedItem is not ComboBoxItem selected)
         {
             return;
         }
@@ -92,31 +94,38 @@ public partial class MainWindow
             return;
         }
 
-        bool previous = model.Settings.UseManiaTracker;
-        model.Settings.UseManiaTracker = useTracker;
+        SourceSelector.IsEnabled = false;
+        // Let Avalonia finish committing the ComboBox selection before closing or restoring it.
+        Dispatcher.UIThread.Post(() => RestartForSourceChange(model, useTracker));
+    }
+
+    private void RestartForSourceChange(MainViewModel model, bool useTracker)
+    {
+        if (_isClosing)
+        {
+            return;
+        }
+
+        var previous = model.Settings.UseManiaTracker;
         try
         {
-            model.SaveSettings();
-            if (useTracker != _useManiaTracker)
+            LauncherRestart.Prepare(() =>
             {
-                SetComponentPreparationState(_componentPreparationFailed);
-                model.SetStatus(L("tracker.restart_needed"), model.IsRunning);
-            }
-            else if (_useManiaTracker)
-            {
-                UpdateTrackerStatus(_trackerFrame);
-            }
-            else
-            {
-                model.SetStatus(L(model.Tosu.IsRunning ? "status.tosu_running" : "status.tosu_not_running"), model.Tosu.IsRunning);
-            }
+                model.Settings.UseManiaTracker = useTracker;
+                model.SaveSettings();
+            });
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             model.Settings.UseManiaTracker = previous;
             ApplyTrackerSourceLabels();
-            AppLogger.Error(L("tracker.save_failed"), exception);
+            SourceSelector.IsEnabled = true;
+            AppLogger.Error(L("tracker.source_change_failed"), exception);
+            return;
         }
+
+        Close();
     }
 
     private async Task LaunchLazerAsync(MainViewModel model)
@@ -259,10 +268,9 @@ public partial class MainWindow
 
     private void UpdateTrackerStatus(ManiaTrackerFrame? frame)
     {
+        StatusDot.Fill = frame?.Connected == true ? Brushes.MediumSeaGreen : Brushes.SandyBrown;
         _model?.SetActiveGameClient(frame?.Connected == true ? "lazer" : null);
-        var status = TrackerSourceRequested == _useManiaTracker
-            ? frame?.StatusKey ?? "tracker.waiting_lazer"
-            : "tracker.restart_needed";
+        var status = frame?.StatusKey ?? "tracker.waiting_lazer";
         if (!LazerLauncher.IsSupported && status == "tracker.waiting_lazer")
         {
             status = "tracker.waiting_lazer_manual";

@@ -15,6 +15,13 @@ sealed class Program
     {
         try
         {
+            // The previous instance signals only after its windows, game connection and hotkeys have closed.
+            if (args is [LauncherRestart.SourceChangedArgument] &&
+                (!Console.IsInputRedirected || Console.ReadLine() != LauncherRestart.ReadySignal))
+            {
+                return 0;
+            }
+
             if (args.Length == 2 &&
                 string.Equals(args[0], "--verify-runtime-package", StringComparison.Ordinal))
             {
@@ -36,7 +43,9 @@ sealed class Program
             }
 
             RuntimeAssetDeployment.Initialize();
-            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            var exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            LauncherRestart.Complete();
+            return exitCode;
         }
         catch (Exception exception)
         {

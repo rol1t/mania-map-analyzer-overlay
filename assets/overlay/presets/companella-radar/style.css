@@ -1,6 +1,16 @@
-/* Companella Radar: an analytical map-shape composition inspired by tracker dashboards. */
+/* The two chart panels keep their design size while the host scales the whole card. */
 html.overlay-layout-companella-radar {
   --overlay-host-width:1080px;
+  --radar-panel-size:390px;
+  color:#f5f3fa;
+  font-family:"Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+
+html.overlay-layout-companella-radar *,
+html.overlay-layout-companella-radar *::before,
+html.overlay-layout-companella-radar *::after {
+  box-sizing:border-box;
 }
 
 html.launcher-overlay-host.overlay-layout-companella-radar:not(.launcher-transparent-overlay) .dashboard {
@@ -17,20 +27,21 @@ html.launcher-overlay-host.overlay-layout-companella-radar:not(.launcher-transpa
 }
 
 html.overlay-layout-companella.overlay-layout-companella-radar .main-card[data-overlay-host-root] {
-  height:688px!important;
-  min-height:688px!important;
-  max-height:688px!important;
-  grid-template-rows:32px 20px 390px 150px!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  grid-template-rows:36px 22px var(--radar-panel-size)!important;
+  grid-auto-rows:auto!important;
 }
 
 html.overlay-layout-companella-radar .main-card {
-  grid-template-columns:minmax(460px,1.05fr) minmax(0,1.45fr)!important;
-  gap:12px 16px!important;
-  padding:18px 22px 36px!important;
+  grid-template-columns:minmax(0,1fr) var(--radar-panel-size)!important;
+  gap:10px 16px!important;
+  padding:18px 22px!important;
   border:1px solid rgba(181,149,255,.34)!important;
   border-bottom:3px solid #9b6cff!important;
   border-radius:10px!important;
-  background:rgba(22,19,30,.48)!important;
+  background:rgba(20,17,29,.94)!important;
   box-shadow:0 22px 58px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.08)!important;
   backdrop-filter:blur(13px) saturate(1.05)!important;
 }
@@ -46,28 +57,52 @@ html.overlay-layout-companella-radar .overlay-comp-meta {
 }
 
 html.overlay-layout-companella-radar .status-row {
+  display:flex;
+  align-items:center;
   grid-row:1!important;
+  padding:0!important;
+  border:0!important;
 }
 
-html.overlay-layout-companella-radar .main-card > .overlay-comp-meta {
-  display:contents!important;
+html.overlay-layout-companella-radar .status {
+  min-width:0;
+  font-size:26px!important;
+  font-weight:700!important;
 }
 
-html.overlay-layout-companella-radar .overlay-comp-map {
-  position:relative;
-  grid-column:1 / -1;
-  grid-row:2;
-  z-index:1;
-  color:#c8cad4;
-  font-size:13px;
+html.overlay-layout-companella-radar .mode-tag-group {
+  display:flex;
+  flex:0 1 auto;
+  gap:5px;
+  max-width:32%;
+  overflow:hidden;
+}
+
+html.overlay-layout-companella-radar .mode-tag {
+  flex:none;
+  padding:2px 8px!important;
+  border:1px solid #595266;
+  border-radius:5px;
+  font-size:14px!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-meta {
+  grid-row:2!important;
+  font-size:17px!important;
+  line-height:1.15!important;
+  color:#e2dce9!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-muted {
+  color:#c7bdcf!important;
 }
 
 html.overlay-layout-companella-radar .overlay-comp-chart {
   grid-column:1!important;
   grid-row:3!important;
   display:block!important;
-  min-height:390px!important;
-  height:390px!important;
+  height:100%!important;
+  min-height:0!important;
   padding:4px 8px!important;
   border:1px solid rgba(168,128,255,.20)!important;
   border-radius:8px!important;
@@ -193,39 +228,181 @@ html.overlay-layout-companella-radar .overlay-comp-radar-overall-unit {
 }
 
 html.overlay-layout-companella-radar .overlay-comp-summary {
+  --dan-tile-size:120px;
   grid-column:2!important;
   grid-row:3!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  grid-template-rows:repeat(2,minmax(0,1fr))!important;
-  gap:12px!important;
-  min-height:390px!important;
+  grid-template-columns:minmax(0,1fr) var(--dan-tile-size)!important;
+  grid-template-rows:minmax(var(--dan-tile-size),max-content) var(--dan-tile-size)!important;
+  align-content:center;
+  gap:10px!important;
+  height:100%!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-rating {
+  grid-area:1 / 1;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary > :nth-child(2) {
+  grid-area:2 / 1;
+}
+
+/* A single ladder sits beside BPM. Without a ladder both metrics use the full width. */
+.overlay-layout-companella-radar .overlay-comp-summary:has(.overlay-comp-summary-dan[hidden]) .overlay-comp-summary-rating,
+.overlay-layout-companella-radar .overlay-comp-summary:not(:has(.overlay-comp-summary-dan:not([hidden]))) > :nth-child(2) {
+  grid-column:1 / -1;
 }
 
 html.overlay-layout-companella-radar .overlay-comp-summary-item {
   min-height:0!important;
-  padding:18px 20px!important;
-  border:1px solid rgba(196,176,241,.14)!important;
-  border-radius:7px!important;
-  background:rgba(42,37,51,.72)!important;
-  box-shadow:inset 3px 0 0 rgba(156,108,255,.58)!important;
+  gap:6px;
+  padding:12px 20px!important;
+  border:1px solid #453e51!important;
+  border-radius:8px!important;
+  background:#272330!important;
+  box-shadow:none!important;
 }
 
-html.overlay-layout-companella-radar .overlay-comp-summary-label,
+html.overlay-layout-companella-radar .overlay-comp-summary-item::after {
+  content:none!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-item.overlay-comp-summary-rating {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:max-content;
+  align-content:center;
+  justify-content:stretch!important;
+  gap:3px;
+  padding:8px 12px!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-summary-label {
+  gap:2px 7px!important;
+  white-space:normal!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-summary-note[hidden] {
+  display:none!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-label {
+  flex-wrap:wrap;
+  color:#dfd8e8!important;
+  font-size:16px!important;
+  font-weight:650;
+  letter-spacing:.035em!important;
+}
+
 html.overlay-layout-companella-radar .overlay-comp-summary-note {
-  font-size:13px!important;
+  color:#d5cedd!important;
+  font-size:16px!important;
+  line-height:1.2!important;
+  white-space:normal!important;
 }
 
-html.overlay-layout-companella-radar .overlay-comp-summary-value {
-  font-size:27px!important;
-}
-
+html.overlay-layout-companella-radar .overlay-comp-summary-value,
 html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-summary-value {
-  font-size:43px!important;
+  font-size:42px!important;
+  line-height:1.05!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-summary-value,
+html.overlay-layout-companella-radar .overlay-comp-summary-rating .overlay-comp-summary-note {
+  line-height:normal!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-method:empty {
+  display:none;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan {
+  --dan-accent:#ffb08b;
+  --dan-badge-size:60px;
+  grid-column:2;
+  height:var(--dan-tile-size);
+  align-self:center;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto auto!important;
+  justify-content:stretch!important;
+  align-content:center!important;
+  justify-items:center;
+  row-gap:3px!important;
+  padding:6px!important;
+  background:linear-gradient(150deg,color-mix(in srgb,var(--dan-accent) 10%,#272330),#272330 75%)!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan[hidden] {
+  display:none!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-ln-dan {
+  --dan-accent:#89dfea;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan.is-dan-reference {
+  opacity:1!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan.is-dan-primary {
+  border-color:var(--dan-accent)!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-label {
+  color:var(--dan-accent)!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value {
+  display:block!important;
+  max-width:100%;
+  text-align:center;
+  font-size:23px!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value.has-dan-image {
+  display:block!important;
+  font-size:15px!important;
+  line-height:1.05!important;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value.has-dan-image::before {
+  display:inline-block!important;
+  width:var(--dan-badge-size)!important;
+  height:var(--dan-badge-size)!important;
+  vertical-align:top;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))!important;
+}
+
+/* The numeric artwork includes a small transparent gutter. */
+html.overlay-layout-companella-radar .overlay-comp-summary-value.has-dan-image:empty:not([data-dan-tier=''])::before {
+  margin-inline-end:-8px;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value.has-dan-image:not(:empty)::before {
+  --dan-badge-size:46px;
+  display:block!important;
+  margin:0 auto;
+}
+
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-tier]:not([data-dan-tier=''])::after {
+  content:"\2060" attr(data-dan-tier)!important;
+  display:inline;
+  margin:0!important;
+  color:var(--dan-accent)!important;
+  font-size:.75em!important;
+  vertical-align:super;
+  line-height:0!important;
+}
+
+/* Align with the top of the painted digit inside the square asset. */
+html.overlay-layout-companella-radar .overlay-comp-summary-dan .overlay-comp-summary-value.has-dan-image:empty::after {
+  font-size:16px!important;
+  line-height:1.4!important;
+  vertical-align:top;
 }
 
 html.overlay-layout-companella-radar .main-card > #overlay-difficulty-timeline {
-  grid-column:1!important;
-  grid-row:4!important;
+  grid-column:1 / -1!important;
+  grid-row:auto!important;
   height:150px!important;
   min-height:150px!important;
   max-height:150px!important;
@@ -233,59 +410,74 @@ html.overlay-layout-companella-radar .main-card > #overlay-difficulty-timeline {
   background:rgba(31,27,39,.66)!important;
 }
 
-html.overlay-layout-companella.overlay-layout-companella-radar .main-card > #overlay-difficulty-timeline,
-html.overlay-layout-companella.overlay-layout-companella-radar .main-card > .overlay-host-details {
-  grid-row:4!important;
-}
-
-html.overlay-layout-companella-radar .main-card .overlay-play-result:not([hidden]) {
+html.overlay-layout-companella-radar .main-card > .overlay-play-result:not([hidden]) {
   position:relative;
-  z-index:2;
-  grid-column:2;
-  grid-row:4;
+  z-index:1;
+  grid-column:1 / -1;
   align-self:stretch;
   display:grid;
-  align-content:start;
-  gap:6px;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);
+  gap:14px;
+  align-items:center;
   min-width:0;
-  min-height:150px;
   margin:0;
-  padding:9px 13px;
-  box-sizing:border-box;
-  border-color:rgba(101,204,177,.32);
-  background:linear-gradient(155deg,rgba(29,46,52,.91),rgba(24,24,37,.82));
+  padding:10px 16px;
+  border:1px solid #456260;
+  border-radius:8px;
+  background:#1c2a2d;
+  color:#e5f4ef;
+}
+
+.overlay-layout-companella-radar .overlay-play-result-head,
+.overlay-layout-companella-radar .overlay-play-result-rating {
+  display:grid;
+  min-width:0;
+  gap:3px;
 }
 
 .overlay-layout-companella-radar .overlay-play-result-head {
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:8px 16px;
+  gap:8px;
 }
 
-.overlay-layout-companella-radar .overlay-play-result-rating,
-.overlay-layout-companella-radar .overlay-play-dan:not([hidden]) {
-  display:grid;
-  justify-items:start;
-  gap:2px;
+.overlay-layout-companella-radar .overlay-play-result-head:has(+ [hidden]) {
+  grid-column:1 / -1;
 }
 
-.overlay-layout-companella-radar .overlay-play-result-label {
-  color:#c4d4da;
-  font-size:11px;
+.overlay-layout-companella-radar .overlay-play-result-label,
+.overlay-layout-companella-radar #overlay-play-result-details {
+  color:#d1e4df;
+  font-size:15px;
   line-height:1.2;
 }
 
-.overlay-layout-companella-radar #overlay-play-result-value,
-.overlay-layout-companella-radar #overlay-play-dan-value {
-  font-size:21px;
-  line-height:1.15;
+.overlay-layout-companella-radar #overlay-play-result-value {
+  font-size:28px;
+  line-height:1.1;
+}
+
+.overlay-layout-companella-radar .overlay-play-dan:not([hidden]) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 8px;
 }
 
 .overlay-layout-companella-radar #overlay-play-dan-value {
-  color:#e3d7fc;
+  color:#e8dcff;
+  font-size:19px;
 }
 
-.overlay-layout-companella-radar #overlay-play-result-details {
-  font-size:11px;
+.overlay-layout-companella-radar .overlay-play-accuracy:not([hidden]) {
+  min-width:0;
+  gap:5px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-plot {
+  grid-template-columns:36px minmax(0,1fr);
+  height:65px;
+}
+
+.overlay-layout-companella-radar .overlay-play-accuracy-scale,
+.overlay-layout-companella-radar .overlay-play-accuracy-times {
+  font-size:12px;
 }
