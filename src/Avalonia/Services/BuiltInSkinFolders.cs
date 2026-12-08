@@ -37,7 +37,7 @@ internal static class BuiltInSkinFolders
     internal static FolderSkin ForLayout(string layout, string root)
     {
         var preset = _skins.Single(skin => skin.Id == layout);
-        return new FolderSkin(preset.Name, Path.Combine(root, preset.Name), preset.Size);
+        return new FolderSkin(preset.Name, Path.Combine(root, preset.Name), preset.Size, IsBuiltIn: true);
     }
 
     // Assemble the same editable directory for rendering and copying. This runs inside the

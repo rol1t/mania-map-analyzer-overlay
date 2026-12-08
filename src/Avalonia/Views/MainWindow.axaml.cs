@@ -1342,6 +1342,10 @@ public partial class MainWindow : Window
 
         var message = e.Body;
 
+        if (_folderSkinPresentation.AcceptStatus(message))
+        {
+            return;
+        }
         if (string.Equals(message, "overlay:native-drag", StringComparison.Ordinal))
         {
             HandleNativeOverlayDrag();
@@ -1791,6 +1795,11 @@ public partial class MainWindow : Window
                 // competing appearance script on the WebView.
                 _presentationDelivery.SubmitDesktop(
                     _runtimeCoordinator.CurrentViewState);
+            }
+            if (!await _folderSkinPresentation.Ready.WaitAsync(_documentLoadTimeout, cancellationToken) ||
+                !ReferenceEquals(browser, Browser) || navigation != Volatile.Read(ref _browserNavigationGeneration))
+            {
+                return false;
             }
             DiscardDocumentRecovery(onlyLoadingFailures: true);
             SetNativeBrowserReady(true);

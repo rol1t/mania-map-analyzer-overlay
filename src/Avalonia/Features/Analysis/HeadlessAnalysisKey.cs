@@ -18,7 +18,9 @@ public sealed record HeadlessBeatmapKey(
     double? FinalMsd = null,
     TosuScoreJudgements? FinalJudgements = null,
     string? FinalClient = null,
-    double? FinalOd = null);
+    double? FinalOd = null,
+    double? FinalRate = null,
+    DateTimeOffset? FinalPlayedAt = null);
 
 /// <summary>
 /// Immutable typed scene generation identity. It intentionally omits the raw

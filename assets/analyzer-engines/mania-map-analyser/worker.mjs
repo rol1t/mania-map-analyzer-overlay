@@ -10,6 +10,7 @@ import {
     isRecord,
 } from "./protocol.mjs";
 import { normalizePipelineResult } from "./normalizer.mjs";
+import { rateSevenKeyChart } from "./prism-7k.mjs";
 import { ratePlay, scoreGoalForPlay } from "./score-performance.mjs";
 
 const DEFAULT_PIPELINE_PATH = "js/pipeline/runAnalysisPipeline.js";
@@ -306,6 +307,19 @@ async function handleAnalyze(message) {
             diagnostics.push(...postProcessing.diagnostics);
         }
 
+        let sevenKeySkills = null;
+        if (Number(pipelineResult.parsedSummary?.columnCount ?? pipelineResult.rework?.columnCount) === 7) {
+            try {
+                sevenKeySkills = await rateSevenKeyChart(rawText, speedRate, pipelineOptions, request.mods);
+            } catch (exception) {
+                diagnostics.push(createDiagnostic({
+                    code: "PRISM_CHART_UNAVAILABLE", message: String(exception?.message || exception),
+                    stage: "prism", severity: "warning",
+                }));
+            }
+            throwIfStale(correlationId, job);
+        }
+
         let performanceMsd = null;
         if (Number.isFinite(request.options?.finalAccuracy)) {
             try {
@@ -344,6 +358,7 @@ async function handleAnalyze(message) {
         }
 
         const normalized = normalizePipelineResult(pipelineResult, {
+            sevenKeySkills,
             performanceMsd,
             requestedAlgorithm: request.requestedAlgorithm,
             includeRawResult: request.includeRawResult === true,
@@ -406,9 +421,15 @@ async function resolveChartText(request) {
     const { convertSmSscToOsuText } = await import(
         resolveModuleUrl(configuration.baseUrl, "js/parser/smSscToOsuConverter.js").toString()
     );
+    const format = /#NOTEDATA/i.test(request.rawText) ? "ssc" : "sm";
+    // The bundled SM reader accepts dance step types but preserves the full
+    // note row width. Etterna also writes native seven-column kb7-single SMs.
+    const text = format === "sm"
+        ? request.rawText.replace(/^(#NOTES:[ \t]*\r?\n[ \t]*)kb7-single(?=[ \t]*:)/gim, "$1dance-double")
+        : request.rawText;
     return convertSmSscToOsuText({
-        text: request.rawText,
-        format: /#NOTEDATA/i.test(request.rawText) ? "ssc" : "sm",
+        text,
+        format,
         difficulty: difficulty || null,
     }).osuText;
 }

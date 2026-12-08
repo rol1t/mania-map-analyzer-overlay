@@ -12,6 +12,17 @@ public sealed class TosuRealtimeCollectorTests
 {
     private static readonly DateTimeOffset _start = new(2026, 8, 23, 12, 0, 0, TimeSpan.Zero);
 
+    [Fact]
+    public void LocalMapSwitchStartsTelemetryWithTheNewHash()
+    {
+        var collector = NewCollector();
+        var a = collector.Process(Raw("""{"beatmap":{"id":-1,"md5":"AAAA"},"play":{"score":9000}}"""), receivedAt: _start)!;
+        var b = collector.Process(Raw("""{"beatmap":{"id":-1,"md5":"BBBB"}}"""), receivedAt: _start.AddSeconds(1))!;
+        Assert.Equal("local-aaaa", a.Sample.BeatmapId);
+        Assert.Equal("local-bbbb", b.Sample.BeatmapId);
+        Assert.Null(b.Sample.Score);
+    }
+
     [Theory]
     [InlineData("""{ "client": "lazer", "game": { "focused": true } }""", "lazer")]
     [InlineData("""{ "client": "stable" }""", "stable")]

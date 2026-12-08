@@ -49,9 +49,8 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true
         });
-        var attempts = Channel.CreateBounded<LazerCompletedPlay>(new BoundedChannelOptions(4)
+        var attempts = Channel.CreateUnbounded<LazerCompletedPlay>(new UnboundedChannelOptions
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = true
         });
@@ -230,6 +229,11 @@ internal sealed class ManiaTrackerSession : IAsyncDisposable
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     return;
+                }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                {
+                    report(id, "tracker.score_expired");
+                    AppLogger.Debug("Searching for a submitted osu!lazer score", $"Beatmap {id}, play ended {attempt.EndedAt:O}: timed out.");
                 }
                 catch (Exception exception)
                 {

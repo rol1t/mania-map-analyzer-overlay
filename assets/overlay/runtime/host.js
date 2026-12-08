@@ -53,6 +53,8 @@
     reportRuntimeError(String(detail.operation || "Overlay runtime"), String(detail.message || "Unknown runtime error"));
   });
 
+  window.__overlayFolderSurface?.flushStatus();
+
   listen(window, "error", function (event) {
     if (typeof event.message === "string" && event.message) {
       reportRuntimeError("JavaScript", event.error?.stack || event.message);

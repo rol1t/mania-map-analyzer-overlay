@@ -9,6 +9,43 @@ public sealed class LauncherArchiveTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void ReplacesTheLauncherAndRollsBackIfItCannotStart(bool canStart)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var source = Path.Combine(dir.FullName, "payload");
+            var target = Path.Combine(dir.FullName, "launcher");
+            File.WriteAllText(source, "updated");
+            File.WriteAllText(target, "original");
+            void Start()
+            {
+                Assert.Equal("updated", File.ReadAllText(target));
+                if (!canStart)
+                {
+                    throw new IOException("Unable to launch");
+                }
+            }
+            if (canStart)
+            {
+                UpdaterProgram.InstallLauncher(source, target, Start);
+            }
+            else
+            {
+                Assert.Throws<IOException>(() => UpdaterProgram.InstallLauncher(source, target, Start));
+            }
+            Assert.Equal(canStart ? "updated" : "original", File.ReadAllText(target));
+            Assert.Equal(2, dir.GetFiles().Length);
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task ChecksTheDownloadedFileBeforeInstallingIt(bool validDigest)
     {
         var path = Path.GetTempFileName();

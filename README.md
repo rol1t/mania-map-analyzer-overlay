@@ -8,6 +8,8 @@
 
 **Mania Map Analyzer Overlay** is a lightweight Avalonia desktop launcher for osu!mania. It starts and supervises [tosu](https://github.com/tosuapp/tosu), displays live beatmap analysis, and provides a customizable overlay without requiring the user to start a console script.
 
+![The same osu!mania chart in four widget skins: Default, Radar, Mania Tracker Like, and Lazer Graphite.](docs/images/widget-themes.gif)
+
 ## Features
 
 - Live beatmap analysis for osu!stable, osu!lazer, and Etterna through the ManiaMapAnalyser desktop bridge.
@@ -206,8 +208,8 @@ Paths start at `state`. In rows that start with `beatmap.`, `gameplay.` or `diff
 | `difficulty.keys`, `lnPercent` (0–100) | Analyzer or Tracker enrichment | Tracker chart metadata | Local analyzer |
 | `difficulty.starRating`, `unit`, `starRatingProvider`, `starRatingAlgorithm` | Analyzer or map SR | lazer SR | Local analyzer |
 | `difficulty.starLabel` (formatted SR text) | When supplied by the analyzer | — | When supplied by the analyzer |
-| `skills[]` (Overall MSD and skill breakdown), `ranks[]` (chart DAN) | Local analysis or Tracker enrichment | Tracker rating for the selected rate | Local analysis of the converted chart |
-| `difficulty.msdProvider` | Set when Tracker supplies the rating | `ManiaTracker API` when rated | Usually empty |
+| `skills[]` (Overall MSD and skill breakdown), `ranks[]` (chart DAN) | 4K MinaCalc, 7K Prism 0.26, or Tracker enrichment | Tracker's published skills and DAN for the selected rate | Local analysis of the converted chart, including Prism for 7K |
+| `difficulty.msdProvider` | Local calculator name or `ManiaTracker API` | `ManiaTracker API` when rated | Local calculator name when rated |
 | `difficulty.riceTimeline`, `lnTimeline` | Local analyzer series | — | Local analyzer series |
 | `difficulty.performanceMsd`, `performanceAccuracy`, `performanceRate`, `performanceProvider` | Rated play recorded via tosu | Saved result or newly matched submitted lazer score | Overall SSR, Wife accuracy and rate from the Etterna result bridge |
 | `difficulty.performanceDan` (estimated play DAN) | Eligible rated osu! play | Eligible rated osu! play | — |
@@ -217,11 +219,13 @@ Paths start at `state`. In rows that start with `beatmap.`, `gameplay.` or `diff
 **Reading the values**
 
 - **Skin context.** `source` identifies the integration. Both osu!stable and osu!lazer can use `tosu`. `language` selects English or Russian, and `overlayMode` distinguishes the floating widget from the preview. Localized text is available in `labels.overallMsdLabel` and `labels.resultLabels` (`label`, `latest`, `latestCompact`, `unavailable`, `dan`, `accuracyTimeline`).
-- **Skills and chart DAN.** Find chart MSD with `state.skills?.find(s => s.id === "skills.overall")?.value`. The standard breakdown includes Stream, Jumpstream, Handstream, Stamina, JackSpeed, Chordjack and Technical. Iterate the returned skills to include any extra API entries. Use the numeric `value` to sort or scale bars. Producers use different scales for `normalizedValue`. In `ranks[]`, use `systemId` (`rc-dan` or `ln-dan`) for artwork, `value` for the display name, `numericValue` for the optional numeric estimate and `isPrimary` to identify the chart's main ladder.
+- **Skills and chart DAN.** Find chart MSD with `state.skills?.find(s => s.id === "skills.overall")?.value`. For 4K, the standard breakdown includes Stream, Jumpstream, Handstream, Stamina, JackSpeed, Chordjack and Technical. For 7K, Prism supplies Chordstream, Bracket, Jack, Technical and Delay, plus LN when the chart qualifies for an LN rating. The IDs are `skills.chordstream`, `skills.bracket`, `skills.jack`, `skills.technical`, `skills.delay` and `skills.ln`. Both modes use `skills.overall`. Iterate the returned entries so partial ratings and mode changes render correctly. Use the numeric `value` to sort or scale bars. Producers use different scales for `normalizedValue`. In `ranks[]`, use `systemId` (`rc-dan` or `ln-dan`) for artwork, `value` for the display name, `numericValue` for the optional numeric estimate and `isPrimary` to identify the chart's main ladder.
 - **Graphs and units.** Chart difficulty series contain `{ durationMs, points: [{ timeMs, value }] }` in the analyzer's own difficulty units. `difficulty.timeline` is the older name for the Rice series. Play accuracy is a separate array of `{ timeMs, accuracy }`. Times are milliseconds from the start of the map. Both `performanceAccuracy` and its graph use fractions, so multiply by 100 for display. `beatmap.bpmLabel` is display text and can contain a range.
 - **Last play.** The launcher restores the latest rated result for the selected chart across restarts. Label it with `performanceRate` and `performanceProvider`. In Tracker mode, a new result requires a matching submitted score. The launcher tries the local lazer replay first, then the online replay. Timing recovery currently supports 4K Rice without Mirror at OD 0–10. When only hit judgements are usable, the result can show `MinaCalc · estimate` with no accuracy graph. Etterna's [result bridge](#etterna) supplies the final accuracy and SSR.
 - **Live play.** In `realtime`, read `mapTimeMs`, `score`, `accuracy`, `health`, `combo`, `maxCombo` and `mods`. `timing` contains sample count, mean, median and standard deviation in ms, unstable rate (UR) and early/late percentages. `performance` contains hit and miss counts for the attempt and recent window. `realtimeReplay` summarizes live offsets and is provisional. `pauseCoach` can include section or column summaries and timing insights when enough samples exist. A replay used to rate a submitted lazer score populates `difficulty.performance*`.
 - **Loading and missing data.** Render each snapshot as the current state. Check `analysisPending` for a loading placeholder. Use `Number.isFinite(value)` for numeric fields so a real zero, such as 0% LN, stays visible. Hide an empty series or unavailable metric and clear the previous chart's content on a map change. Reserve space for optional rows or graphs if you want the widget to keep a stable size.
+
+Script loading and rendering errors inside a folder skin appear in the launcher with the skin name. Built-in skins confirm readiness after their first successful state render.
 
 The [folder skin host](assets/overlay/runtime/folder-skin-host.js), [analysis model](src/Core/Analysis/AnalysisSnapshot.cs) and [native view state](src/Application/OverlayViewState.cs) define the payload. The previous CSS-only editor remains paused and its files stay in the separate `custom-skins` directory.
 
@@ -249,7 +253,7 @@ For supported 4K rice plays, the launcher checks newly saved files in the curren
 2. Start the desktop shell alongside this overlay. This overlay listens for Etterna chart selections on the local shell WebSocket on port 24061. Keep the overlay's tosu and ManiaMapAnalyser components running to host the analysis engine.
 3. Select an Etterna chart. The bridge supplies the selected difficulty and rate. The overlay uses the upstream SM/SSC converter and switches back to tosu when the Etterna source disconnects or reports that Etterna has exited.
 
-For Etterna's own score-specific rating, set `MMA_ETTERNA_ROOT` to the absolute path of your Etterna installation before launching the overlay. Copy [mania_overlay_result.lua](assets/etterna/mania_overlay_result.lua) into both the `ScreenGameplay decorations` and `ScreenEvaluation decorations` folders of your Etterna theme. In each folder's `default.lua`, add `t[#t + 1] = LoadActor("mania_overlay_result.lua")` before `return t`. This reads the game's Overall SSR and Wife accuracy from each newly completed play. The packaged copy is under `Assets/etterna` in the overlay's extracted runtime assets.
+For Etterna's own score-specific rating, set `MMA_ETTERNA_ROOT` to the absolute path of your Etterna installation before launching the overlay. Copy [mania_overlay_result.lua](assets/etterna/mania_overlay_result.lua) into both the `ScreenGameplay decorations` and `ScreenEvaluation decorations` folders of your Etterna theme. In each folder's `default.lua`, add `t[#t + 1] = LoadActor("mania_overlay_result.lua")` before `return t`. This reads the game's Overall SSR and Wife accuracy from each newly completed play. When upgrading, replace both Lua copies. The bridge keeps the latest play per chart in `Save/ManiaOverlayLast-*.txt`, so you can leave evaluation immediately or select a different rate. The packaged copy is under `Assets/etterna` in the overlay's extracted runtime assets.
 
 ## Mania Tracker ratings
 

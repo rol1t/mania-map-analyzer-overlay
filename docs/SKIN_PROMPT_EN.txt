@@ -51,7 +51,7 @@ state.difficulty — chart ratings
                        Independent regular-note and long-note difficulty series. Each has the shape {durationMs, points: [{timeMs, value}]}. Times are milliseconds from chart start. Values use the analyzer's difficulty scale. timeline is the compatibility alias for riceTimeline.
 
 state.skills[] — chart MSD and skill breakdown
-  Each entry has id, label, value (numeric rating), valueLabel (formatted text), normalizedValue (producer-specific scale) and detail (optional display text). Read chart MSD with state.skills?.find(s => s.id === "skills.overall")?.value. Standard skill IDs have the "skills." prefix followed by stream, jumpstream, handstream, stamina, jackspeed, chordjack or technical. Iterate the returned entries to support partial lists and extra skills. Use value for ordering and comparable bar lengths. The order and normalizedValue scale can vary by producer.
+  Each entry has id, label, value (numeric rating), valueLabel (formatted text), normalizedValue (producer-specific scale) and detail (optional display text). Read chart MSD with state.skills?.find(s => s.id === "skills.overall")?.value. For 4K the "skills." prefix is followed by stream, jumpstream, handstream, stamina, jackspeed, chordjack or technical. For 7K the axes are skills.chordstream, skills.bracket, skills.jack, skills.technical and skills.delay. Render skills.ln when Prism supplies a rated LN value. Chart LN skill and LN DAN are separate measurements. Iterate the returned entries to support partial lists and extra skills. Use value for ordering and comparable bar lengths. The order and normalizedValue scale can vary by producer.
 
 state.ranks[] — chart DAN
   Each entry has systemId ("rc-dan" for regular charts or "ln-dan" for long-note charts), label (ladder name), value (display tier including any suffix), numericValue (optional numeric estimate) and isPrimary (the main ladder for this chart). A chart can have one, two or no ranks. Look up by systemId or isPrimary.
@@ -92,7 +92,7 @@ Read each field defensively, even where a source supports it.
 | modeTags | Visible analyzer tags | Empty | Empty |
 | Selected chartRate | Unavailable | Selected lazer rate | Unavailable |
 | Keys, LN%, chart MSD, skills, chart DAN | Local analysis or Tracker enrichment | Tracker chart data | Local chart analysis |
-| msdProvider | Set when Tracker supplies ratings | Set when rated | Usually empty |
+| msdProvider | MinaCalc, Prism 0.26 for supported 7K charts, or ManiaTracker API | ManiaTracker API when rated | Local calculator name when rated |
 | SR | Analyzer or map | lazer | Local analyzer |
 | Rice/LN difficulty series | Local analyzer | Unavailable | Local analyzer |
 | Last play MSD, accuracy, rate | Rated play | Matched or saved osu! play | Overall SSR, Wife accuracy, rate |

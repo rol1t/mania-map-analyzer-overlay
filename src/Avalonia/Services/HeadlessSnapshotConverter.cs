@@ -103,7 +103,7 @@ public static class HeadlessSnapshotConverter
 
         var difficulty = BuildDifficulty(beatmap, composed);
         var ranks = BuildRanks(composed, difficulty);
-        var skills = BuildSkills(composed);
+        var skills = BuildSkills(composed, difficulty.Keys);
         var gameplaySnapshot = BuildGameplay(gameplay);
 
         var beatmapSnapshot = new BeatmapSnapshot
@@ -176,8 +176,9 @@ public static class HeadlessSnapshotConverter
         {
             PerformanceMsd = beatmap.FinalMsd ?? TryGetDouble(composed, "score.msd"),
             PerformanceAccuracy = beatmap.FinalAccuracy,
-            PerformanceRate = beatmap.FinalAccuracy.HasValue ? beatmap.Rate : null,
+            PerformanceRate = beatmap.FinalAccuracy.HasValue ? beatmap.FinalRate ?? beatmap.Rate : null,
             PerformanceProvider = beatmap.FinalMsd is not null ? "Etterna" : "MinaCalc",
+            MsdProvider = TryGetString(composed, "difficulty.msdProvider") ?? string.Empty,
             StarRating = star,
             StarLabel = label,
             Unit = unit,
@@ -401,50 +402,35 @@ public static class HeadlessSnapshotConverter
         return ranks;
     }
 
-    private static IReadOnlyList<SkillMetric> BuildSkills(ComposedWidgetSnapshot composed)
+    private static IReadOnlyList<SkillMetric> BuildSkills(ComposedWidgetSnapshot composed, int? keys)
     {
         var skills = new List<SkillMetric>();
-        var skillIds = new[] { "skills.overall", "skills.stream", "skills.jumpstream", "skills.handstream", "skills.stamina", "skills.jackspeed", "skills.chordjack", "skills.technical" };
-        foreach (var id in skillIds)
+        foreach (var (id, metric) in composed.Metrics)
         {
-            if (!composed.Metrics.TryGetValue(id, out var metric))
+            if (!id.StartsWith("skills.", StringComparison.OrdinalIgnoreCase) ||
+                metric.Metric.Value.ValueKind != JsonValueKind.Number ||
+                !metric.Metric.Value.TryGetDouble(out var value) || !double.IsFinite(value))
             {
                 continue;
             }
-
-            var value = metric.Metric.Value.ValueKind == System.Text.Json.JsonValueKind.Number ? metric.Metric.Value.GetDouble() : (double?)null;
-            var normalized = value.HasValue ? Math.Clamp(value.Value, 0, 100) : 0;
-            // Try to get normalized from metric if available via detail?
             skills.Add(new SkillMetric
             {
                 Id = id,
                 Label = GetSkillLabel(id),
-                ValueLabel = value?.ToString("0.##") ?? string.Empty,
+                ValueLabel = value.ToString("0.##"),
                 Value = value,
-                NormalizedValue = normalized,
-                Detail = metric.Metric.Value.ToString() ?? string.Empty
+                NormalizedValue = Math.Clamp(value, 0, 100),
+                Detail = metric.Metric.Value.ToString()
             });
         }
-
-        if (skills.Count == 0)
+        if (keys == 7)
         {
-            // Fallback: map any skills.* metrics
-            foreach (var entry in composed.Metrics.Where(metric => metric.Key.StartsWith("skills.", StringComparison.OrdinalIgnoreCase)))
-            {
-                var value = entry.Value.Metric.Value.ValueKind == System.Text.Json.JsonValueKind.Number ? entry.Value.Metric.Value.GetDouble() : (double?)null;
-                skills.Add(new SkillMetric
-                {
-                    Id = entry.Key,
-                    Label = GetSkillLabel(entry.Key),
-                    ValueLabel = value?.ToString("0.##") ?? entry.Value.Metric.Value.ToString() ?? string.Empty,
-                    Value = value,
-                    NormalizedValue = value.HasValue ? Math.Clamp(value.Value, 0, 100) : 0,
-                    Detail = entry.Value.Metric.Value.ToString() ?? string.Empty
-                });
-            }
+            return SevenKeySkills.Select(skills);
         }
 
-        return skills.Take(8).ToArray();
+        // Keep the established 4K radar order, including for unordered compositions.
+        var standard = _skillLabels.Keys.Select(id => skills.Find(skill => skill.Id == id)).OfType<SkillMetric>().ToArray();
+        return standard.Length > 0 ? standard : skills;
     }
 
     private static string GetSkillLabel(string id) =>

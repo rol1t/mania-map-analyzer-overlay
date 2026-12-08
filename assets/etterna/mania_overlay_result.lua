@@ -25,6 +25,10 @@ local function read(path)
     return text
 end
 
+local function hex(bytes)
+    return (bytes:gsub(".", function(byte) return string.format("%02X", string.byte(byte)) end))
+end
+
 return Def.ActorFrame {
     OnCommand = function()
         write(output, "")
@@ -56,6 +60,17 @@ return Def.ActorFrame {
             tostring(score:GetWifeScore()),
             tostring(ssr),
         }
+        local digest = CRYPTMAN:SHA256File(steps:GetFilename())
+        if digest and #digest == 32 then
+            local version = tostring(steps:GetDifficulty()) .. " " .. tostring(steps:GetMeter())
+            local key = hex(digest) .. "-" .. hex(CRYPTMAN:SHA256String(version))
+            fields[7] = key
+            local scoreKey = score:GetScoreKey()
+            if scoreKey and scoreKey:match("^[%w_-]+$") then
+                fields[8] = scoreKey
+                write("Save/ManiaOverlayPending-" .. scoreKey .. ".txt", table.concat(fields, "\n") .. "\n")
+            end
+        end
         write(output, table.concat(fields, "\n") .. "\n")
     end,
     OffCommand = function()

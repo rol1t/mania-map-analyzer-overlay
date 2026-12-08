@@ -8,9 +8,11 @@ having cleared a course. The production analyzer remains the MIT-licensed
 
 Mania Tracker uses MinaCalc for its 4K MSD and Prism 0.26 for 6–8K. It computes
 dan through its own chart pipeline and converts osu!mania plays to Wife3 goals
-on MinaCalc or ScoreV2 goals on Prism. The local overlay uses the installed
-ManiaMapAnalyser for chart ratings and estimates post-play MinaCalc ratings
-from tosu's final accuracy and judgements at the played rate. The result uses
+on MinaCalc or ScoreV2 goals on Prism. The local overlay runs Prism 0.26 on
+7K chart notes at the selected rate, including converted Etterna charts.
+It exposes Chordstream, Bracket, Jack, Technical, Delay and, when rated, LN.
+ManiaMapAnalyser supplies local chart DAN. The overlay estimates post-play
+MinaCalc ratings from tosu's final accuracy and judgements at the played rate. The result uses
 Mania Tracker's published press calibration and score-goal caps, with the
 accuracy-only model when judgement counts are absent. On 6–8K it uses the
 ScoreV2 goal with local MinaCalc. Differences can come from Mania Tracker's

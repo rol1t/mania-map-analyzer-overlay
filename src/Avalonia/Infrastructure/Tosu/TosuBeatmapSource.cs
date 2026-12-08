@@ -25,6 +25,8 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
     private readonly Uri _baseUri;
     private readonly IAnalysisDiagnostics _diagnostics;
     private readonly int _maxConsistencyAttempts;
+    private sealed record CachedChart(BeatmapIdentity Identity, string Raw);
+    private CachedChart? _cachedChart;
 
     internal TosuPlayAccuracy? PlayAccuracy
     {
@@ -69,6 +71,12 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
             {
                 var before = await ReadPayloadAsync(cancellationToken);
                 var identityBefore = ExtractIdentity(before.Root);
+                var cached = Volatile.Read(ref _cachedChart);
+                if (cached is not null && identityBefore.Hash.Length > 0 &&
+                    string.Equals(cached.Identity.StableKey, identityBefore.StableKey, StringComparison.Ordinal))
+                {
+                    return CreateSnapshot(identityBefore, before.Root, cached.Raw);
+                }
                 var rawBeatmap = await ReadBeatmapFileAsync(before.Root, cancellationToken);
                 var after = await ReadPayloadAsync(cancellationToken);
                 var identityAfter = ExtractIdentity(after.Root);
@@ -99,6 +107,10 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
                 // mods/rate may change while it is being downloaded. Use the
                 // newest consistent payload so a mod click is not lost by a
                 // stale `before` frame.
+                if (identityAfter.Hash.Length > 0 && identityBefore.StableKey == identityAfter.StableKey)
+                {
+                    Volatile.Write(ref _cachedChart, new CachedChart(identityAfter, rawBeatmap));
+                }
                 return CreateSnapshot(identityAfter, after.Root, rawBeatmap);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -474,7 +486,7 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
 
         try
         {
-            return new BeatmapIdentity(id, hash, setId);
+            return new BeatmapIdentity(ChartId(id, hash, source) ?? string.Empty, hash, setId);
         }
         catch (ArgumentException exception)
         {
@@ -483,6 +495,27 @@ public sealed class TosuBeatmapSource : ITosuBeatmapSource
                 exception,
                 TosuBeatmapSourceFailureKind.NoBeatmap);
         }
+    }
+
+    internal static string? ChartId(string? id, string? hash, JsonElement map)
+    {
+        if (!string.IsNullOrWhiteSpace(id) && id is not ("0" or "-1"))
+        {
+            return id;
+        }
+        if (!string.IsNullOrWhiteSpace(hash))
+        {
+            return "local-" + hash.Trim().ToLowerInvariant();
+        }
+        if (map.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        TryGetObject(map, out var metadata, "metadata");
+        var artist = FirstNonEmpty(ReadString(map, "artist"), ReadString(metadata, "artist"));
+        var title = FirstNonEmpty(ReadString(map, "title"), ReadString(metadata, "title"));
+        var version = FirstNonEmpty(ReadString(map, "version"), ReadString(metadata, "difficulty", "version"));
+        return title.Length > 0 ? $"local-meta:{artist}|{title}|{version}" : null;
     }
 
     private static bool IsConsistentIdentity(BeatmapIdentity before, BeatmapIdentity after)

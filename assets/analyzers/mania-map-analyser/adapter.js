@@ -280,10 +280,10 @@
     return null;
   }
 
-  function readSkills() {
+  function readSkills(keys) {
     const patterns = document.getElementById("pattern-clusters");
     const etterna = document.getElementById("ett-skill-bars");
-    const source = patterns && !patterns.hidden ? patterns : etterna && !etterna.hidden ? etterna : null;
+    const source = keys !== 7 && patterns && !patterns.hidden ? patterns : etterna && !etterna.hidden ? etterna : null;
     if (!source) return [];
 
     return Array.from(source.children)
@@ -304,10 +304,14 @@
           : 0;
         const valueLabel = clean(valueElement && valueElement.textContent);
         const value = absoluteSkillValue(row, valueElement, valueLabel);
+        const label = clean(labelElement.textContent) || "—";
+        // The legacy Etterna panel exposes MinaCalc slots even on 7K charts.
+        // Only its absolute Overall has the same meaning in the skin contract.
+        if (keys === 7 && (label.toLowerCase() !== "overall" || !Number.isFinite(value))) return null;
 
         return {
-          id: clean(row.getAttribute("data-skill-id")) || `skill-${index + 1}`,
-          label: clean(labelElement.textContent) || "—",
+          id: keys === 7 ? "skills.overall" : clean(row.getAttribute("data-skill-id")) || `skill-${index + 1}`,
+          label,
           valueLabel,
           value,
           normalizedValue,
@@ -569,15 +573,16 @@
   }
 
   function buildSnapshot() {
+    const difficulty = readDifficulty();
     return {
       schemaVersion: SCHEMA_VERSION,
       sourceId: SOURCE_ID,
       realtimeProducer: "browser",
       beatmap,
       gameplay,
-      difficulty: readDifficulty(),
+      difficulty,
       ranks: splitRanks(text("rework-diff")),
-      skills: readSkills(),
+      skills: readSkills(difficulty.keys),
       replay,
       pauseCoach,
     };
@@ -741,12 +746,19 @@
     if (sourceBeatmap) {
       const metadata = sourceBeatmap.metadata || {};
       const stats = sourceBeatmap.stats || {};
-      const id = String(sourceBeatmap.id || sourceBeatmap.beatmapId || "");
+      const rawId = String(sourceBeatmap.id ?? sourceBeatmap.beatmapId ?? "");
+      const hash = clean(sourceBeatmap.md5 || sourceBeatmap.checksum || sourceBeatmap.hash).toLowerCase();
+      const title = clean(sourceBeatmap.title || metadata.title);
+      const localId = hash ? "local-" + hash : title ? "local-meta:" +
+        [clean(sourceBeatmap.artist || metadata.artist), title,
+          clean(sourceBeatmap.version || metadata.difficulty || metadata.version)].join("|") : "";
+      const id = rawId && rawId !== "-1" && rawId !== "0" ? rawId : localId;
       const setId = String(sourceBeatmap.set || sourceBeatmap.setId || sourceBeatmap.beatmapSetId || "");
       if (id && beatmap.id && id !== beatmap.id) {
         replay = emptyReplay();
         lastPlayPayload = {};
         beatmapIdentityChanged = true;
+        beatmap = emptyBeatmap();
         pauseCoach = null;
         lastPlayingHits = null;
       }

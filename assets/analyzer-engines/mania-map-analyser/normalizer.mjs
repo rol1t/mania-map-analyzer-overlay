@@ -25,6 +25,7 @@ export function normalizePipelineResult(result, {
     requestedAlgorithm,
     includeRawResult = false,
     companella = null,
+    sevenKeySkills = null,
     performanceMsd = null,
 } = {}) {
     if (!isRecord(result)) {
@@ -43,7 +44,8 @@ export function normalizePipelineResult(result, {
     setMetric(metrics, "difficulty.numeric", rework.numericDifficulty, "difficulty");
     setMetric(metrics, "difficulty.label", rework.estDiff, "label");
     setMetric(metrics, "difficulty.lnPercent", toPercent(firstFinite(rework.lnRatio, parsedSummary.lnRatio)), "%");
-    setMetric(metrics, "difficulty.keys", firstFinite(rework.columnCount, parsedSummary.columnCount), "keys");
+    const keys = firstFinite(parsedSummary.columnCount, rework.columnCount);
+    setMetric(metrics, "difficulty.keys", keys, "keys");
     setMetric(metrics, "difficulty.sixKConst", result.sixKConst, "LV");
     // The worker publishes explicit series. Do not fall back to rework.graph:
     // Sunny's ordinary graph contains LN body/release strain and is therefore
@@ -73,9 +75,18 @@ export function normalizePipelineResult(result, {
 
     setOptionalMetric(metrics, "score.msd", performanceMsd, "MSD");
 
+    const sevenKeys = keys === 7;
     const values = selectEtternaValues(result);
+    const msdProvider = sevenKeys
+        ? (sevenKeySkills ? "Prism 0.26" : null)
+        : (Number.isFinite(values.Overall) ? "MinaCalc" : null);
+    setOptionalMetric(metrics, "difficulty.msdProvider", msdProvider, "label");
     for (const [field, metricId] of Object.entries(SKILL_FIELDS)) {
-        setMetric(metrics, metricId, values[field], "MSD");
+        const rating = sevenKeys ? sevenKeySkills?.[field.toLowerCase()] : values[field];
+        setOptionalMetric(metrics, metricId, rating ?? null, "MSD");
+    }
+    for (const axis of ["chordstream", "bracket", "jack", "delay", "ln"]) {
+        setOptionalMetric(metrics, "skills." + axis, sevenKeys ? sevenKeySkills?.[axis] ?? null : null, "MSD");
     }
 
     setMetric(metrics, "interlude.star", result.interludeStar, "SR");

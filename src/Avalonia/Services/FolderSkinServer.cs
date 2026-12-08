@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -61,7 +62,9 @@ internal sealed class FolderSkinServer : IAsyncDisposable
         }
 
         var relative = path[_prefix.Length..];
-        string? file = FolderSkins.FindFile(Skin.DirectoryPath, relative);
+        string? file = relative == ".mania-skin-diagnostics.js"
+            ? FolderSkins.FindFile(_shared, "skin-diagnostics.js")
+            : FolderSkins.FindFile(Skin.DirectoryPath, relative);
         if (file is null && (relative is "skin-api.js" or "skin-input.js" || relative.StartsWith("dan-images/", StringComparison.Ordinal)))
         {
             file = FolderSkins.FindFile(_shared, relative);
@@ -74,6 +77,16 @@ internal sealed class FolderSkinServer : IAsyncDisposable
 
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (relative == "index.html")
+        {
+            var html = await File.ReadAllTextAsync(file, context.RequestAborted).ConfigureAwait(false);
+            // Preserve the doctype and explicit head before installing the first script.
+            var prefix = Regex.Match(html, @"\A(?:\s+|<!--.*?-->|<!doctype\s+[^>]*>|<html\b[^>]*>|<head\b[^>]*>)*",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            var instrumented = html.Insert(prefix.Length, "<script src=\".mania-skin-diagnostics.js\"></script>");
+            await Results.Content(instrumented, "text/html; charset=utf-8").ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
         var type = _contentTypes.TryGetContentType(file, out var mime) ? mime : "application/octet-stream";
         await Results.File(file, type, enableRangeProcessing: true).ExecuteAsync(context).ConfigureAwait(false);
     }

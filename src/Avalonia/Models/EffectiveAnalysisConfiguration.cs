@@ -26,7 +26,12 @@ public sealed record EffectiveAnalysisConfiguration
         "skills.stamina",
         "skills.jackspeed",
         "skills.chordjack",
-        "skills.technical"
+        "skills.technical",
+        "skills.chordstream",
+        "skills.bracket",
+        "skills.jack",
+        "skills.delay",
+        "skills.ln"
     ];
 
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
@@ -138,11 +143,13 @@ public sealed record EffectiveAnalysisConfiguration
         bindings.Add(rcNumericBinding);
         bindings.Add(lnPercentBinding);
         bindings.Add(lnLabelBinding);
+        bindings.Add(new EffectiveWidgetBinding("difficulty.keys", [new SourceMetricCandidate(source.SourceId, "difficulty.keys")]));
+        bindings.Add(new EffectiveWidgetBinding("difficulty.msdProvider", [new SourceMetricCandidate(source.SourceId, "difficulty.msdProvider")], allowsNull: true));
         foreach (string metricId in _defaultSkillMetricIds)
         {
             bindings.Add(new EffectiveWidgetBinding(
                 metricId,
-                ImmutableArray.Create(new SourceMetricCandidate("headless-primary", metricId))));
+                ImmutableArray.Create(new SourceMetricCandidate("headless-primary", metricId)), allowsNull: true));
         }
         return new EffectiveWidgetSpec(
             "headless-overlay",
@@ -165,6 +172,18 @@ public sealed record EffectiveAnalysisConfiguration
 
         var sourceId = widget.Sources[0].SourceId;
         var bindings = widget.Bindings.ToBuilder();
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            var binding = bindings[i];
+            if (!binding.AllowsNull && _defaultSkillMetricIds.Contains(binding.TargetMetricId))
+            {
+                bindings[i] = new EffectiveWidgetBinding(binding.TargetMetricId, binding.Candidates, allowsNull: true);
+            }
+        }
+        AppendGeneratedBindingIfMissing(bindings,
+            new EffectiveWidgetBinding("difficulty.keys", [new SourceMetricCandidate(sourceId, "difficulty.keys")]));
+        AppendGeneratedBindingIfMissing(bindings,
+            new EffectiveWidgetBinding("difficulty.msdProvider", [new SourceMetricCandidate(sourceId, "difficulty.msdProvider")], allowsNull: true));
         AppendGeneratedBindingIfMissing(
             bindings,
             new EffectiveWidgetBinding(
@@ -217,7 +236,7 @@ public sealed record EffectiveAnalysisConfiguration
                 bindings,
                 new EffectiveWidgetBinding(
                     metricId,
-                    [new SourceMetricCandidate(sourceId, metricId)]));
+                    [new SourceMetricCandidate(sourceId, metricId)], allowsNull: true));
         }
         return new EffectiveWidgetSpec(widget.WidgetId, widget.Sources, bindings);
     }
@@ -230,8 +249,8 @@ public sealed record EffectiveAnalysisConfiguration
             return false;
         }
 
-        if (binding.AllowsNull
-            && binding.TargetMetricId is not ("difficulty.timeline"
+        if (binding.AllowsNull && !_defaultSkillMetricIds.Contains(binding.TargetMetricId)
+            && binding.TargetMetricId is not ("difficulty.msdProvider" or "difficulty.timeline"
                 or "difficulty.rice.timeline"
                 or "difficulty.ln.timeline"))
         {
@@ -240,7 +259,7 @@ public sealed record EffectiveAnalysisConfiguration
 
         return binding.TargetMetricId switch
         {
-            "difficulty.star" or "difficulty.timeline" or "difficulty.rice.timeline" or "difficulty.ln.timeline" or "difficulty.label" or "dan.rc.label" or "dan.rc.numeric" or "dan.ln.label"
+            "difficulty.keys" or "difficulty.msdProvider" or "difficulty.star" or "difficulty.timeline" or "difficulty.rice.timeline" or "difficulty.ln.timeline" or "difficulty.label" or "dan.rc.label" or "dan.rc.numeric" or "dan.ln.label"
                 => binding.Candidates.Length == 1
                     && string.Equals(binding.Candidates[0].MetricId, binding.TargetMetricId, StringComparison.OrdinalIgnoreCase),
             "difficulty.lnPercent" => binding.Candidates.All(candidate =>

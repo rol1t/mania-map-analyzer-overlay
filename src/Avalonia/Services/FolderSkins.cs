@@ -1,6 +1,6 @@
 ﻿namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
-internal sealed record FolderSkin(string Name, string DirectoryPath, global::Avalonia.Size? InitialSize = null)
+internal sealed record FolderSkin(string Name, string DirectoryPath, global::Avalonia.Size? InitialSize = null, bool IsBuiltIn = false)
 {
     internal string Id => FolderSkins.Prefix + Name;
 }

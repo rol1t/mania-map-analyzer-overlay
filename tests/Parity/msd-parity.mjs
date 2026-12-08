@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { calculatePlay } from "../../assets/analyzer-engines/mania-map-analyser/lazer-play.mjs";
 import { createConfigureRequest, createAnalyzeRequest } from "../../assets/analyzer-engines/mania-map-analyser/protocol.mjs";
@@ -52,3 +53,32 @@ for (const fixture of cases) {
     assert.equal(play.usedReplay, fixture.usedReplay, label);
     console.log(label + " passed (chart " + fixture.chartMsd + ", play " + play.msd.toFixed(5) + ")");
 }
+
+// Exercise the worker's Etterna converter and Prism asset on the same seven
+// columns as an osu!mania chart. Node's fetch cannot open local file URLs.
+const wasmUrl = new URL("../../assets/analyzer-engines/mania-map-analyser/prism-7k.wasm", import.meta.url);
+const originalFetch = globalThis.fetch;
+globalThis.fetch = (url, ...args) => String(url) === wasmUrl.href
+    ? readFile(wasmUrl).then(bytes => new Response(bytes))
+    : originalFetch(url, ...args);
+const steps = Array.from({ length: 128 }, (_, i) => i % 7);
+const measures = Array.from({ length: 16 }, (_, i) => steps.slice(i * 8, i * 8 + 8)
+    .map(column => "0".repeat(column) + "1" + "0".repeat(6 - column)).join("\n")).join("\n,\n");
+const sm = "#TITLE:Fixture;\n#BPMS:0=150;\n#NOTES:\nkb7-single:\n:\nChallenge:\n10:\n0,0,0,0,0:\n" + measures + "\n;\n";
+const osu = "osu file format v14\n[General]\nMode:3\n[Difficulty]\nCircleSize:7\nOverallDifficulty:9\n"
+    + "[TimingPoints]\n0,400,4,1,0,0,1,0\n[HitObjects]\n"
+    + steps.map((column, i) => Math.floor((column + 0.5) * 512 / 7) + ",192," + i * 200 + ",1,0,0:0:0:0:").join("\n");
+async function chartMetrics(rawText, options) {
+    const response = await request(createAnalyzeRequest({ rawText, rate: 1.2, requestedAlgorithm: "Sunny", options }));
+    return response.analysis.metrics;
+}
+const direct = await chartMetrics(osu, {});
+const converted = await chartMetrics(sm, { etternaChartDifficulty: "Challenge" });
+assert.equal(converted["difficulty.keys"].value, 7);
+assert.equal(converted["difficulty.msdProvider"].value, "Prism 0.26");
+for (const axis of ["overall", "chordstream", "bracket", "jack", "technical", "delay"]) {
+    const id = "skills." + axis;
+    check("Etterna 7K " + axis, converted[id].value, direct[id].value);
+}
+assert.equal(converted["skills.ln"].value, null);
+console.log("7K Etterna and osu!mania chart skills match at 1.2x");

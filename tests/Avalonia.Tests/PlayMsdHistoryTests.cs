@@ -8,6 +8,28 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
 public sealed class PlayMsdHistoryTests
 {
     [Fact]
+    public async Task FailedWriteKeepsLiveRatingAndCanBeRetried()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var directory = Path.Combine(temp.FullName, "history");
+            File.WriteAllText(directory, "blocks directory creation");
+            var history = new PlayMsdHistory(directory);
+            var chart = Chart("101", "map", 1, DateTimeOffset.UtcNow, 0.99);
+            var (live, stored) = await history.ApplyResultAsync(chart, Analysis(17), default);
+            Assert.Equal(PlaySaveStatus.WriteFailed, stored);
+            Assert.Equal(17, live.Difficulty.PerformanceMsd);
+            File.Delete(directory);
+            Assert.Equal(PlaySaveStatus.Stored, (await history.ApplyResultAsync(chart, live, default)).Status);
+        }
+        finally
+        {
+            temp.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task RestoresMostRecentRatedPlayAfterRestartAndIgnoresUnratedOrOlderPlays()
     {
         var directory = Directory.CreateTempSubdirectory("overlay-play-msd-test-");

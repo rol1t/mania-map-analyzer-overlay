@@ -5,18 +5,19 @@ using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Etterna;
 
-internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatmapSource, IAsyncDisposable
+internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu, string? etternaRoot = null) : ITosuBeatmapSource, IAsyncDisposable
 {
     private static readonly Uri _endpoint = new("ws://127.0.0.1:24061/ws");
     private const int MaximumFrameBytes = 16 * 1024 * 1024;
     private readonly CancellationTokenSource _shutdown = new();
-    private readonly string? _etternaRoot = Environment.GetEnvironmentVariable("MMA_ETTERNA_ROOT");
+    private readonly string? _etternaRoot = etternaRoot ?? Environment.GetEnvironmentVariable("MMA_ETTERNA_ROOT");
     private TosuBeatmapSnapshot? _current;
     private bool _playing;
     private bool _showingResult;
@@ -28,14 +29,23 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatm
 
     public async Task<TosuBeatmapSnapshot> GetCurrentAsync(CancellationToken cancellationToken = default)
     {
+        if (_etternaRoot is not null && Path.IsPathFullyQualified(_etternaRoot))
+        {
+            await ImportPendingAsync(Path.Combine(_etternaRoot, "Save"), cancellationToken).ConfigureAwait(false);
+        }
         if (Current is not { } etterna)
         {
             return await tosu.GetCurrentAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var result = await ReadResultAsync(etterna, cancellationToken).ConfigureAwait(false);
-        Volatile.Write(ref _showingResult, result.FinalMsd is not null);
-        return result;
+        var live = await ReadResultAsync(etterna, "ManiaOverlayResult.txt", true, cancellationToken).ConfigureAwait(false);
+        Volatile.Write(ref _showingResult, live.FinalMsd is not null);
+        if (live.FinalMsd is not null || etterna.EtternaResultKey is null)
+        {
+            return live;
+        }
+        return await ReadResultAsync(etterna, $"ManiaOverlayLast-{etterna.EtternaResultKey}.txt", false, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public JsonElement? ReadGameplay()
@@ -202,6 +212,7 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatm
             rateValue.ValueKind == JsonValueKind.String ? rateValue.GetString() ?? string.Empty : string.Empty;
         var rate = TryNumber(rateText, out var speed) && speed > 0 ? speed : 1;
         var identity = ReadString(payload, "identity");
+        var version = ReadString(metadata, "version");
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity + "\n" + difficulty + "\n" + raw)));
         return new TosuBeatmapSnapshot(
             new BeatmapIdentity("etterna-" + hash[..16], hash),
@@ -210,34 +221,88 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatm
             {
                 Artist = ReadString(metadata, "artist"),
                 Title = ReadString(metadata, "title"),
-                Version = ReadString(metadata, "version"),
+                Version = version,
                 Mode = "mania"
             },
             rate,
             ImmutableArray<string>.Empty,
             DateTimeOffset.UtcNow)
         {
-            EtternaDifficulty = difficulty
+            EtternaDifficulty = difficulty,
+            EtternaResultKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw))) + "-" +
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(version)))
         };
     }
 
-    private async Task<TosuBeatmapSnapshot> ReadResultAsync(TosuBeatmapSnapshot chart, CancellationToken cancellationToken)
+    private static async Task ImportPendingAsync(string save, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(save))
+        {
+            return;
+        }
+        try
+        {
+            var pending = Directory.GetFiles(save, "ManiaOverlayPending-*.txt");
+            if (pending.Length == 0)
+            {
+                return;
+            }
+            // Only one reader may compare/replace a chart's last play at a time.
+            using var gate = new FileStream(Path.Combine(save, "ManiaOverlayImport.lock"), FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None);
+            foreach (var path in pending)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var file = new FileInfo(path);
+                if (!file.Exists || file.Length is <= 0 or > 4096)
+                {
+                    continue;
+                }
+                var lines = await File.ReadAllLinesAsync(path, cancellationToken).ConfigureAwait(false);
+                if (lines.Length != 8 || !Regex.IsMatch(lines[6], @"\A[0-9A-F]{64}-[0-9A-F]{64}\z") ||
+                    file.Name != $"ManiaOverlayPending-{lines[7]}.txt" ||
+                    !TryNumber(lines[3], out var rate) || rate <= 0 ||
+                    !TryNumber(lines[4], out var accuracy) || accuracy is <= 0 or > 1 ||
+                    !TryNumber(lines[5], out var rating) || rating <= 0)
+                {
+                    continue;
+                }
+
+                var last = new FileInfo(Path.Combine(save, $"ManiaOverlayLast-{lines[6]}.txt"));
+                if (last.Exists && last.LastWriteTimeUtc > file.LastWriteTimeUtc)
+                {
+                    File.Delete(path);
+                }
+                else
+                {
+                    // Same-volume rename acknowledges this play only after it is durable.
+                    File.Move(path, last.FullName, overwrite: true);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.Debug("Importing pending Etterna plays", exception.Message);
+        }
+    }
+
+    private async Task<TosuBeatmapSnapshot> ReadResultAsync(TosuBeatmapSnapshot chart, string name, bool live, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_etternaRoot) || !Path.IsPathFullyQualified(_etternaRoot))
         {
             return chart;
         }
 
-        var file = new FileInfo(Path.Combine(_etternaRoot, "Save", "ManiaOverlayResult.txt"));
+        var file = new FileInfo(Path.Combine(_etternaRoot, "Save", name));
         try
         {
-            if (!file.Exists || file.Length is <= 0 or > 4096 || file.LastWriteTimeUtc < chart.CapturedAt.UtcDateTime.AddSeconds(-3))
+            if (!file.Exists || file.Length is <= 0 or > 4096 || live && file.LastWriteTimeUtc < chart.CapturedAt.UtcDateTime.AddSeconds(-3))
             {
                 return chart;
             }
 
             var lines = await File.ReadAllLinesAsync(file.FullName, cancellationToken).ConfigureAwait(false);
-            return ApplyResult(chart, lines);
+            return ApplyResult(chart, lines, live, file.LastWriteTimeUtc);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -246,10 +311,11 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatm
         }
     }
 
-    internal static TosuBeatmapSnapshot ApplyResult(TosuBeatmapSnapshot chart, string[] lines)
+    internal static TosuBeatmapSnapshot ApplyResult(TosuBeatmapSnapshot chart, string[] lines, bool live = true, DateTimeOffset? playedAt = null)
     {
-        if (lines.Length != 6 || lines[0] != chart.Metadata.Title || lines[1] != chart.Metadata.Artist ||
-            lines[2] != chart.EtternaDifficulty || !TryNumber(lines[3], out var rate) || Math.Abs(rate - chart.Rate) > 0.0001 ||
+        if (lines.Length is not (6 or 7 or 8) || lines.Length >= 7 && lines[6] != chart.EtternaResultKey ||
+            lines[0] != chart.Metadata.Title || lines[1] != chart.Metadata.Artist ||
+            lines[2] != chart.EtternaDifficulty || !TryNumber(lines[3], out var rate) || rate <= 0 || live && Math.Abs(rate - chart.Rate) > 0.0001 ||
             !TryNumber(lines[4], out var accuracy) || accuracy is <= 0 or > 1 ||
             !TryNumber(lines[5], out var rating) || rating <= 0)
         {
@@ -259,6 +325,8 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu) : ITosuBeatm
         return chart with
         {
             FinalAccuracy = accuracy,
+            FinalPlayedAt = playedAt,
+            FinalRate = rate,
             FinalMsd = rating
         };
     }

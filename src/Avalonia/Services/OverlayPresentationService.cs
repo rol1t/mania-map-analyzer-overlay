@@ -45,12 +45,14 @@ public sealed class OverlayPresentationService
         Build(new LauncherSettings(), false, 0, null, true, string.Empty);
 
     internal PresentationScripts BuildFolderSkin(LauncherSettings settings, FolderSkin skin, Uri url, bool overlayMode,
-        long layoutId, Size? viewportLimit, bool useManiaTracker)
+        long layoutId, Size? viewportLimit, bool useManiaTracker, string mountId)
     {
         var scalePercent = Math.Clamp(settings.OverlayScalePercent, 50, 180);
         var options = JsonSerializer.Serialize(new
         {
             name = skin.Name,
+            requireFirstRender = skin.IsBuiltIn,
+            mountId,
             width = skin.InitialSize?.Width ?? 480,
             height = skin.InitialSize?.Height ?? 260,
             url = url.AbsoluteUri,

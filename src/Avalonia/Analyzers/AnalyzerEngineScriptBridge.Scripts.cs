@@ -20,6 +20,11 @@ public sealed partial class AnalyzerEngineScriptBridge
         RegexOptions.Multiline | RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    private static readonly Regex _relativeWasmUrl = new(
+        """\bnew\s+URL\(\s*(?<quote>["'])(?<path>\.{1,2}/[^"'\r\n]+\.wasm)\k<quote>\s*,\s*import\.meta\.url\s*\)""",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     private string BuildBootstrapScript(string sessionId)
     {
         var manifest = _package.Manifest!;
@@ -81,11 +86,13 @@ public sealed partial class AnalyzerEngineScriptBridge
         if (loading.has(path)) throw new Error(`Circular analyzer module import: ${path}`);
         loading.add(path);
         const module = modules[path];
-        let source = module.source;
+        let source = module.isWasm
+            ? Uint8Array.from(atob(module.source), character => character.charCodeAt(0))
+            : module.source;
         for (const dependency of module.imports) {
             source = source.slice(0, dependency.start) + createModuleUrl(dependency.path) + source.slice(dependency.end);
         }
-        const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+        const url = URL.createObjectURL(new Blob([source], { type: module.isWasm ? "application/wasm" : "text/javascript" }));
         moduleUrls.set(path, url);
         loading.delete(path);
         return url;
@@ -239,13 +246,20 @@ public sealed partial class AnalyzerEngineScriptBridge
                 return key;
             }
 
-            var source = File.ReadAllText(fullPath);
             var imports = new List<BootstrapImport>();
+            if (Path.GetExtension(key).Equals(".wasm", StringComparison.OrdinalIgnoreCase))
+            {
+                modules.Add(key, new BootstrapModule(Convert.ToBase64String(File.ReadAllBytes(fullPath)), imports, IsWasm: true));
+                return key;
+            }
+
+            var source = File.ReadAllText(fullPath);
             modules.Add(key, new BootstrapModule(source, imports));
 
             // Blob module URLs have no directory for relative imports. Include the full
             // package graph and rewrite the original offsets from right to left.
-            foreach (var match in _relativeModuleImport.Matches(source).Reverse())
+            var dependencies = _relativeModuleImport.Matches(source).Concat(_relativeWasmUrl.Matches(source));
+            foreach (var match in dependencies.OrderByDescending(match => match.Index))
             {
                 var specifier = match.Groups["path"];
                 var dependencyPath = Path.GetFullPath(specifier.Value, Path.GetDirectoryName(fullPath)!);
@@ -257,7 +271,7 @@ public sealed partial class AnalyzerEngineScriptBridge
         }
     }
 
-    private sealed record BootstrapModule(string Source, List<BootstrapImport> Imports);
+    private sealed record BootstrapModule(string Source, List<BootstrapImport> Imports, bool IsWasm = false);
 
     private sealed record BootstrapImport(int Start, int End, string Path);
 

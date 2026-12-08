@@ -187,6 +187,7 @@ internal sealed partial class ManiaTrackerChartRatings : IDisposable
 
     internal static Rating? ParseRating(JsonElement chart, double rate)
     {
+        var sevenKeys = Number(Property(chart, "keyCount")) == 7;
         if (rate != 1)
         {
             var rates = Property(chart, "rates");
@@ -224,7 +225,7 @@ internal sealed partial class ManiaTrackerChartRatings : IDisposable
         List<RankEstimate> ranks = [];
         AddRank(Property(chart, "dan"), true, ranks);
         AddRank(Property(chart, "secondaryDan"), false, ranks);
-        return new Rating(skills, ranks);
+        return new Rating(sevenKeys ? SevenKeySkills.Select(skills, trackerSlots: true) : skills, ranks);
     }
 
     private static void AddRank(JsonElement rank, bool primary, List<RankEstimate> ranks)

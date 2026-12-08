@@ -12,6 +12,11 @@ using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
+internal enum PlaySaveStatus
+{
+    Unrated, Superseded, Stored, WriteFailed
+}
+
 internal sealed class PlayMsdHistory(string directory)
 {
     private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
@@ -22,6 +27,12 @@ internal sealed class PlayMsdHistory(string directory)
         TosuBeatmapSnapshot beatmap,
         AnalysisSnapshot analysis,
         CancellationToken cancellationToken)
+    {
+        return (await ApplyResultAsync(beatmap, analysis, cancellationToken).ConfigureAwait(false)).Snapshot;
+    }
+
+    internal async Task<(AnalysisSnapshot Snapshot, PlaySaveStatus Status)> ApplyResultAsync(
+        TosuBeatmapSnapshot beatmap, AnalysisSnapshot analysis, CancellationToken cancellationToken)
     {
         var path = GetPath(beatmap);
         var saved = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
@@ -41,20 +52,22 @@ internal sealed class PlayMsdHistory(string directory)
 
         if (beatmap.FinalAccuracy is double accuracy && difficulty.PerformanceMsd is double msd)
         {
-            var result = new PlayResult(msd, accuracy, beatmap.Rate, difficulty.PerformanceProvider,
-                beatmap.CapturedAt, difficulty.PerformanceDan, difficulty.PerformanceAccuracyTimeline);
+            var result = new PlayResult(msd, accuracy, beatmap.FinalRate ?? beatmap.Rate, difficulty.PerformanceProvider,
+                beatmap.FinalPlayedAt ?? beatmap.CapturedAt, difficulty.PerformanceDan, difficulty.PerformanceAccuracyTimeline);
             if (IsValid(result) && (saved is null || result.CapturedAt >= saved.CapturedAt))
             {
                 if (result != saved)
                 {
-                    await SaveAsync(path, result, cancellationToken).ConfigureAwait(false);
+                    var stored = await SaveAsync(path, result, cancellationToken).ConfigureAwait(false);
+                    return (analysis, stored ? PlaySaveStatus.Stored : PlaySaveStatus.WriteFailed);
                 }
 
-                return analysis;
+                return (analysis, PlaySaveStatus.Stored);
             }
         }
 
-        return ApplySaved(analysis, saved);
+        return (ApplySaved(analysis, saved), saved is not null && beatmap.FinalAccuracy is not null
+            ? PlaySaveStatus.Superseded : PlaySaveStatus.Unrated);
     }
 
     internal async Task<AnalysisSnapshot> ApplySavedOsuAsync(int id, AnalysisSnapshot analysis, CancellationToken cancellationToken)
@@ -127,7 +140,7 @@ internal sealed class PlayMsdHistory(string directory)
         return null;
     }
 
-    private async Task SaveAsync(string path, PlayResult result, CancellationToken cancellationToken)
+    private async Task<bool> SaveAsync(string path, PlayResult result, CancellationToken cancellationToken)
     {
         var temporary = $"{path}.tmp-{Guid.NewGuid():N}";
         try
@@ -136,10 +149,12 @@ internal sealed class PlayMsdHistory(string directory)
             await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(result, _jsonOptions), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, path, overwrite: true);
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             AppLogger.Error("Saving play MSD", exception);
+            return false;
         }
         finally
         {

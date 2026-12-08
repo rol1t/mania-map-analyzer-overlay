@@ -7,6 +7,25 @@ internal sealed class FolderSkinPresentation(OverlayPresentationService presenta
 {
     private FolderSkinServer? _server;
     private bool _disposed;
+    private string _mountId = string.Empty;
+    private TaskCompletionSource<bool> _mounted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task<bool> Ready => _mounted.Task;
+
+    internal bool AcceptStatus(string message)
+    {
+        if (message == "overlay:skin-ready:" + _mountId)
+        {
+            _mounted.TrySetResult(true);
+            return true;
+        }
+        if (message == "overlay:skin-failed:" + _mountId)
+        {
+            _mounted.TrySetResult(false);
+            return true;
+        }
+        return false;
+    }
+
     internal Size InitialSize => _server?.Skin.InitialSize ?? new Size(480, 260);
     internal bool IsSkinFrame(Uri? request) =>
         request is { IsAbsoluteUri: true } && _server is { } server && server.IndexUrl.GetLeftPart(UriPartial.Authority) == request.GetLeftPart(UriPartial.Authority);
@@ -37,7 +56,9 @@ internal sealed class FolderSkinPresentation(OverlayPresentationService presenta
             }
             _server = server;
         }
-        return presentation.BuildFolderSkin(settings, selected, _server.IndexUrl, overlayMode, layoutId, limit, useManiaTracker);
+        _mountId = Guid.NewGuid().ToString("N");
+        _mounted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        return presentation.BuildFolderSkin(settings, selected, _server.IndexUrl, overlayMode, layoutId, limit, useManiaTracker, _mountId);
     }
 
     public ValueTask DisposeAsync()

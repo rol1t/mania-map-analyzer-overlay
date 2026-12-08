@@ -579,6 +579,28 @@ public sealed class DanSnapshotTests
         Assert.Equal("Reform ...", snapshot.Ranks.Single(rank => rank.SystemId == "rc-dan").Value);
     }
 
+    [Fact]
+    public void SevenKeySnapshotExposesRatedPrismAxesIncludingZero()
+    {
+        var beatmap = new TosuBeatmapSnapshot(new BeatmapIdentity("local", "hash"), "[HitObjects]\n",
+            new TosuBeatmapMetadata(), 1, [], DateTimeOffset.UtcNow);
+        var composed = new ComposedWidgetSnapshot("headless-overlay", AnalysisOutcome.Success,
+            [
+                Metric("difficulty.keys", 7), Metric("difficulty.msdProvider", "Prism 0.26"),
+                Metric("skills.delay", 0), Metric("skills.overall", 21), Metric("skills.stream", 44),
+                Metric("skills.bracket", 19), Metric("skills.ln", null!)
+            ], []);
+        var snapshot = HeadlessSnapshotConverter.FromComposed(beatmap, null, composed);
+        Assert.Equal("Prism 0.26", snapshot.Difficulty.MsdProvider);
+        Assert.Equal(new[] { "Overall", "Bracket", "Delay" }, snapshot.Skills.Select(skill => skill.Label));
+        Assert.Equal(0, snapshot.Skills[^1].Value);
+        var widget = Assert.Single(EffectiveAnalysisConfigurationStore.CreateDefault().Widgets);
+        foreach (var axis in new[] { "chordstream", "bracket", "jack", "technical", "delay", "ln", "stream" })
+        {
+            Assert.True(Assert.Single(widget.Bindings, binding => binding.TargetMetricId == "skills." + axis).AllowsNull);
+        }
+    }
+
     private static ResolvedSemanticMetric Metric(
         string id,
         object value,

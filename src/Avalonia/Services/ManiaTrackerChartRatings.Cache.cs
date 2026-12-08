@@ -40,6 +40,20 @@ internal sealed partial class ManiaTrackerChartRatings
                     .ConfigureAwait(false);
                 if (entry is { Result.Rating: { Skills: { Count: > 0 }, Ranks: not null } } && entry.ExpiresAt > now)
                 {
+                    if (entry.Result is { Keys: 7, Rating: { } rating })
+                    {
+                        var migrated = rating with
+                        {
+                            Skills = SevenKeySkills.Select(rating.Skills, trackerSlots: true)
+                        };
+                        entry = entry with
+                        {
+                            Result = entry.Result with
+                            {
+                                Rating = migrated
+                            }
+                        };
+                    }
                     Remember(lookup, entry);
                     return entry.Result;
                 }

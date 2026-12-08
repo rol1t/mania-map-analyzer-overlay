@@ -52,6 +52,19 @@ public sealed record TosuBeatmapSnapshot
         get; init;
     }
 
+    internal string? EtternaResultKey
+    {
+        get; init;
+    }
+    internal DateTimeOffset? FinalPlayedAt
+    {
+        get; init;
+    }
+    internal double? FinalRate
+    {
+        get; init;
+    }
+
     public double? FinalMsd
     {
         get; init;

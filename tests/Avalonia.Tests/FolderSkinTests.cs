@@ -120,7 +120,8 @@ public sealed class FolderSkinTests
             Assert.Null(FolderSkins.FindFile(folder.FullName, "../shared/private.txt"));
             await using var server = await FolderSkinServer.StartAsync(skin, shared.FullName, default);
             using var client = new HttpClient { BaseAddress = server.IndexUrl };
-            Assert.Equal("<main>ready</main>", await client.GetStringAsync("index.html"));
+            var html = await client.GetStringAsync("index.html");
+            Assert.StartsWith("<script src=\".mania-skin-diagnostics.js\"></script><main>ready</main>", html, StringComparison.Ordinal);
             using var module = await client.GetAsync("js/мой файл.mjs");
             Assert.Equal("text/javascript", module.Content.Headers.ContentType?.MediaType);
             Assert.Equal("export default 42", await module.Content.ReadAsStringAsync());

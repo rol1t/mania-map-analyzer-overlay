@@ -552,4 +552,16 @@ for (const layout of ["overlay-layout-companella", "overlay-layout-mania-tracker
   assert.equal(scoreNodes.get("overlay-summary-ln-dan-value").textContent, "");
   documentClasses.delete(layout);
 }
+const localFrame = { producer: "native", realtime: {}, beatmapId: "-1", beatmap: { id: "-1", title: "A" } };
+publishViewState({ ...localFrame, version: nextVersion++, beatmapGeneration: 50,
+  skills: [{ id: "skills.overall", value: 25 }], ranks: [{ systemId: "rc-dan", value: "8" }], difficulty: { starRating: 6 } });
+for (const title of ["B", "B"]) {
+  publishViewState({ ...localFrame, version: nextVersion++, beatmapGeneration: nextVersion,
+    beatmap: { id: "-1", title }, analysisPending: true });
+  const current = window.__overlayLatestAnalysisSnapshot;
+  assert.equal(current.beatmap.title, title);
+  assert.equal(current.skills.length, 0);
+  assert.equal(current.ranks.length, 0);
+  assert.equal(current.difficulty.starRating, undefined);
+}
 console.log("renderer-native-precedence.test.js: all assertions passed");

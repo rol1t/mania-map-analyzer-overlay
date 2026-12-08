@@ -7,10 +7,11 @@
   function beatmapKey(snapshot) {
     const beatmap = snapshot && snapshot.beatmap || {};
     const id = String(beatmap.id || "").trim().toLowerCase();
-    if (id) return `id:${id}`;
+    if (id && id !== "-1" && id !== "0") return `id:${id}`;
+    if (beatmap.hash) return "hash:" + String(beatmap.hash).toLowerCase();
     const setId = String(beatmap.setId || "").trim().toLowerCase();
     const version = String(beatmap.version || "").trim().toLowerCase();
-    if (setId) return `set:${setId}|${version}`;
+    if (setId && setId !== "-1" && setId !== "0" && version) return `set:${setId}|${version}`;
     const values = [beatmap.artist, beatmap.title, beatmap.version]
       .map(function (value) { return String(value || "").trim().toLowerCase(); });
     return values.some(Boolean) ? values.join("|") : "";
@@ -19,10 +20,17 @@
   function positiveBeatmapKey(snapshot) {
     const beatmap = snapshot && snapshot.beatmap || {};
     const id = String(beatmap.id || "").trim().toLowerCase();
-    if (id) return `id:${id}`;
+    if (id && id !== "-1" && id !== "0") return `id:${id}`;
+    if (beatmap.hash) return "hash:" + String(beatmap.hash).toLowerCase();
     const setId = String(beatmap.setId || "").trim().toLowerCase();
     const version = String(beatmap.version || "").trim().toLowerCase();
-    return setId ? `set:${setId}|${version}` : "";
+    return setId && setId !== "-1" && setId !== "0" && version ? `set:${setId}|${version}` : "";
+  }
+
+  function generationChanged(a, b) {
+    const first = a?.beatmapGeneration ?? a?.extensions?.beatmapGeneration;
+    const second = b?.beatmapGeneration ?? b?.extensions?.beatmapGeneration;
+    return first != null && second != null && first !== second;
   }
 
   function rankHasValue(entry) {
@@ -81,7 +89,7 @@
       merged.starRating = previous.starRating;
       if (!hasText(current.starLabel) && hasText(previous.starLabel)) merged.starLabel = previous.starLabel;
     }
-    ["starLabel", "unit", "starRatingProvider", "starRatingAlgorithm", "lnPercent", "keys"].forEach(function (key) {
+    ["starLabel", "unit", "starRatingProvider", "starRatingAlgorithm", "msdProvider", "lnPercent", "keys"].forEach(function (key) {
       const value = current[key];
       if ((value == null || (typeof value === "string" && value.trim() === "")) && previous[key] != null) {
         merged[key] = previous[key];
@@ -162,7 +170,7 @@
     // Presentation metadata is safe to carry only across the same positive
     // beatmap identity. A native frame for another map must start a clean
     // presentation even when the old browser document is still alive.
-    if (!nativeKey || !previousKey || nativeKey !== previousKey) return nativeSnapshot;
+    if (!nativeKey || nativeKey !== previousKey || generationChanged(nativeSnapshot, previousSnapshot)) return nativeSnapshot;
 
     const merged = Object.assign({}, nativeSnapshot);
     merged.beatmap = mergeBeatmap(previousSnapshot.beatmap, nativeSnapshot.beatmap);
@@ -211,7 +219,8 @@
     // presentation metadata learned by the browser adapter for that same map
     // (especially the background URL), but never carry it across a map
     // transition.
-    const beatmap = producer !== "mania-tracker" && currentBeatmapKey && currentBeatmapKey === previousBeatmapKey
+    const beatmap = producer !== "mania-tracker" && !generationChanged(viewState, previousSnapshot)
+      && currentBeatmapKey && currentBeatmapKey === previousBeatmapKey
       ? mergeBeatmap(previousBeatmap, currentBeatmap)
       : currentBeatmap;
     // System.Text.Json serializes the domain enum numerically in the
@@ -257,8 +266,6 @@
       let currentKey = beatmapKey(snapshot);
       const nativePositiveKey = positiveBeatmapKey(nativeSnapshot);
       const currentPositiveKey = positiveBeatmapKey(snapshot);
-      const nativeId = String(nativeSnapshot.beatmap && nativeSnapshot.beatmap.id || "").trim().toLowerCase();
-      const currentId = String(snapshot.beatmap && snapshot.beatmap.id || "").trim().toLowerCase();
       const nativeSession = String(nativeSnapshot.pauseCoach.sessionId || "").trim();
       const currentSession = String(snapshot.pauseCoach && snapshot.pauseCoach.sessionId || "").trim();
       const nativeProducer = realtimeProducer(nativeSnapshot);
@@ -319,8 +326,12 @@
           gameplay: nativeSnapshot.gameplay || snapshot.gameplay,
         });
         currentKey = beatmapKey(snapshot);
-      } else if ((nativeKey && currentKey && nativeKey === currentKey) ||
-                 (nativeId && currentId && nativeId === currentId)) {
+      } else if (currentProducer === "browser" && nativeSnapshot.extensions?.analysisPending &&
+                 nativeKey === currentKey && nativeKey.startsWith("id:local-")) {
+        // The browser DOM may still contain the previous local chart's ratings
+        // even after its websocket has received the new chart ID.
+        snapshot = { ...nativeSnapshot, beatmap: mergeBeatmap(nativeSnapshot.beatmap, snapshot.beatmap) };
+      } else if (nativeKey && nativeKey === currentKey && !generationChanged(nativeSnapshot, snapshot)) {
         // Keep browser metadata, but retain the native rolling-window values
         // until the collector confirms a new map/attempt. This makes preview
         // and overlay presentation deterministic even though both producers
@@ -352,7 +363,7 @@
     // adapter still owns the live identity. Preserve live blocks during that
     // short gap; only discard them when both snapshots identify different
     // maps.
-    if (!previous || (previousKey && currentKey && previousKey !== currentKey)) {
+    if (!previous || generationChanged(previous, snapshot) || (previousKey && currentKey && previousKey !== currentKey)) {
       return snapshot;
     }
 

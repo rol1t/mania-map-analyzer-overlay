@@ -11,6 +11,29 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
 public sealed class TosuBeatmapSourceTests
 {
     [Theory]
+    [InlineData("-1")]
+    [InlineData("0")]
+    public async Task ReusesOnlyTheSameLocalRevisionWhileKeepingRateLive(string id)
+    {
+        var first = CreatePayload(id, "A", "-1", "menu");
+        var modified = CreatePayload(id, "A", "-1", "play");
+        var second = CreatePayload(id, "B", "-1", "menu");
+        var handler = new RecordingHandler(JsonResponse(first), TextResponse("first"), JsonResponse(first),
+            JsonResponse(modified), JsonResponse(second), TextResponse("second"), JsonResponse(second));
+        using var client = new HttpClient(handler);
+        var source = new TosuBeatmapSource(client, new Uri("http://localhost:24050"));
+        var a = await source.GetCurrentAsync();
+        var same = await source.GetCurrentAsync();
+        var b = await source.GetCurrentAsync();
+        Assert.Equal("local-a", a.Identity.Id);
+        Assert.Equal(a.RawBeatmap, same.RawBeatmap);
+        Assert.NotEqual(a.Rate, same.Rate);
+        Assert.Equal("local-b", b.Identity.Id);
+        Assert.Equal("second", b.RawBeatmap);
+        Assert.Equal(2, handler.RequestedPaths.Count(path => path == "/files/beatmap/file"));
+    }
+
+    [Theory]
     [InlineData("results", 97.25, false, 0.9725)]
     [InlineData("results", 0.9725, false, 0.9725)]
     [InlineData("results", 99, true, null)]

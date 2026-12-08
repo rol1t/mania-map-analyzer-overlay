@@ -62,7 +62,10 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         AssertImport("runtime.mjs", "./protocol.mjs", "protocol.mjs");
         AssertImport("worker.mjs", "./score/rating.mjs", "score/rating.mjs");
         AssertImport("score/rating.mjs", "../coefficients.mjs", "coefficients.mjs");
-        Assert.Empty(graph.GetProperty("coefficients.mjs").GetProperty("imports").EnumerateArray());
+        AssertImport("coefficients.mjs", "./score/chart.wasm", "score/chart.wasm");
+        var wasm = graph.GetProperty("score/chart.wasm");
+        Assert.True(wasm.GetProperty("isWasm").GetBoolean());
+        Assert.Equal(new byte[] { 0, 97, 115, 109, 1, 0, 0, 0 }, Convert.FromBase64String(wasm.GetProperty("source").GetString()!));
         _host.Publish(ReadyMessage());
 
         var requestScript = await _host.WaitForScriptAsync();
@@ -294,7 +297,8 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(packageDirectory, "protocol.mjs"), "export const protocol = 'test'");
         File.WriteAllText(Path.Combine(packageDirectory, "worker.mjs"), "import {\n    score\n} from \"./score/rating.mjs\"");
         File.WriteAllText(Path.Combine(packageDirectory, "score", "rating.mjs"), "export { score } from '../coefficients.mjs'");
-        File.WriteAllText(Path.Combine(packageDirectory, "coefficients.mjs"), "export const score = 1");
+        File.WriteAllText(Path.Combine(packageDirectory, "coefficients.mjs"), "export const score = new URL('./score/chart.wasm', import.meta.url)");
+        File.WriteAllBytes(Path.Combine(packageDirectory, "score", "chart.wasm"), [0, 97, 115, 109, 1, 0, 0, 0]);
         File.WriteAllText(Path.Combine(packageDirectory, "manifest.json"), """
             {
               "manifestSchemaVersion": 1,

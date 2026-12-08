@@ -50,7 +50,6 @@ internal sealed partial class LazerPlayRating(
         var timing = await TryReadReplayAsync(play, score, checksum, parsed, od, cancellationToken).ConfigureAwait(false);
         var msd = await calculate(new(raw, score.Accuracy, score.Judgements.ToArray(), score.Mods,
             parsed.KeyCount, holdRatio, od, score.Rate, timing?.Offsets), cancellationToken).ConfigureAwait(false);
-        _seen.Add(score.Id);
         if (msd is null)
         {
             return "tracker.score_unrated";
@@ -80,7 +79,16 @@ internal sealed partial class LazerPlayRating(
             FinalClient = "lazer",
             FinalAccuracyTimeline = timing?.Accuracy ?? []
         };
-        await history.ApplyAsync(scoringInput, result, cancellationToken).ConfigureAwait(false);
+        var (_, status) = await history.ApplyResultAsync(scoringInput, result, cancellationToken).ConfigureAwait(false);
+        if (status == PlaySaveStatus.WriteFailed)
+        {
+            return "tracker.score_not_saved";
+        }
+        _seen.Add(score.Id);
+        if (status != PlaySaveStatus.Stored)
+        {
+            return status == PlaySaveStatus.Superseded ? "tracker.score_superseded" : "tracker.score_unrated";
+        }
         AppLogger.Info("Rated submitted lazer score", $"Score {score.Id}, beatmap {map.OnlineId}, replay timings={timing is not null}.");
         return "tracker.score_saved";
     }

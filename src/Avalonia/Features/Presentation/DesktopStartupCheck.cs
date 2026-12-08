@@ -238,7 +238,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
     }
 
     public static Task VerifyTrackerCardAsync(NativeWebView browser, Action navigate) =>
-        VerifyPageAsync(browser, "String(!!document.querySelector('#folder-skin-host[data-skin-sized] iframe') && window.__overlayLatestViewState?.beatmapId === '123456')",
+        VerifyPageAsync(browser, "String(!!document.querySelector('#folder-skin-host[data-skin-ready=true][data-skin-sized] iframe') && window.__overlayLatestViewState?.beatmapId === '123456')",
             "Mania Tracker card", navigate);
 
     public static async Task VerifyFolderSkinAsync(ListBox selector, NativeWebView browser, Action reload)
@@ -299,7 +299,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                 finally
                 {
                     selector.SelectedItem = previous;
-                    await WaitForScriptAsync($"String(document.querySelector('#folder-skin-host[data-skin-sized] iframe')?.title === {expectedTitle})");
+                    await WaitForScriptAsync($"String(document.querySelector('#folder-skin-host[data-skin-ready=true][data-skin-sized] iframe')?.title === {expectedTitle})");
                     if (Directory.Exists(copy))
                     {
                         Directory.Delete(copy, recursive: true);
@@ -494,7 +494,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                 state = await browser.InvokeScript("""
                     JSON.stringify({ tracker: !!document.querySelector('#tracker-host'),
                         frame: document.querySelector('#folder-skin-host iframe')?.title,
-                        sized: !!document.querySelector('#folder-skin-host[data-skin-sized]'),
+                        sized: !!document.querySelector('#folder-skin-host[data-skin-ready=true][data-skin-sized]'),
                         fixtureReceived: window.__overlayLatestViewState?.beatmapId === '123456' })
                     """).WaitAsync(TimeSpan.FromSeconds(1));
             }

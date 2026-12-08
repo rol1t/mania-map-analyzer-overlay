@@ -32,7 +32,9 @@ public static class HeadlessAnalysisKeyBuilder
             snapshot.FinalMsd,
             snapshot.FinalJudgements,
             snapshot.FinalClient,
-            snapshot.FinalOd);
+            snapshot.FinalOd,
+            snapshot.FinalRate,
+            snapshot.FinalPlayedAt);
     }
 
     public static HeadlessSceneKey BuildSceneKey(

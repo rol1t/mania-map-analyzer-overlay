@@ -209,6 +209,7 @@ public static class TosuRealtimePayloadNormalizer
         string? beatmapHash = StringValue(Property(beatmap, "hash"))
             ?? StringValue(Property(beatmap, "md5"))
             ?? StringValue(Property(beatmap, "checksum"));
+        beatmapId = TosuBeatmapSource.ChartId(beatmapId, beatmapHash, beatmap);
         bool mapChanged = previous is not null
             && !string.IsNullOrWhiteSpace(beatmapId)
             && !string.IsNullOrWhiteSpace(previous.BeatmapId)

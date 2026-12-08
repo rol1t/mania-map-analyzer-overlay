@@ -58,7 +58,6 @@ internal static class Program
                     throw new InvalidOperationException("The launcher archive does not contain a unique executable.");
                 }
 
-                var payloadRoot = Path.GetDirectoryName(payloadExecutables[0])!;
                 var targetLauncher = Path.Combine(installDirectory, GetLauncherExecutableName());
                 var payloadVersion = ParseVersion(FileVersionInfo.GetVersionInfo(payloadExecutables[0]).FileVersion);
                 var installedVersion = File.Exists(targetLauncher)
@@ -69,17 +68,16 @@ internal static class Program
                     return 0;
                 }
 
-                CopyLauncherFiles(payloadRoot, installDirectory);
-                if (File.Exists(targetLauncher))
+                InstallLauncher(payloadExecutables[0], targetLauncher, () =>
                 {
-                    Process.Start(new ProcessStartInfo
+                    using var launched = Process.Start(new ProcessStartInfo
                     {
                         FileName = targetLauncher,
                         WorkingDirectory = installDirectory,
                         UseShellExecute = false,
                         CreateNoWindow = true
-                    });
-                }
+                    }) ?? throw new InvalidOperationException("The updated launcher could not be started.");
+                });
             }
             finally
             {
@@ -170,32 +168,72 @@ internal static class Program
         }
     }
 
-    private static void CopyLauncherFiles(string source, string target)
+    internal static void InstallLauncher(string source, string target, Action start)
     {
-        Directory.CreateDirectory(target);
-        foreach (var item in Directory.EnumerateFileSystemEntries(source, "*", SearchOption.AllDirectories))
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var staged = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var backup = staged + ".bak";
+        try
         {
-            var relative = Path.GetRelativePath(source, item);
-            var destination = Path.Combine(target, relative);
-            if (Path.GetFileName(item).Equals("overlay-custom.css", StringComparison.OrdinalIgnoreCase) && File.Exists(destination))
+            using (var input = File.OpenRead(source))
+            using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                continue;
+                input.CopyTo(output);
+                output.Flush(flushToDisk: true);
             }
 
-            if (Path.GetFileName(item).Equals(GetUpdaterExecutableName(), StringComparison.OrdinalIgnoreCase))
+            using (var verifiedPayload = File.OpenRead(source))
+            using (var installedCopy = File.OpenRead(staged))
             {
-                continue;
+                if (!SHA256.HashData(verifiedPayload).AsSpan().SequenceEqual(SHA256.HashData(installedCopy)))
+                {
+                    throw new IOException("The staged launcher differs from the verified release.");
+                }
             }
 
-            if (Directory.Exists(item))
+            var replacing = File.Exists(target);
+            if (replacing)
             {
-                Directory.CreateDirectory(destination);
+                File.Replace(staged, target, backup);
             }
             else
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                File.Copy(item, destination, overwrite: true);
+                File.Move(staged, target);
             }
+
+            try
+            {
+                start();
+            }
+            catch
+            {
+                if (replacing)
+                {
+                    File.Replace(backup, target, null);
+                }
+                else
+                {
+                    File.Delete(target);
+                }
+                throw;
+            }
+            TryDeleteFile(backup);
+        }
+        finally
+        {
+            TryDeleteFile(staged);
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            UpdaterLogger.Warning("Cleaning update file", path, exception);
         }
     }
 
@@ -228,10 +266,6 @@ internal static class Program
     private static string GetLauncherExecutableName() => OperatingSystem.IsWindows()
         ? "Mania Map Analyzer Overlay.exe"
         : "Mania Map Analyzer Overlay";
-
-    private static string GetUpdaterExecutableName() => OperatingSystem.IsWindows()
-        ? "Mania Map Analyzer Overlay.Updater.exe"
-        : "Mania Map Analyzer Overlay.Updater";
 
     private static void TryDeleteDirectory(string path)
     {

@@ -23,7 +23,43 @@
   card.style.width = width + "px";
   card.style.height = height + "px";
   let latest;
-  let ready = false;
+  let canSend = false;
+  let booted = false;
+  let loaded = false;
+  let failed = false;
+  let pendingError;
+  const timeout = window.setTimeout(() => fail(options.language === "ru"
+    ? "Скин не завершил загрузку. Проверьте index.html и подключённые скрипты."
+    : "Skin did not finish loading. Check index.html and its scripts."), 10000);
+
+  let statusSent;
+  function flushStatus() {
+    const status = card.dataset.skinReady;
+    if (status == null || !window.__overlayHostSend) return;
+    if (statusSent !== status && window.__overlayHostSend(
+      (status === "true" ? "overlay:skin-ready:" : "overlay:skin-failed:") + options.mountId)) statusSent = status;
+    if (!pendingError) return;
+    window.dispatchEvent(new CustomEvent("overlay:runtime-error", {
+      detail: { operation: options.name, message: pendingError }
+    }));
+    pendingError = null;
+  }
+
+  function fail(message) {
+    if (failed) return;
+    failed = true;
+    window.clearTimeout(timeout);
+    card.dataset.skinReady = "false";
+    pendingError = message;
+    flushStatus();
+  }
+
+  function markReady() {
+    if (failed) return;
+    window.clearTimeout(timeout);
+    card.dataset.skinReady = "true";
+    flushStatus();
+  }
   let raf = 0;
 
   function fitPreview() {
@@ -35,14 +71,16 @@
 
   function send() {
     raf = 0;
-    if (ready && latest) frame.contentWindow?.postMessage({ type: "mania:state", state: latest }, origin);
+    if (canSend && latest) frame.contentWindow?.postMessage({ type: "mania:state", state: latest }, origin);
   }
 
   function onLoad() {
     frame.removeAttribute("data-skin-input");
     sendInputMode();
-    ready = true;
+    loaded = true;
+    canSend = true;
     send();
+    if (booted && !options.requireFirstRender) markReady();
   }
 
   function sendInputMode() {
@@ -52,8 +90,21 @@
   function onMessage(event) {
     if (event.source !== frame.contentWindow || event.origin !== origin) return;
     const type = event.data?.type;
+    if (type === "mania:error" && typeof event.data.message === "string") {
+      fail(event.data.message.slice(0, 2048));
+      return;
+    }
+    if (type === "mania:boot") {
+      booted = true;
+      if (loaded && !options.requireFirstRender) markReady();
+      return;
+    }
+    if (type === "mania:rendered") {
+      markReady();
+      return;
+    }
     if (type === "mania:ready") {
-      ready = true;
+      canSend = true;
       send();
       return;
     }
@@ -86,6 +137,7 @@
   }
 
   window.__overlayFolderSurface = {
+    flushStatus,
     publish(snapshot, force, view) {
       const beatmap = { ...snapshot.beatmap };
       const background = window.__overlaySnapshotStream?.backgroundUrlFor(beatmap);
@@ -101,9 +153,10 @@
         labels: { overallMsdLabel: config.overallMsdLabel, resultLabels: config.resultLabels },
         overlayMode: options.overlayMode, analysisPending: snapshot.extensions?.analysisPending ?? view?.analysisPending ?? false };
       card.setAttribute("aria-busy", String(latest.analysisPending));
-      if (ready && !raf) raf = requestAnimationFrame(send);
+      if (canSend && !raf) raf = requestAnimationFrame(send);
     },
     dispose() {
+      window.clearTimeout(timeout);
       cancelAnimationFrame(raf);
       window.removeEventListener("message", onMessage);
       window.removeEventListener("resize", fitPreview);
