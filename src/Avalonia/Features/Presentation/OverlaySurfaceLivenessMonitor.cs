@@ -3,13 +3,13 @@
 namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 
 /// <summary>
-/// After a quiet interval, ask the visible document for a frame. Recover only
-/// if neither a compositor frame nor the matching reply arrives in the next interval.
+/// Restart a quiet native frame loop on a visible window. Replace the surface
+/// only if the restarted loop also fails to produce a native frame.
 /// </summary>
 public sealed class OverlaySurfaceLivenessMonitor
 {
     private readonly TimeSpan _staleAfter;
-    private readonly Action<long> _requestFrame;
+    private readonly Action _requestFrame;
     private readonly Action _recover;
     private readonly Func<DateTimeOffset> _getUtcNow;
     private readonly Action<Exception>? _recoveryFailed;
@@ -17,12 +17,11 @@ public sealed class OverlaySurfaceLivenessMonitor
     private DateTimeOffset _lastActivity;
     private bool _expected;
     private bool _recoveryInProgress;
-    private long _nextProbe;
-    private long? _pendingProbe;
+    private int _drawsUntilResumed;
 
     public OverlaySurfaceLivenessMonitor(
         TimeSpan staleAfter,
-        Action<long> requestFrame,
+        Action requestFrame,
         Action recover,
         Func<DateTimeOffset>? getUtcNow = null,
         Action<Exception>? recoveryFailed = null)
@@ -48,18 +47,9 @@ public sealed class OverlaySurfaceLivenessMonitor
         lock (_gate)
         {
             _lastActivity = _getUtcNow();
-            _pendingProbe = null;
-        }
-    }
-
-    public void ObserveProbeReply(long probe)
-    {
-        lock (_gate)
-        {
-            if (_pendingProbe == probe)
+            if (_drawsUntilResumed > 0)
             {
-                _lastActivity = _getUtcNow();
-                _pendingProbe = null;
+                _drawsUntilResumed--;
             }
         }
     }
@@ -78,7 +68,7 @@ public sealed class OverlaySurfaceLivenessMonitor
             _expected = expected;
             if (!expected)
             {
-                _pendingProbe = null;
+                _drawsUntilResumed = 0;
             }
         }
     }
@@ -88,7 +78,7 @@ public sealed class OverlaySurfaceLivenessMonitor
         lock (_gate)
         {
             _expected = false;
-            _pendingProbe = null;
+            _drawsUntilResumed = 0;
             _recoveryInProgress = false;
             _lastActivity = _getUtcNow();
         }
@@ -96,7 +86,7 @@ public sealed class OverlaySurfaceLivenessMonitor
 
     public void Check()
     {
-        long? probe;
+        bool requestFrame;
         lock (_gate)
         {
             if (!_expected || _recoveryInProgress || _getUtcNow() - _lastActivity < _staleAfter)
@@ -106,15 +96,17 @@ public sealed class OverlaySurfaceLivenessMonitor
 
             _recoveryInProgress = true;
             _lastActivity = _getUtcNow();
-            probe = _pendingProbe.HasValue ? null : ++_nextProbe;
-            _pendingProbe = probe;
+            requestFrame = _drawsUntilResumed == 0;
+            // DrawRequested precedes GPU readback. A second draw confirms the
+            // previous one completed and the adapter scheduled its successor.
+            _drawsUntilResumed = requestFrame ? 2 : 0;
         }
 
         try
         {
-            if (probe is long id)
+            if (requestFrame)
             {
-                _requestFrame(id);
+                _requestFrame();
             }
             else
             {

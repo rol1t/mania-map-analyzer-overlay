@@ -222,35 +222,14 @@
     }
   }
 
-  let probeFrame = null;
-  let probeId = null;
-  function replyToProbe() {
-    if (probeFrame !== null) cancelAnimationFrame(probeFrame);
-    probeFrame = null;
-    if (probeId !== null) send("overlay:frame:" + probeId);
-    probeId = null;
-  }
-  listen(document, "visibilitychange", function () {
-    if (document.hidden) replyToProbe();
-  });
-
   window.__overlayHostRuntime = {
     scaleByWheel,
-    probeFrame: function (id) {
-      if (probeFrame !== null) cancelAnimationFrame(probeFrame);
-      probeId = id;
-      if (document.hidden) replyToProbe();
-      else probeFrame = requestAnimationFrame(replyToProbe);
-    },
     setViewportLimit: function (layoutId, width, height) {
       if (layoutId !== config.layoutId) return;
       limit = { width, height };
       queueSizeReport();
     },
     dispose: function () {
-      if (probeFrame !== null) cancelAnimationFrame(probeFrame);
-      probeFrame = null;
-      probeId = null;
       disposers.splice(0).forEach(function (dispose) {
         try { dispose(); }
         catch (exception) { console.error("Disposing overlay event listener failed", exception); }

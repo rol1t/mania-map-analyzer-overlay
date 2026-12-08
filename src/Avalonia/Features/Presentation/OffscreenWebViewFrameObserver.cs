@@ -18,6 +18,7 @@ public sealed class OffscreenWebViewFrameObserver : IDisposable
     private readonly Action _handler;
     private object? _adapter;
     private MethodInfo? _removeMethod;
+    private Action? _requestNextFrame;
 
     public OffscreenWebViewFrameObserver(
         Action frameObserved,
@@ -57,14 +58,29 @@ public sealed class OffscreenWebViewFrameObserver : IDisposable
             addMethod.Invoke(platformHandle, [_handler]);
             _adapter = platformHandle;
             _removeMethod = removeMethod;
-            return true;
         }
         catch (Exception exception)
         {
             ReportFailure(exception);
             return false;
         }
+        try
+        {
+            // WebView 11.4.1 exits UpdateWriteableBitmap after a 100 ms GPU timeout
+            // without registering another commit. Resume its existing render loop.
+            var loop = platformHandle.GetType().GetField("_commitAsyncLoopHandler",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(platformHandle);
+            _requestNextFrame = loop?.GetType().GetMethod("RegisterNext", Type.EmptyTypes)?.CreateDelegate<Action>(loop);
+        }
+        catch (Exception exception) when (exception is ArgumentException or MemberAccessException or AmbiguousMatchException)
+        {
+            // Keep observing frames so the watchdog can still replace an unresponsive surface.
+            ReportFailure(exception);
+        }
+        return true;
     }
+
+    public void RequestNextFrame() => _requestNextFrame?.Invoke();
 
     public void Detach(IPlatformHandle? expectedAdapter = null)
     {
@@ -86,6 +102,7 @@ public sealed class OffscreenWebViewFrameObserver : IDisposable
         {
             _adapter = null;
             _removeMethod = null;
+            _requestNextFrame = null;
         }
     }
 

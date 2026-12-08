@@ -118,7 +118,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         _widgetRecoveryTimer.Tick += WidgetRecoveryTimer_Tick;
         _overlaySurfaceLiveness = new OverlaySurfaceLivenessMonitor(
-            _overlayFrameTimeout,
+            TimeSpan.FromSeconds(1),
             RequestOverlayFrame,
             RecoverFrozenOverlaySurface,
             recoveryFailed: exception =>
@@ -415,6 +415,12 @@ public partial class MainWindow : Window
             _offscreenFrameObserver.IsAttached);
     }
 
+    private void RequestOverlayFrame()
+    {
+        AppLogger.Debug("Resuming overlay compositor", $"No native frame arrived. Beatmap={DisplayedBeatmapId}.");
+        _offscreenFrameObserver.RequestNextFrame();
+    }
+
     private void RecoverFrozenOverlaySurface()
     {
         if (_isClosing ||
@@ -427,22 +433,8 @@ public partial class MainWindow : Window
         }
 
         var details = FormattableString.Invariant(
-            $"No WebView frame or probe reply within {_overlayFrameTimeout.TotalSeconds}s. Skin={_model?.Settings.OverlayPresetId}, beatmap={DisplayedBeatmapId}.");
+            $"The native compositor did not resume after a frame request. Skin={_model?.Settings.OverlayPresetId}, beatmap={DisplayedBeatmapId}.");
         ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.frozen") + Environment.NewLine + details);
-    }
-
-    private async void RequestOverlayFrame(long id)
-    {
-        try
-        {
-            await Browser.InvokeScript(FormattableString.Invariant($"window.__overlayHostRuntime?.probeFrame({id});"))
-                .WaitAsync(_overlayFrameTimeout);
-        }
-        catch (Exception exception)
-        {
-            // A late compositor frame can still satisfy the probe before the monitor's deadline.
-            AppLogger.Debug("Checking overlay responsiveness", exception.Message);
-        }
     }
 
     private static async Task ObserveControllerDisposeAsync(Task disposeTask)
@@ -1349,14 +1341,6 @@ public partial class MainWindow : Window
         }
 
         var message = e.Body;
-
-        const string framePrefix = "overlay:frame:";
-        if (message.StartsWith(framePrefix, StringComparison.Ordinal) &&
-            long.TryParse(message.AsSpan(framePrefix.Length), out var probe))
-        {
-            _overlaySurfaceLiveness.ObserveProbeReply(probe);
-            return;
-        }
 
         if (string.Equals(message, "overlay:native-drag", StringComparison.Ordinal))
         {

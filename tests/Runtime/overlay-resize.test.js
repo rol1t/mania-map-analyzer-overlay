@@ -81,27 +81,6 @@ function startHost(overlayMode, { scalePercent = 100, viewportLimit, devicePixel
     notifyResize: () => observeResize() };
 }
 
-test("a quiet overlay replies on the next frame and an occluded document replies without drawing", () => {
-  const host = startHost(true);
-  const probe = id => host.window.__overlayHostRuntime.probeFrame(id);
-  const replies = () => host.messages.filter(message => message.startsWith("overlay:frame:"));
-  probe(1);
-  assert.deepEqual(replies(), []);
-  host.flushFrame();
-  assert.deepEqual(replies(), ["overlay:frame:1"]);
-  probe(2);
-  host.document.hidden = true;
-  host.document.dispatchEvent(new Event("visibilitychange"));
-  probe(3);
-  host.flushFrame();
-  assert.deepEqual(replies(), ["overlay:frame:1", "overlay:frame:2", "overlay:frame:3"]);
-  host.document.hidden = false;
-  probe(4);
-  host.window.__overlayHostRuntime.dispose();
-  host.flushFrame();
-  assert.equal(replies().length, 3);
-});
-
 test("runtime errors and unhandled failures are forwarded for recovery and copying", () => {
   const host = startHost(false);
   function dispatch(type, details) {
