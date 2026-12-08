@@ -295,7 +295,9 @@ public partial class MainWindow
 
         _analysisNavigationRequested = true;
         InvalidateBrowserNavigation();
-        Browser.NavigateToString(_presentation.ReadTrackerDocument(), new Uri("https://tracker-overlay.invalid/"));
+        // Match the loopback skin server's scheme so WebKit can embed its frame.
+        // The reserved host keeps the launcher document on a separate origin.
+        Browser.NavigateToString(_presentation.ReadTrackerDocument(), new Uri("http://tracker-overlay.invalid/"));
     }
 
     private static async Task<bool> IsTrackerDocumentAsync(NativeWebView browser)

@@ -488,7 +488,21 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
         }
         catch (OperationCanceledException exception)
         {
-            throw new TimeoutException($"The {pageName} did not render within 30 seconds. WebView: {browser.AdapterInfo}", exception);
+            string? state;
+            try
+            {
+                state = await browser.InvokeScript("""
+                    JSON.stringify({ tracker: !!document.querySelector('#tracker-host'),
+                        frame: document.querySelector('#folder-skin-host iframe')?.title,
+                        sized: !!document.querySelector('#folder-skin-host[data-skin-sized]'),
+                        fixtureReceived: window.__overlayLatestViewState?.beatmapId === '123456' })
+                    """).WaitAsync(TimeSpan.FromSeconds(1));
+            }
+            catch (Exception diagnosticError) when (diagnosticError is InvalidOperationException or TimeoutException)
+            {
+                state = diagnosticError.Message;
+            }
+            throw new TimeoutException($"The {pageName} did not render within 30 seconds. Page: {state}. WebView: {browser.AdapterInfo}", exception);
         }
         finally
         {
