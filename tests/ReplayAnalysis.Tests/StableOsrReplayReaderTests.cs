@@ -34,16 +34,22 @@ public sealed class StableOsrReplayReaderTests
         Assert.Equal("replay.corrupt", exception.Code);
     }
 
-    [Fact]
-    public void LazerManiaReplayReadsTheColumnMaskFromTheXCoordinate()
+    [Theory]
+    [InlineData(20250107)]
+    [InlineData(30000019)]
+    public void ManiaReplayReadsTheColumnMaskFromTheXCoordinate(int version)
     {
         var frames = Convert.FromBase64String("XQAAgAApAAAAAAAAAAAYHx8EWDEQ8Pf9oJawXvFM8JgPImnhTmGc+f//kp4AAA==");
         using var data = new MemoryStream();
         using var header = new BinaryWriter(data);
         header.Write((byte)3);
-        header.Write(30_000_019);
+        header.Write(version);
         header.Write(new byte[3]); // Beatmap hash, username, replay hash.
-        header.Write(new byte[12]); // Judgement counters.
+        foreach (var count in new ushort[] { 1, 2, 3, 4, 5, 6 })
+        {
+            header.Write(count);
+        }
+
         header.Write(0); // Score.
         header.Write((ushort)1);
         header.Write(false);
@@ -54,7 +60,10 @@ public sealed class StableOsrReplayReaderTests
         header.Write(frames);
         header.Write(0L); // Legacy score ID.
 
-        var decoded = LazerReplayDecoder.Decode(data.ToArray());
+        var replay = version >= 30000000 ? LazerReplayDecoder.Read(data.ToArray()) : StableOsrReplayReader.Read(data.ToArray());
+        Assert.Equal((4, 1, 5, 2, 3, 6), (replay.Metadata.PerfectCount, replay.Metadata.GreatCount, replay.Metadata.GoodCount,
+            replay.Metadata.OkCount, replay.Metadata.MehCount, replay.Metadata.MissCount));
+        var decoded = replay.InputEvents;
         Assert.Collection(decoded,
             press => Assert.Equal((1000, 0, ReplayInputKind.Press), (press.MapTimeMs, press.Column, press.Kind)),
             release => Assert.Equal((1050, 0, ReplayInputKind.Release), (release.MapTimeMs, release.Column, release.Kind)));

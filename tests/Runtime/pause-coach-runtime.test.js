@@ -191,26 +191,14 @@ for (const mods of ["dt nc", ["dt", "nc"], { array: [{ acronym: "dt" }, { acrony
 
 // Regression guards for reinjection/standalone rendering and responsive CSS.
 {
-  const adapter = fs.readFileSync(path.join(root, "assets/analyzers/mania-map-analyser/adapter.js"), "utf8");
   const renderer = ["snapshot-stream.js", "renderer.js", "legacy-renderer.js"].map(file => fs.readFileSync(path.join(root, "assets/overlay/runtime", file), "utf8")).join("\n");
-  assert.match(adapter, /__overlayPauseCoachRuntime/);
-  assert.match(adapter, /function booleanValue/);
-  assert.match(adapter, /stateToken === "pause"/);
-  assert.match(adapter, /httpPauseState/);
-  assert.match(adapter, /function mergePlayPayload/);
-  assert.match(adapter, /const payload = await response\.json\(\);/);
-  assert.match(adapter, /if \(!disposed\) applyTosuPayload\(payload, "browser-http"\);/);
-  assert.doesNotMatch(adapter, /stateOnly:\s*true/);
-  assert.match(adapter, /overlay:pause-coach-debug/);
-  assert.match(adapter, /__overlayAnalyzerAdapterTest/);
-  assert.doesNotMatch(adapter, /pauseCoachRuntime\.dispose\(\)/);
   assert.match(renderer, /overlay-layout-companella-replay/);
   assert.match(renderer, /nativePauseCoach/);
   assert.match(renderer, /formatAccuracyPercentage/);
   assert.match(renderer, /mergeDifficulty/);
   assert.match(renderer, /displaying `0 SR`/);
   assert.match(renderer, /__overlayHostQueueSizeReport/);
-  assert.match(renderer, /overlay:pause-coach-render-debug/);
+  assert.doesNotMatch(renderer, /overlay:pause-coach-render-debug/);
   for (const preset of ["companella"]) {
     const css = fs.readFileSync(path.join(root, "assets/overlay/presets", preset, "style.css"), "utf8");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "assets/overlay/presets", preset, "manifest.json"), "utf8"));

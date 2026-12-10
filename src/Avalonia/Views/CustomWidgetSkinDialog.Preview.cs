@@ -2,6 +2,7 @@
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using ManiaMapAnalyzerOverlay.Avalonia.Controls;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Views;
@@ -64,9 +65,9 @@ public partial class CustomWidgetSkinDialog
         {
             if (browser is null)
             {
-                browser = new NativeWebView
+                browser = new WidgetWebView
                 {
-                    Background = new SolidColorBrush(Color.Parse("#0E1016")),
+                    Background = (IBrush)this.FindResource("GraphiteCanvas")!,
                     Focusable = false,
                     IsHitTestVisible = false
                 };

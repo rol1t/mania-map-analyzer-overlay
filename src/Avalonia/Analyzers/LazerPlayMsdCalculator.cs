@@ -1,79 +1,159 @@
-﻿using System.Text;
-using System.Text.Json;
-using Avalonia.Controls;
-using ManiaMapAnalyzerOverlay.Avalonia.Services;
+﻿using System.Text.Json;
+using ManiaMapAnalyzerOverlay.Avalonia.Models;
+using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 
-internal static class LazerPlayMsdCalculator
+internal sealed class LazerPlayMsdCalculator
 {
-    private const string UpstreamCalculator = "https://cdn.jsdelivr.net/gh/LeoBlackMT/osumania_map_analyser@v3.0.3/ManiaMapAnalyser%20by%20Leo_Black/js/ett/calc.js";
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+    private readonly object _sync = new();
+    private TaskCompletionSource _changed = NewSignal();
+    private CalculatorState _state = new(0, null);
+    private TaskCompletionSource<CalculatorReply>? _completion;
+    private IOException? _failure;
 
-    public static async Task<LazerPlayMsdResult?> CalculateAsync(NativeWebView browser, LazerPlayMsdInput input, CancellationToken cancellationToken)
+    public bool IsFaulted
     {
-        var root = Path.Combine(AppPaths.ResourceDirectory, "Assets", "analyzer-engines", "mania-map-analyser");
-        var coefficients = AsModule(File.ReadAllText(Path.Combine(root, "tracker-wifescore-coefficients.mjs")));
-        var calibration = AsModule(File.ReadAllText(Path.Combine(root, "score-performance.mjs"))
-            .Replace("./tracker-wifescore-coefficients.mjs", coefficients, StringComparison.Ordinal));
-        var calculator = JsonSerializer.Serialize(AsModule(File.ReadAllText(Path.Combine(root, "lazer-play.mjs"))
-            .Replace("./score-performance.mjs", calibration, StringComparison.Ordinal)));
-        var request = JsonSerializer.Serialize(new
+        get
         {
-            calculatorUrl = UpstreamCalculator,
-            client = "lazer",
-            beatmap = input.RawBeatmap,
-            accuracy = input.Accuracy,
-            counts = input.Counts,
-            mods = input.Mods,
-            keyCount = input.Keys,
-            holdRatio = input.HoldRatio,
-            od = input.Od,
-            rate = input.Rate,
-            offsets = input.Offsets
-        });
-        var start = $$"""
-            (() => {
-                globalThis.__lazerPlayMsd = null;
-                import({{calculator}}).then(module => module.calculatePlay({{request}})).then(
-                    result => { globalThis.__lazerPlayMsd = result ?? {}; },
-                    error => { globalThis.__lazerPlayMsd = { error: String(error?.message ?? error) }; });
-            })();
-            """;
-
-        await browser.InvokeScript(start).WaitAsync(cancellationToken);
-        while (true)
-        {
-            var result = await browser.InvokeScript("JSON.stringify(globalThis.__lazerPlayMsd ?? null)")
-                .WaitAsync(cancellationToken);
-            if (!string.IsNullOrEmpty(result) && result != "null")
+            lock (_sync)
             {
-                using var data = JsonDocument.Parse(result);
-                // WebView2 JSON-encodes script strings. WKWebView returns the string itself.
-                var reply = data.RootElement.ValueKind == JsonValueKind.String
-                    ? JsonSerializer.Deserialize<JsonElement>(data.RootElement.GetString()!) : data.RootElement;
-                if (reply.ValueKind == JsonValueKind.Object)
-                {
-                    if (reply.TryGetProperty("error", out var error))
-                    {
-                        throw new InvalidOperationException(error.GetString() ?? "MinaCalc could not score the play.");
-                    }
-
-                    return reply.TryGetProperty("msd", out var value) && value.ValueKind == JsonValueKind.Number &&
-                        value.TryGetDouble(out var msd) && double.IsFinite(msd) && msd > 0 &&
-                        reply.TryGetProperty("usedReplay", out var method) && method.ValueKind is JsonValueKind.True or JsonValueKind.False
-                        ? new LazerPlayMsdResult(msd, method.GetBoolean()) : null;
-                }
+                return _failure is not null;
             }
-
-            await Task.Delay(150, cancellationToken);
         }
     }
 
-    private static string AsModule(string source) =>
-        "data:text/javascript;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(source));
+    public async Task<LazerPlayMsdResult?> CalculateAsync(LazerPlayMsdInput input, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var completion = new TaskCompletionSource<CalculatorReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_sync)
+        {
+            if (_failure is { } failure)
+            {
+                throw failure;
+            }
+            if (_completion is not null)
+            {
+                throw new InvalidOperationException("The calculator already has an active job.");
+            }
+
+            var request = new CalculatorRequest(input.SimfileDifficulty, input.ChartOnly, input.IncludeTimeline, input.Client,
+                input.RawBeatmap, input.Accuracy, input.Counts, input.Mods, input.Keys, input.HoldRatio, input.Od, input.Rate, input.Offsets);
+            var mode = input.Farm ? "farm" : input.PracticeOnly ? "practice" : "play";
+            _completion = completion;
+            Publish(new CalculatorJob(mode, request));
+        }
+
+        try
+        {
+            var reply = await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reply.Error is { } error)
+            {
+                throw error;
+            }
+            return reply.Result;
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                _completion = null;
+                Publish(null);
+            }
+        }
+    }
+
+    public async Task<CalculatorState> NextAsync(long after, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task changed;
+            lock (_sync)
+            {
+                if (_state.Revision != after)
+                {
+                    return _state;
+                }
+                changed = _changed.Task;
+            }
+
+            await changed.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public bool TryComplete(long revision, JsonElement reply)
+    {
+        TaskCompletionSource<CalculatorReply>? completion;
+        lock (_sync)
+        {
+            completion = revision == _state.Revision ? _completion : null;
+        }
+        if (completion is null)
+        {
+            return false;
+        }
+
+        if (reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("result", out var result))
+        {
+            try
+            {
+                var rating = result.ValueKind == JsonValueKind.Object &&
+                    (result.TryGetProperty("chart", out _) || result.TryGetProperty("practice", out _))
+                    ? result.Deserialize<LazerPlayMsdResult>(_json) : null;
+                return completion.TrySetResult(new(rating));
+            }
+            catch (JsonException)
+            {
+                return completion.TrySetResult(new(null, new InvalidDataException("The local calculator returned an invalid rating.")));
+            }
+        }
+
+        var message = reply.ValueKind == JsonValueKind.Object && reply.TryGetProperty("error", out var error) &&
+            error.ValueKind == JsonValueKind.String && error.GetString() == "unavailable"
+            ? "Could not load the packaged MinaCalc worker or its modules."
+            : "MinaCalc could not rate the requested chart or play.";
+        return completion.TrySetResult(new(null, new InvalidOperationException(message)));
+    }
+
+    public void Abort(string reason)
+    {
+        lock (_sync)
+        {
+            _failure ??= new IOException(reason);
+            _completion?.TrySetResult(new(null, _failure));
+        }
+    }
+
+    private void Publish(CalculatorJob? job)
+    {
+        _state = new(_state.Revision + 1, job);
+        var changed = _changed;
+        _changed = NewSignal();
+        changed.TrySetResult();
+    }
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    private sealed record CalculatorReply(LazerPlayMsdResult? Result, Exception? Error = null);
 }
 
-internal sealed record LazerPlayMsdResult(double Msd, bool UsedReplay);
+internal sealed record CalculatorState(long Revision, CalculatorJob? Job);
+internal sealed record CalculatorJob(string Mode, CalculatorRequest Input);
+internal sealed record CalculatorRequest(string? SimfileDifficulty, bool ChartOnly, bool IncludeTimeline, string Client, string Beatmap,
+    double Accuracy, int[] Counts, string[] Mods, int KeyCount, double HoldRatio, double? Od, double Rate, double?[]? Offsets);
+
+internal sealed record PracticeChartData(double[]? Skills, VibroInfo? Vibro, double? Msd = null, ScrollVelocityInfo? ScrollVelocity = null,
+    FarmVariant[]? Farm = null, double? HoldRatio = null);
+internal sealed record FarmVariant(double Rate, double Stars, int Objects, int Holds, string? Rc, string? Ln, double HoldRatio, PracticeChartData Data);
+internal sealed record LocalLazerChart(int Keys, double HoldRatio, LocalChartRating Rating,
+    DifficultyTimelineSnapshot? RiceTimeline = null, DifficultyTimelineSnapshot? LnTimeline = null, VibroInfo? Vibro = null);
+internal sealed record LazerPlayMsdResult(double? Msd, bool UsedReplay, LocalLazerChart? Chart = null,
+    EtternaScoreSsr? Profile = null, PracticeChartData? Practice = null);
 
 internal sealed record LazerPlayMsdInput(string RawBeatmap, double Accuracy, int[] Counts, string[] Mods, int Keys,
-    double HoldRatio, double? Od, double Rate, double?[]? Offsets);
+    double HoldRatio, double? Od, double Rate, double?[]? Offsets, bool ChartOnly = false, bool PracticeOnly = false, string Client = "lazer", string? SimfileDifficulty = null, bool Farm = false, bool IncludeTimeline = false);
+
+internal sealed record LocalChartRating(IReadOnlyList<ManiaMapAnalyzerOverlay.Core.Analysis.SkillMetric> Skills, IReadOnlyList<ManiaMapAnalyzerOverlay.Core.Analysis.RankEstimate> Ranks);

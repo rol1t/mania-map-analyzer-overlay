@@ -4,7 +4,6 @@
   const render = createCardRenderer({
     assets: window.__overlayDanAssets || {},
     backgroundUrlFor: stream.backgroundUrlFor,
-    onTrace: message => window.__overlayHostSend?.(message),
     afterRender: () => window.__overlayHostQueueSizeReport?.()
   });
   stream.setRenderer((snapshot, force, view) => render({

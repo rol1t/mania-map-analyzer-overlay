@@ -1,0 +1,693 @@
+/* AMBER TERMINAL
+   Single-colour phosphor readout with a quiet scanline surface.
+   Import through Skin > Custom… > Load CSS…. */
+
+html.overlay-layout-custom {
+  --terminal-ink: #17130c;
+  --terminal-panel: #211a0e;
+  --terminal-inset: #100e09;
+  --terminal-line: #55401a;
+  --terminal-amber: #ffd079;
+  --terminal-bright: #ffe9b6;
+  --terminal-muted: #c1a36c;
+  --overlay-comp-color-1: #ffd079;
+  --overlay-comp-color-2: #ffd079;
+  --overlay-comp-color-3: #ffd079;
+  --overlay-comp-color-4: #ffd079;
+  --overlay-comp-color-5: #ffd079;
+  --overlay-comp-color-6: #ffd079;
+  --overlay-comp-color-7: #ffd079;
+  --overlay-comp-color-8: #ffd079;
+  color-scheme: dark;
+  color: var(--terminal-bright) !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+}
+
+html.overlay-layout-custom body,
+html.overlay-layout-custom .dashboard {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  align-content: start !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+html.overlay-layout-custom .main-card[data-overlay-host-root] {
+  isolation: isolate !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: 30px 60px 82px 148px 204px !important;
+  grid-auto-rows: 0 !important;
+  align-content: start !important;
+  align-items: stretch !important;
+  box-sizing: border-box !important;
+  height: 588px !important;
+  min-height: 588px !important;
+  max-height: 588px !important;
+  margin: 0 !important;
+  padding: 14px 14px 15px !important;
+  gap: 7px !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  background-color: var(--terminal-ink) !important;
+  background-image: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 192, 83, .055) 3px 4px) !important;
+  border: 2px solid var(--terminal-line) !important;
+  border-top-color: #a67a31 !important;
+  border-radius: 5px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 231, 170, .13), inset 0 -1px rgba(0, 0, 0, .48), 0 12px 35px rgba(0, 0, 0, .22) !important;
+}
+
+html.overlay-layout-custom .main-card[data-overlay-host-root]::after {
+  position: absolute !important;
+  z-index: 0 !important;
+  inset: 0 !important;
+  background: linear-gradient(180deg, rgba(255, 230, 173, .018), transparent 34%, rgba(255, 162, 41, .018)) !important;
+  content: "" !important;
+  pointer-events: none !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row,
+html.overlay-layout-custom .main-card > .overlay-comp-meta,
+html.overlay-layout-custom .main-card > .overlay-comp-summary,
+html.overlay-layout-custom .main-card > .overlay-comp-chart,
+html.overlay-layout-custom .main-card > #overlay-difficulty-timeline {
+  position: relative !important;
+  z-index: 1 !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row {
+  grid-row: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 0 4px !important;
+  border-bottom: 1px solid var(--terminal-line) !important;
+}
+
+html.overlay-layout-custom .status-row .status,
+html.overlay-layout-custom #status {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: .015em !important;
+  text-overflow: ellipsis !important;
+  text-shadow: 0 0 9px rgba(255, 183, 63, .28) !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .title-icon {
+  display: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta {
+  grid-row: 2 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: 20px minmax(0, 1fr) !important;
+  align-content: center !important;
+  align-items: center !important;
+  gap: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 4px 8px !important;
+  color: var(--terminal-muted) !important;
+  background: linear-gradient(90deg, rgba(255, 202, 105, .035), transparent 76%), var(--terminal-inset) !important;
+  border: 1px solid var(--terminal-line) !important;
+  border-left: 3px solid #a67a31 !important;
+  border-radius: 3px !important;
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-map {
+  display: block !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-muted {
+  color: var(--terminal-muted) !important;
+}
+
+html.overlay-layout-custom #overlay-play-result:not([hidden]) {
+  display: flex !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 1px 9px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 3px 6px !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  background: rgba(255, 190, 69, .055) !important;
+  border: 1px solid rgba(213, 161, 70, .34) !important;
+  border-radius: 2px !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+}
+
+html.overlay-layout-custom .overlay-play-result-head,
+html.overlay-layout-custom .overlay-play-result-rating {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 2px 8px !important;
+  min-width: 0 !important;
+}
+
+html.overlay-layout-custom .overlay-play-result-label,
+html.overlay-layout-custom #overlay-play-result-details {
+  color: var(--terminal-muted) !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+}
+
+html.overlay-layout-custom #overlay-play-result-value {
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--terminal-amber) !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 14px !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 800 !important;
+  letter-spacing: -.035em !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom #overlay-play-dan:not([hidden]) {
+  display: inline-flex !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  margin-left: auto !important;
+  color: var(--terminal-bright) !important;
+}
+
+html.overlay-layout-custom #overlay-play-dan-value {
+  color: var(--terminal-amber) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy:not([hidden]) {
+  display: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary {
+  grid-row: 3 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .76fr) repeat(2, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item {
+  position: relative !important;
+  display: flex !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  overflow: hidden !important;
+  padding: 5px 7px !important;
+  color: var(--terminal-bright) !important;
+  background: linear-gradient(180deg, rgba(255, 203, 112, .038), transparent), var(--terminal-panel) !important;
+  border: 1px solid var(--terminal-line) !important;
+  border-radius: 3px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 233, 182, .055) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item::before,
+html.overlay-layout-custom .overlay-comp-summary-item::after {
+  box-shadow: none !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-rating {
+  border-top-color: #af843f !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan.is-dan-primary {
+  border-color: #aa8545 !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 208, 121, .1) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan.is-dan-reference {
+  opacity: .76 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-label,
+html.overlay-layout-custom .overlay-comp-summary-note {
+  position: relative !important;
+  z-index: 1 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--terminal-muted) !important;
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+  text-overflow: ellipsis !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-value {
+  position: relative !important;
+  z-index: 1 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 14px !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 750 !important;
+  line-height: 1.2 !important;
+  text-overflow: ellipsis !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-rating .overlay-comp-summary-value {
+  color: var(--terminal-amber) !important;
+  font-size: clamp(18px, 3.3vw, 27px) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-rating .overlay-comp-summary-overall,
+html.overlay-layout-custom .overlay-comp-summary-rating #overlay-summary-msd:not([hidden]) {
+  max-width: 100% !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan-chip {
+  color: var(--terminal-bright) !important;
+  border: 1px solid #8e713c !important;
+  border-radius: 2px !important;
+  background: #332817 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-value.has-dan-image::before {
+  flex-basis: 29px !important;
+  width: 29px !important;
+  height: 29px !important;
+  filter: grayscale(1) sepia(.92) saturate(.85) brightness(1.13) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-tier]:not([data-dan-tier=""])::after {
+  color: var(--terminal-amber) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-value {
+  font-size: 13px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-rating .overlay-comp-summary-icon {
+  color: var(--terminal-amber) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-method {
+  max-width: 100% !important;
+  padding: 1px 3px !important;
+  overflow: hidden !important;
+  color: #f1c783 !important;
+  background: rgba(199, 145, 57, .14) !important;
+  border: 1px solid rgba(199, 145, 57, .35) !important;
+  border-radius: 2px !important;
+  font-size: 7px !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-label {
+  flex-wrap: nowrap !important;
+  gap: 3px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-label > span {
+  min-width: 0 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-chart {
+  grid-row: 4 !important;
+  display: grid !important;
+  grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+  align-items: stretch !important;
+  align-content: start !important;
+  min-height: 0 !important;
+  max-height: 148px !important;
+  overflow: hidden !important;
+  padding: 5px 4px !important;
+  background: rgba(255, 186, 69, .028) !important;
+  border: 1px solid rgba(150, 112, 49, .39) !important;
+  border-radius: 3px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-column {
+  position: relative !important;
+  display: grid !important;
+  grid-template-rows: 112px minmax(17px, auto) !important;
+  align-content: start !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+html.overlay-layout-custom .overlay-comp-barbox {
+  position: static !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 112px !important;
+  overflow: visible !important;
+  background: repeating-linear-gradient(0deg, #17130c 0 5px, #261d10 5px 6px) !important;
+  border: 1px solid #4b391d !important;
+  border-radius: 2px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-bar {
+  position: static !important;
+  display: block !important;
+  width: 100% !important;
+  height: var(--overlay-value, 2%) !important;
+  min-height: 2px !important;
+  overflow: visible !important;
+  background: var(--terminal-amber) !important;
+  border-top: 2px solid var(--terminal-bright) !important;
+  border-radius: 0 !important;
+  box-shadow: 0 0 8px rgba(255, 202, 103, .12) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-label {
+  grid-row: 2 !important;
+  display: block !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--terminal-muted) !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-number {
+  position: absolute !important;
+  z-index: 2 !important;
+  top: 4px !important;
+  left: 50% !important;
+  max-width: calc(100% - 3px) !important;
+  padding: 1px 2px !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  background: #17130c !important;
+  border: 1px solid #55401a !important;
+  border-radius: 2px !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  line-height: 1.1 !important;
+  text-align: center !important;
+  text-overflow: ellipsis !important;
+  transform: translateX(-50%) !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-number.overlay-comp-number-outside {
+  top: 4px !important;
+  bottom: auto !important;
+  border-color: transparent !important;
+  background: transparent !important;
+}
+
+html.overlay-layout-custom .overlay-comp-detail,
+html.overlay-layout-custom .overlay-host-details,
+html.overlay-layout-custom .mode-tag-group,
+html.overlay-layout-custom .pause-count,
+html.overlay-layout-custom .overlay-comp-cover-layer,
+html.overlay-layout-custom .overlay-comp-numbers,
+html.overlay-layout-custom .overlay-comp-overall {
+  display: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-difficulty-timeline {
+  grid-row: 5 !important;
+  display: grid !important;
+  grid-template-rows: 15px minmax(0, 1fr) 11px !important;
+  gap: 4px !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 204px !important;
+  min-height: 204px !important;
+  max-height: 204px !important;
+  padding: 9px 9px 7px !important;
+  overflow: hidden !important;
+  background: #17130c !important;
+  border: 1px solid #55401a !important;
+  border-radius: 3px !important;
+  color: var(--terminal-muted) !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-header,
+html.overlay-layout-custom .overlay-difficulty-timeline-footer {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  font-family: "Cascadia Mono", "Consolas", "Lucida Console", monospace !important;
+  font-size: 8px !important;
+  line-height: 1.2 !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-title {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--terminal-amber) !important;
+  font-weight: 700 !important;
+  letter-spacing: .075em !important;
+  text-overflow: ellipsis !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-legend {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  gap: 5px !important;
+  color: var(--terminal-muted) !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-legend-rice,
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-legend-ln {
+  color: var(--terminal-amber) !important;
+  font-weight: 700 !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-current {
+  flex: 0 1 auto !important;
+  min-width: 0 !important;
+  margin-left: auto !important;
+  overflow: hidden !important;
+  color: var(--terminal-bright) !important;
+  font-variant-numeric: tabular-nums !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-plot,
+html.overlay-layout-custom .overlay-difficulty-timeline-plot svg {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-area,
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-ln-area {
+  fill: rgba(255, 192, 84, .12) !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-line,
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-ln-line {
+  fill: none !important;
+  stroke: var(--terminal-amber) !important;
+  stroke-width: 2.5px !important;
+  stroke-linecap: square !important;
+  stroke-linejoin: miter !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-ln-area {
+  fill: rgba(239, 216, 168, .06) !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .overlay-difficulty-timeline-ln-line {
+  stroke: #e9d7b5 !important;
+  stroke-dasharray: 4 4 !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-cursor {
+  stroke: var(--terminal-bright) !important;
+  stroke-dasharray: 3 3 !important;
+  stroke-width: 1.5px !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline-footer {
+  color: var(--terminal-muted) !important;
+}
+
+html.overlay-layout-custom .overlay-difficulty-timeline[hidden],
+html.overlay-layout-custom .overlay-comp-chart[hidden],
+html.overlay-layout-custom .overlay-play-result[hidden],
+html.overlay-layout-custom #overlay-play-dan[hidden],
+html.overlay-layout-custom #overlay-play-accuracy[hidden],
+html.overlay-layout-custom .overlay-difficulty-timeline [hidden] {
+  display: none !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-difficulty-timeline,
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-comp-chart {
+  visibility: visible !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-summary-item,
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-chart,
+html.overlay-layout-custom.overlay-map-loading .overlay-difficulty-timeline {
+  background-color: #1f1a11 !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-summary-item::after,
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-chart::before,
+html.overlay-layout-custom.overlay-map-loading .overlay-difficulty-timeline::before {
+  position: absolute !important;
+  z-index: 3 !important;
+  inset: 34% 17% !important;
+  border: 1px solid rgba(213, 160, 67, .16) !important;
+  border-radius: 2px !important;
+  background: repeating-linear-gradient(0deg, #30271a 0 3px, #3d301c 3px 4px) !important;
+  box-shadow: 0 10px 0 #30271a, 0 -10px 0 #30271a !important;
+  content: "" !important;
+  pointer-events: none !important;
+  animation: amber-terminal-pulse 1.6s steps(2, end) infinite !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-summary-item > *,
+html.overlay-layout-custom.overlay-map-loading .overlay-comp-chart > *,
+html.overlay-layout-custom.overlay-map-loading .overlay-difficulty-timeline > * {
+  visibility: hidden !important;
+}
+
+html.overlay-layout-custom.overlay-map-ready .overlay-comp-chart,
+html.overlay-layout-custom.overlay-map-ready .overlay-difficulty-timeline {
+  animation: amber-terminal-reveal 160ms step-end !important;
+}
+
+html.overlay-layout-custom .main-card [hidden] {
+  display: none !important;
+}
+
+@keyframes amber-terminal-pulse {
+  50% { opacity: .45; }
+}
+
+@keyframes amber-terminal-reveal {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.overlay-layout-custom.overlay-map-loading .overlay-comp-summary-item::after,
+  html.overlay-layout-custom.overlay-map-loading .overlay-comp-chart::before,
+  html.overlay-layout-custom.overlay-map-loading .overlay-difficulty-timeline::before,
+  html.overlay-layout-custom.overlay-map-ready .overlay-comp-chart,
+  html.overlay-layout-custom.overlay-map-ready .overlay-difficulty-timeline {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 620px) {
+  html.overlay-layout-custom .main-card[data-overlay-host-root] {
+    grid-template-rows: 30px 60px 78px 148px 204px !important;
+    height: 584px !important;
+    min-height: 584px !important;
+    max-height: 584px !important;
+    padding-inline: 9px !important;
+    gap: 6px !important;
+  }
+
+  html.overlay-layout-custom .main-card > #overlay-difficulty-timeline {
+    height: 204px !important;
+    min-height: 204px !important;
+    max-height: 204px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-summary {
+    grid-template-columns: minmax(0, 1.42fr) minmax(0, .68fr) repeat(2, minmax(0, .9fr)) !important;
+    gap: 3px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-summary-item {
+    padding-inline: 4px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-summary-rating .overlay-comp-summary-value {
+    font-size: 19px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-summary-method {
+    font-size: 6px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-chart {
+    gap: 3px !important;
+    padding-inline: 2px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-number {
+    font-size: 9px !important;
+    padding-inline: 1px !important;
+  }
+
+  html.overlay-layout-custom .overlay-comp-label {
+    font-size: 9px !important;
+  }
+
+  html.overlay-layout-custom .overlay-difficulty-timeline-header,
+  html.overlay-layout-custom .overlay-difficulty-timeline-footer {
+    gap: 3px !important;
+    font-size: 7px !important;
+  }
+
+  html.overlay-layout-custom .overlay-difficulty-timeline-current {
+    max-width: 43% !important;
+  }
+}

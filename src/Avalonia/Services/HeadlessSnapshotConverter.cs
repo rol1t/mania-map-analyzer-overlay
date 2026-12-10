@@ -174,9 +174,12 @@ public static class HeadlessSnapshotConverter
 
         return new DifficultySnapshot
         {
+            ScrollVelocity = TryGetString(composed, "pattern.scroll.level") is { } level && TryGetInt(composed, "pattern.scroll.changes") is { } changes && TryGetDouble(composed, "pattern.scroll.spread") is { } spread ? new(level, changes, spread) : null,
+            Vibro = TryGetDouble(composed, "pattern.vibro") == 1 ? new(TryGetDouble(composed, "pattern.vibro.targetKps"), TryGetDouble(composed, "pattern.vibro.laneKps")) : null,
             PerformanceMsd = beatmap.FinalMsd ?? TryGetDouble(composed, "score.msd"),
             PerformanceAccuracy = beatmap.FinalAccuracy,
             PerformanceRate = beatmap.FinalAccuracy.HasValue ? beatmap.FinalRate ?? beatmap.Rate : null,
+            PerformanceMods = beatmap.FinalAccuracy.HasValue ? string.Join(',', beatmap.Mods) : null,
             PerformanceProvider = beatmap.FinalMsd is not null ? "Etterna" : "MinaCalc",
             MsdProvider = TryGetString(composed, "difficulty.msdProvider") ?? string.Empty,
             StarRating = star,

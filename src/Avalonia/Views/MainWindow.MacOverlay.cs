@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using ManiaMapAnalyzerOverlay.Avalonia.Controls;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 using ManiaMapAnalyzerOverlay.Avalonia.Platform;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
@@ -17,7 +18,7 @@ public partial class MainWindow
     private bool _macOverlayEditing;
 
     private double OverlayToolbarHeight => _macOverlay is null ? 0 : MacOverlayToolbar.Height;
-    private double OverlayDesktopScaling => _macOverlay is null ? RenderScaling : DesktopScaling;
+    private double OverlayDesktopScaling => _macOverlay is null ? _floatingWindow.RenderScaling : _floatingWindow.DesktopScaling;
 
     [SupportedOSPlatform("macos")]
     private void EnterMacOverlay()
@@ -53,10 +54,7 @@ public partial class MainWindow
         _previousDockMenu = null;
         _macOverlayEditing = false;
         MacOverlayToolbar.IsVisible = false;
-        if (windowIsOpen)
-        {
-            _macOverlay?.Leave();
-        }
+        _macOverlay?.Leave(restoreWindow: windowIsOpen);
     }
 
     private void ToggleMacOverlayInput()
@@ -72,7 +70,7 @@ public partial class MainWindow
             UpdateOverlayVisibility();
             if (_macOverlayEditing)
             {
-                Activate();
+                _floatingWindow.Activate();
             }
         }
         catch (Exception exception)
@@ -95,9 +93,9 @@ public partial class MainWindow
 
     private void MacOverlayDrag_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (_macOverlayEditing && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (_macOverlayEditing && e.GetCurrentPoint(_floatingWindow).Properties.IsLeftButtonPressed)
         {
-            BeginMoveDrag(e);
+            _floatingWindow.BeginMoveDrag(e);
             e.Handled = true;
         }
     }
@@ -115,25 +113,91 @@ public partial class MainWindow
             throw new InvalidOperationException("The macOS overlay cannot be opened.");
         }
 
-        await EnterOverlayModeAsync();
-        await DesktopStartupCheck.VerifyTrackerCardAsync(Browser, NavigateCurrentAnalysis);
-        if (!MacOverlayToolbar.IsVisible || !_macOverlay.IsVisible || _macOverlay.IsClickThrough)
+        WriteMemoryMarker("before");
+        var launcher = Browser;
+        var launcherAdapter = launcher.AdapterGeneration;
+        WidgetWebView? floating = null;
+        var floatingAdapter = 0;
+        for (var iteration = 0; iteration < 50; iteration++)
         {
-            throw new InvalidOperationException("The macOS overlay did not open for editing.");
+            await EnterOverlayModeAsync();
+            if (iteration == 0)
+            {
+                await DesktopStartupCheck.VerifyTrackerCardAsync(Browser, NavigateCurrentAnalysis);
+                floating = Browser;
+                floatingAdapter = Browser.AdapterGeneration;
+                _floatingWindow.Width += 24;
+                ToggleMacOverlayInput();
+                if (!_macOverlay.IsClickThrough || MacOverlayToolbar.IsVisible)
+                {
+                    throw new InvalidOperationException("The macOS overlay did not pass through mouse events.");
+                }
+                SetMacOverlayEditing(true);
+            }
+
+            if (!ReferenceEquals(floating, Browser) || Browser.AdapterGeneration != floatingAdapter ||
+                !MacOverlayToolbar.IsVisible || !_macOverlay.IsVisible || _macOverlay.IsClickThrough)
+            {
+                throw new InvalidOperationException("The macOS overlay did not reuse its WebView adapter or open for editing.");
+            }
+
+            if (iteration % 10 == 9)
+            {
+                await DesktopStartupCheck.VerifyTrackerCardAsync(Browser);
+            }
+
+            LeaveOverlayMode();
+            if (_overlayMode || _macOverlay.IsVisible || _macOverlay.IsClickThrough || !Toolbar.IsVisible ||
+                !ReferenceEquals(Browser, launcher) || launcher.AdapterGeneration != launcherAdapter)
+            {
+                throw new InvalidOperationException("The macOS overlay did not restore the launcher window and its WebView adapter.");
+            }
         }
 
-        SetMacOverlayEditing(false);
-        if (!_macOverlay.IsClickThrough || MacOverlayToolbar.IsVisible)
+        WriteMemoryMarker("after");
+        await DesktopStartupCheck.VerifyTrackerCardAsync(Browser);
+        await VerifyMacWidgetRecoveryAsync();
+        NavigateCurrentAnalysis();
+
+        static void WriteMemoryMarker(string stage)
         {
-            throw new InvalidOperationException("The macOS overlay did not pass through mouse events.");
+            var marker = $"WebView lifecycle memory: {stage}";
+            Console.WriteLine(marker);
+            Console.Out.Flush();
+            AppLogger.Info("Desktop startup check", marker);
         }
 
-        LeaveOverlayMode();
-        if (_overlayMode || _macOverlay.IsClickThrough || !Toolbar.IsVisible)
+        AppLogger.Info("Desktop startup check", "50 macOS overlay transitions retained both native WebView adapters.");
+    }
+
+    private async Task VerifyMacWidgetRecoveryAsync()
+    {
+        var previous = Browser;
+        var fixture = DesktopStartupCheck.TrackerFixture;
+        for (var version = 2; version < 12; version++)
         {
-            throw new InvalidOperationException("The macOS overlay did not restore the launcher window.");
+            SubmitLocalView(fixture with
+            {
+                View = fixture.View with
+                {
+                    Version = version,
+                    BeatmapId = version.ToString()
+                }
+            });
+            NavigateCurrentAnalysis();
         }
 
-        AppLogger.Info("Desktop startup check", "macOS overlay, click-through, and launcher restoration verified.");
+        SubmitLocalView(fixture);
+        await DesktopStartupCheck.VerifyTrackerCardAsync(Browser);
+        InvalidateBrowserNavigation();
+        Browser.NavigateToString("<html><body>Missing widget document</body></html>");
+        ReportWidgetFailure(L("widget_error.runtime"), L("widget_error.navigation_failed"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        while (ReferenceEquals(previous, Browser))
+        {
+            await Task.Delay(50, timeout.Token);
+        }
+
+        await DesktopStartupCheck.VerifyTrackerCardAsync(Browser);
     }
 }

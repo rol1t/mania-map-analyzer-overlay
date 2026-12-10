@@ -18,13 +18,23 @@ internal sealed class MacOverlayHotkeys(Action toggleInput, Action exit) : IDisp
     private const uint F9 = 101;
     private const uint F10 = 109;
     private const int EventNotHandled = -9874;
+    // Carbon keeps the native function pointer when handler removal fails.
+    private static readonly List<EventHandlerCallback> _unremovedCallbacks = [];
     private EventHandlerCallback? _callback;
     private nint _handler;
     private nint _toggleHotkey;
     private nint _exitHotkey;
+    private bool _disposed;
 
     public bool TryRegister()
     {
+        Dispatcher.UIThread.VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_handler != 0)
+        {
+            return true;
+        }
+
         _callback ??= HandleHotKey;
         try
         {
@@ -60,7 +70,7 @@ internal sealed class MacOverlayHotkeys(Action toggleInput, Action exit) : IDisp
 
     private int HandleHotKey(nint handler, nint carbonEvent, nint userData)
     {
-        if (GetEventParameter(carbonEvent, DirectObject, HotKeyIdType, 0, 8, 0, out var id) != 0 || id.Signature != Signature)
+        if (_disposed || GetEventParameter(carbonEvent, DirectObject, HotKeyIdType, 0, 8, 0, out var id) != 0 || id.Signature != Signature)
         {
             return EventNotHandled;
         }
@@ -68,34 +78,57 @@ internal sealed class MacOverlayHotkeys(Action toggleInput, Action exit) : IDisp
         switch (id.Id)
         {
             case F9:
-                Dispatcher.UIThread.Post(toggleInput);
+                PostIfRegistered(toggleInput);
                 return 0;
             case F10:
-                Dispatcher.UIThread.Post(exit);
+                PostIfRegistered(exit);
                 return 0;
             default:
                 return EventNotHandled;
         }
     }
 
+    private void PostIfRegistered(Action action) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_disposed)
+        {
+            action();
+        }
+    });
+
     public void Dispose()
     {
+        Dispatcher.UIThread.VerifyAccess();
+        _disposed = true;
         if (_toggleHotkey != 0)
         {
-            UnregisterEventHotKey(_toggleHotkey);
+            LogReleaseFailure(UnregisterEventHotKey(_toggleHotkey));
             _toggleHotkey = 0;
         }
 
         if (_exitHotkey != 0)
         {
-            UnregisterEventHotKey(_exitHotkey);
+            LogReleaseFailure(UnregisterEventHotKey(_exitHotkey));
             _exitHotkey = 0;
         }
 
         if (_handler != 0)
         {
-            RemoveEventHandler(_handler);
+            var status = RemoveEventHandler(_handler);
+            LogReleaseFailure(status);
+            if (status != 0 && _callback is { } callback)
+            {
+                _unremovedCallbacks.Add(callback);
+            }
             _handler = 0;
+        }
+    }
+
+    private static void LogReleaseFailure(int status)
+    {
+        if (status != 0)
+        {
+            AppLogger.Warning("Removing macOS overlay shortcuts", $"HIToolbox returned {status}.");
         }
     }
 

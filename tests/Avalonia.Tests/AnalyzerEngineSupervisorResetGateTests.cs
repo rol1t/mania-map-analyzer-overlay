@@ -11,15 +11,11 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     private readonly string _rootDirectory = Path.Combine(
         Path.GetTempPath(),
         "ManiaMapAnalyzerOverlay-SupervisorResetTests-" + Guid.NewGuid().ToString("N"));
-    private readonly string _deploymentDirectory = Path.Combine(
-        Path.GetTempPath(),
-        "ManiaMapAnalyzerOverlay-SupervisorResetDeployment-" + Guid.NewGuid().ToString("N"));
     private readonly RecordingDiagnosticSink _diagnosticSink = new();
 
     public AnalyzerEngineSupervisorResetGateTests()
     {
         Directory.CreateDirectory(_rootDirectory);
-        Directory.CreateDirectory(_deploymentDirectory);
     }
 
     public void Dispose()
@@ -29,10 +25,6 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
             Directory.Delete(_rootDirectory, recursive: true);
         }
 
-        if (Directory.Exists(_deploymentDirectory))
-        {
-            Directory.Delete(_deploymentDirectory, recursive: true);
-        }
     }
 
     [Fact]
@@ -40,9 +32,8 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     {
         var packageDirectory = CreatePackage();
         var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
         var host = new TrackingFakeScriptHost();
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host, deploymentDirectory: _deploymentDirectory);
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, host);
 
         var startTask = supervisor.StartAsync();
 
@@ -58,7 +49,7 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
 
         // These should be ignored during Bootstrapping.
         await supervisor.NotifyNavigationAsync();
-        await supervisor.NotifyTosuRestartAsync();
+        await supervisor.NotifyHostRestartAsync();
 
         Assert.Equal(resetBefore, host.ResetCallCount);
         // Bridge.ResetAsync would inject a reset script + host.ResetAsync; ensure no injection happened.
@@ -87,10 +78,9 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     {
         CreatePackage();
         var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
         var host = new TrackingFakeScriptHost();
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host,
-            diagnosticSink: _diagnosticSink, deploymentDirectory: _deploymentDirectory);
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, host,
+            diagnosticSink: _diagnosticSink);
         var timeout = TimeSpan.FromSeconds(5);
 
         var start = supervisor.StartAsync();
@@ -122,29 +112,6 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     }
 
     [Fact]
-    public async Task NotifyDuringDeploying_IsIgnored()
-    {
-        var packageDirectory = CreatePackage();
-        var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
-        var package = Assert.Single(catalog.Available());
-        var host = new TrackingFakeScriptHost();
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host, deploymentDirectory: _deploymentDirectory);
-
-        // Inject a bridge and force Deploying state via reflection to simulate race window.
-        var bridge = new AnalyzerEngineScriptBridge(package, host, diagnosticSink: _diagnosticSink);
-        SetSupervisorState(supervisor, AnalyzerEngineSupervisorStatus.Deploying, bridge);
-
-        await supervisor.NotifyNavigationAsync();
-        await supervisor.NotifyTosuRestartAsync();
-
-        Assert.Equal(0, host.ResetCallCount);
-
-        // Cleanup bridge (supervisor owns it; dispose separately to avoid leak).
-        await bridge.DisposeAsync();
-    }
-
-    [Fact]
     public async Task NotifyDuringBootstrappingViaReflection_IsIgnored()
     {
         var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
@@ -152,13 +119,12 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
         catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
         var package = Assert.Single(catalog.Available());
         var host = new TrackingFakeScriptHost();
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host, deploymentDirectory: _deploymentDirectory);
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, host);
         var bridge = new AnalyzerEngineScriptBridge(package, host, diagnosticSink: _diagnosticSink);
         SetSupervisorState(supervisor, AnalyzerEngineSupervisorStatus.Bootstrapping, bridge);
 
         await supervisor.NotifyNavigationAsync();
-        await supervisor.NotifyTosuRestartAsync();
+        await supervisor.NotifyHostRestartAsync();
 
         Assert.Equal(0, host.ResetCallCount);
         await bridge.DisposeAsync();
@@ -169,9 +135,8 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
     {
         var packageDirectory = CreatePackage();
         var catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
         var host = new TrackingFakeScriptHost();
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host, deploymentDirectory: _deploymentDirectory);
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, host);
 
         // Bring to Ready via real startup.
         var startTask = supervisor.StartAsync();
@@ -187,7 +152,7 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
         await supervisor.NotifyNavigationAsync();
         Assert.Equal(resetBefore + 1, host.ResetCallCount);
 
-        await supervisor.NotifyTosuRestartAsync();
+        await supervisor.NotifyHostRestartAsync();
         Assert.Equal(resetBefore + 2, host.ResetCallCount);
     }
 
@@ -199,15 +164,14 @@ public sealed class AnalyzerEngineSupervisorResetGateTests : IDisposable
         catalog = new AnalyzerEngineCatalog(_rootDirectory, _diagnosticSink);
         var package = Assert.Single(catalog.Available());
         var host = new TrackingFakeScriptHost();
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
-        await using var supervisor = new AnalyzerEngineSupervisor(catalog, deployer, host, deploymentDirectory: _deploymentDirectory);
+        await using var supervisor = new AnalyzerEngineSupervisor(catalog, host);
         var bridge = new AnalyzerEngineScriptBridge(package, host, diagnosticSink: _diagnosticSink);
         SetSupervisorState(supervisor, AnalyzerEngineSupervisorStatus.Ready, bridge);
 
         await supervisor.NotifyNavigationAsync();
         Assert.Equal(1, host.ResetCallCount);
 
-        await supervisor.NotifyTosuRestartAsync();
+        await supervisor.NotifyHostRestartAsync();
         Assert.Equal(2, host.ResetCallCount);
 
         await bridge.DisposeAsync();

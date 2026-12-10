@@ -10,6 +10,8 @@
     <string>Mania Map Analyzer Overlay</string>
     <key>CFBundleExecutable</key>
     <string>Mania Map Analyzer Overlay</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -18,6 +20,8 @@
     <string>@VERSION@</string>
     <key>LSMinimumSystemVersion</key>
     <string>12.0</string>
+    <key>MMASupportsDiagnosticProfile</key>
+    <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppTransportSecurity</key>

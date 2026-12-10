@@ -209,7 +209,7 @@ public static class TosuRealtimePayloadNormalizer
         string? beatmapHash = StringValue(Property(beatmap, "hash"))
             ?? StringValue(Property(beatmap, "md5"))
             ?? StringValue(Property(beatmap, "checksum"));
-        beatmapId = TosuBeatmapSource.ChartId(beatmapId, beatmapHash, beatmap);
+        beatmapId = ChartId(beatmapId, beatmapHash, beatmap);
         bool mapChanged = previous is not null
             && !string.IsNullOrWhiteSpace(beatmapId)
             && !string.IsNullOrWhiteSpace(previous.BeatmapId)
@@ -393,6 +393,29 @@ public static class TosuRealtimePayloadNormalizer
         ?? StringValue(Property(value, "name"))
         ?? StringValue(value)
         ?? string.Empty;
+
+    private static string? ChartId(string? id, string? hash, JsonElement map)
+    {
+        if (!string.IsNullOrWhiteSpace(id) && id is not ("0" or "-1"))
+        {
+            return id;
+        }
+        if (!string.IsNullOrWhiteSpace(hash))
+        {
+            return "local-" + hash.Trim().ToLowerInvariant();
+        }
+        if (map.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        var metadata = Property(map, "metadata");
+        static string Text(JsonElement value, string key) => StringValue(Property(value, key))?.Trim() ?? string.Empty;
+        static string FirstNonEmpty(string first, string second) => first.Length > 0 ? first : second;
+        var artist = FirstNonEmpty(Text(map, "artist"), Text(metadata, "artist"));
+        var title = FirstNonEmpty(Text(map, "title"), Text(metadata, "title"));
+        var version = FirstNonEmpty(Text(map, "version"), FirstNonEmpty(Text(metadata, "difficulty"), Text(metadata, "version")));
+        return title.Length > 0 ? $"local-meta:{artist}|{title}|{version}" : null;
+    }
 
     private static JsonElement Property(JsonElement element, string name)
     {

@@ -15,6 +15,7 @@
   </style>
   <script src="./render.js" defer></script>
   <script type="module" src="./skin.js"></script>
+  <link rel="stylesheet" href="./practice-chip.css">
 </head>
 <body>
   <main class="dashboard">
@@ -24,9 +25,12 @@
 
       <div id="overlay-comp-meta" class="overlay-comp-meta">
         <div class="overlay-comp-map">
-          <span id="overlay-comp-mapper">Waiting for beatmap data</span>
+          <span class="practice-map-details"><span id="overlay-comp-mapper">Waiting for beatmap data</span>
           <span id="overlay-comp-version" class="overlay-comp-muted"></span>
-          <span id="overlay-comp-rate" class="overlay-comp-muted"></span>
+          <span id="overlay-comp-rate" class="overlay-comp-muted"></span></span>
+          <span class="practice-chips" data-size-section hidden>
+            <span class="practice-chip" hidden></span><span class="sv-chip" hidden></span><span class="map-skill-chip" hidden></span>
+          </span>
         </div>
         <div id="overlay-play-result" class="overlay-play-result" role="status" hidden>
           <div class="overlay-play-result-head">
@@ -97,7 +101,7 @@
 
       <div id="overlay-difficulty-timeline" class="overlay-difficulty-timeline" hidden>
         <div class="overlay-difficulty-timeline-header">
-          <span class="overlay-difficulty-timeline-title">Difficulty over time</span>
+          <span id="overlay-difficulty-timeline-title" class="overlay-difficulty-timeline-title">Difficulty over time</span>
           <span class="overlay-difficulty-timeline-legend">
             <span id="overlay-difficulty-timeline-rice-legend" class="overlay-difficulty-timeline-legend-rice">Rice</span>
             <span id="overlay-difficulty-timeline-ln-legend" class="overlay-difficulty-timeline-legend-ln">LN</span>
@@ -105,7 +109,7 @@
           <span id="overlay-difficulty-timeline-current" class="overlay-difficulty-timeline-current">—</span>
         </div>
         <div class="overlay-difficulty-timeline-plot">
-          <svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label="Difficulty over time">
+          <svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-labelledby="overlay-difficulty-timeline-title">
             <path id="overlay-difficulty-timeline-area" class="overlay-difficulty-timeline-area" d=""></path>
             <path id="overlay-difficulty-timeline-line" class="overlay-difficulty-timeline-line" d=""></path>
             <path id="overlay-difficulty-timeline-ln-area" class="overlay-difficulty-timeline-ln-area" d="" hidden></path>
@@ -115,7 +119,7 @@
         </div>
         <div class="overlay-difficulty-timeline-footer">
           <span id="overlay-difficulty-timeline-start">0:00</span>
-          <span>difficulty</span>
+          <span id="overlay-difficulty-timeline-axis">difficulty</span>
           <span id="overlay-difficulty-timeline-end">—</span>
         </div>
       </div>

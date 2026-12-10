@@ -60,9 +60,7 @@ public sealed partial class AnalyzerEngineScriptBridge
     const sessionId = __SESSION_ID__;
     const configuration = __CONFIG__;
     const modules = __MODULES__;
-    const documentUrl = /^https?:/i.test(globalThis.location.href)
-        ? globalThis.location.href
-        : "http://127.0.0.1:24050/";
+    const documentUrl = globalThis.document.baseURI;
     try { registry[key]?.dispose?.(); } catch (exception) { console.error("Disposing previous analyzer runtime failed", exception); }
     const state = { runtime: null, analyze: null, cancel: null, dispose: null };
     registry[key] = state;

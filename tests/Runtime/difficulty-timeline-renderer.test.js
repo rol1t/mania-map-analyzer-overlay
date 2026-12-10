@@ -427,4 +427,22 @@ assert.ok(Number(lowRadarPoints[0].attributes.cy) < 140, "low values should not 
 
 assert.ok(renderCount >= 4);
 
+// Presets reuse the current snapshot when the user switches language.
+for (const id of ["overlay-comp-mapper", "overlay-summary-star-caption", "overlay-difficulty-timeline-title", "overlay-difficulty-timeline-axis"]) {
+  nodes.set(id, createNode());
+}
+const renderPreset = vm.runInContext('createCardRenderer({ assets: {}, backgroundUrlFor: () => "" })', context);
+const selected = { beatmap: { mapper: "Frums" }, difficulty: { starRatingProvider: "osu!lazer" } };
+document.documentElement.classList.remove("overlay-layout-companella-radar");
+for (const [lang, caption, author, title, axis] of [
+  ["ru", "Сложность в звёздах", "Автор карты — Frums", "Сложность по ходу карты", "сложность"],
+  ["en", "Star rating", "Mapped by Frums", "Difficulty over time", "difficulty"],
+]) {
+  document.documentElement.lang = lang;
+  renderPreset(selected, true);
+  assert.equal(nodes.get("overlay-summary-star-caption").textContent, caption);
+  assert.equal(nodes.get("overlay-comp-mapper").textContent, author);
+  assert.equal(nodes.get("overlay-difficulty-timeline-title").textContent, title);
+  assert.equal(nodes.get("overlay-difficulty-timeline-axis").textContent, axis);
+}
 console.log("difficulty-timeline-renderer.test.js: all assertions passed");

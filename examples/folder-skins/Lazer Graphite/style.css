@@ -18,7 +18,7 @@ body { background: transparent; }
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 55px 74px;
-    grid-auto-rows: 33px;
+    grid-auto-rows: minmax(33px, auto);
     border: 1px solid #504850;
     border-radius: 14px 5px 14px 5px;
     background: #211e24;
@@ -51,10 +51,15 @@ h1 {
 
 .settings { flex: none; gap: 9px; }
 #chart-rate {
-    color: var(--muted);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: #f8f5f7;
+    background: #444147;
     font-size: 14px;
     font-weight: 600;
 }
+#chart-rate:is([data-speed="HT"], [data-speed="DC"]) { background: #325d45; }
+#chart-rate:is([data-speed="DT"], [data-speed="NC"]) { background: #793b47; }
 #keys {
     position: relative;
     isolation: isolate;
@@ -149,7 +154,11 @@ footer {
     border-bottom: 1.5px solid;
 }
 #last-values {
+    white-space: normal;
+    text-align: end;
     margin-inline-start: auto;
     color: var(--ink);
     font-weight: 600;
 }
+
+.card > .practice-chip { margin: 3px 14px 6px; }

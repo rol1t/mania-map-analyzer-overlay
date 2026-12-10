@@ -180,7 +180,7 @@ public partial class MainWindow
             {
                 await ApplyPresentationAsync();
             }
-            SettingsToggle.IsChecked = false;
+            LauncherTabs.SelectedItem = WidgetTab;
             SkinSelector.Focus();
         }
         catch (Exception exception)
@@ -242,6 +242,11 @@ public partial class MainWindow
         model.Settings.OverlayPresetId = id;
         model.Settings.OverlayLayoutMode = BuiltInSkinFolders.ResolveId(model.Settings);
         model.SaveSettings();
+        if (_overlayMode)
+        {
+            _overlayVisibilityPolicy = ResolveOverlayVisibilityPolicy();
+            UpdateOverlayVisibility();
+        }
         if (_analysisNavigationRequested)
         {
             await ApplyPresentationAsync();

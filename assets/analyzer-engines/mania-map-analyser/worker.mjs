@@ -358,6 +358,7 @@ async function handleAnalyze(message) {
         }
 
         const normalized = normalizePipelineResult(pipelineResult, {
+            rawText, speedRate,
             sevenKeySkills,
             performanceMsd,
             requestedAlgorithm: request.requestedAlgorithm,

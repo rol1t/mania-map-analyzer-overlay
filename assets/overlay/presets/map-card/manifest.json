@@ -1,0 +1,15 @@
+{
+  "id": "map-card",
+  "basePresetId": "companella",
+  "name": "Map Card",
+  "nameRu": "Карточка карты",
+  "description": "Cover-led widget with chart metrics, both DAN estimates, familiar map chips and sorted skill bars.",
+  "descriptionRu": "Виджет с обложкой, метриками карты, обоими данами, привычными чипсами и столбцами навыков.",
+  "template": "template.html",
+  "stylesheet": "style.css",
+  "visibilityPolicy": "outside-play",
+  "requiredCssMarker": ".overlay-layout-map-card",
+  "supportsFullscreen": true,
+  "minWidth": 720,
+  "minHeight": 420
+}

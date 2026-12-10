@@ -67,11 +67,6 @@ public sealed class WindowsOverlayController : IDisposable
             }
             catch (Exception exception) { AppLogger.Error("Synchronizing overlay with osu!", exception); }
 
-            try
-            {
-                SynchronizeChildWindowTransparency();
-            }
-            catch (Exception exception) { AppLogger.Error("Synchronizing child window transparency", exception, userVisible: false); }
         };
     }
 
@@ -82,6 +77,7 @@ public sealed class WindowsOverlayController : IDisposable
     public event Action<bool>? OsuWindowPresenceChanged;
     public event Action<bool>? OsuWindowMinimizedChanged;
     public bool IsSupported => OperatingSystem.IsWindows();
+    public bool HotkeysAvailable => _registered;
     public bool IsClickThrough => _clickThrough;
     public bool IsOsuFocused => _osuFocused;
     public bool IsOsuMinimized => _osuMinimized;
@@ -110,11 +106,18 @@ public sealed class WindowsOverlayController : IDisposable
             return false;
         }
 
-        var exit = RegisterHotKey(handle, ExitHotkeyId, ModControl | ModShift, VkF10);
-        var input = RegisterHotKey(handle, InputHotkeyId, ModControl | ModShift, VkF9);
-        _registered = exit && input;
-        _hotkeyHandle = _registered ? handle : IntPtr.Zero;
-        return _registered;
+        if (!RegisterHotKey(handle, ExitHotkeyId, ModControl | ModShift, VkF10))
+        {
+            return false;
+        }
+        if (!RegisterHotKey(handle, InputHotkeyId, ModControl | ModShift, VkF9))
+        {
+            UnregisterHotKey(handle, ExitHotkeyId);
+            return false;
+        }
+        _hotkeyHandle = handle;
+        _registered = true;
+        return true;
     }
 
     public void Enter()
@@ -158,16 +161,8 @@ public sealed class WindowsOverlayController : IDisposable
 
         if (_registered && _hotkeyHandle != handle)
         {
-            UnregisterHotKey(_hotkeyHandle, ExitHotkeyId);
-            UnregisterHotKey(_hotkeyHandle, InputHotkeyId);
-            _registered = false;
-        }
-
-        if (!_registered)
-        {
-            _registered = RegisterHotKey(handle, ExitHotkeyId, ModControl | ModShift, VkF10) &&
-                          RegisterHotKey(handle, InputHotkeyId, ModControl | ModShift, VkF9);
-            _hotkeyHandle = handle;
+            ReleaseHotkeys();
+            RegisterHotkeys();
         }
 
         ApplyStyles();
@@ -178,6 +173,7 @@ public sealed class WindowsOverlayController : IDisposable
     public void Leave()
     {
         _guardTimer.Stop();
+        ReleaseHotkeys();
         SetCursorHiddenForOsu(false);
         _osuFocused = false;
         SetOsuMinimized(false);
@@ -351,7 +347,6 @@ public sealed class WindowsOverlayController : IDisposable
         SetCursorHiddenForOsu(true);
         SetClickThrough(true);
         SetInteractive(false);
-        ApplyStyles();
     }
 
     private void ApplyStyles()
@@ -422,8 +417,8 @@ public sealed class WindowsOverlayController : IDisposable
 
         try
         {
-            EnumWindowsProc? callback = null;
-            callback = (childHandle, _) =>
+            // EnumChildWindows visits the entire descendant tree, including WebView2's nested HWNDs.
+            EnumChildWindows(parent, static (childHandle, _) =>
             {
                 try
                 {
@@ -446,14 +441,6 @@ public sealed class WindowsOverlayController : IDisposable
                         SetWindowLongPtr(childHandle, GwlExStyle, new IntPtr(desired));
                     }
 
-                    try
-                    {
-                        EnumChildWindows(childHandle, callback!, IntPtr.Zero);
-                    }
-                    catch (Exception exception)
-                    {
-                        AppLogger.Error("Enumerating descendant windows for transparency", exception, userVisible: false);
-                    }
                 }
                 catch (Exception exception)
                 {
@@ -461,9 +448,7 @@ public sealed class WindowsOverlayController : IDisposable
                 }
 
                 return true;
-            };
-
-            EnumChildWindows(parent, callback, IntPtr.Zero);
+            }, IntPtr.Zero);
         }
         catch (Exception exception)
         {
@@ -808,6 +793,18 @@ public sealed class WindowsOverlayController : IDisposable
         }
     }
 
+    private void ReleaseHotkeys()
+    {
+        if (!_registered)
+        {
+            return;
+        }
+        UnregisterHotKey(_hotkeyHandle, ExitHotkeyId);
+        UnregisterHotKey(_hotkeyHandle, InputHotkeyId);
+        _registered = false;
+        _hotkeyHandle = IntPtr.Zero;
+    }
+
     public void Dispose()
     {
         try
@@ -822,11 +819,7 @@ public sealed class WindowsOverlayController : IDisposable
                 EnableWindow(handle, true);
             }
 
-            if (_registered && _hotkeyHandle != IntPtr.Zero)
-            {
-                UnregisterHotKey(_hotkeyHandle, ExitHotkeyId);
-                UnregisterHotKey(_hotkeyHandle, InputHotkeyId);
-            }
+            ReleaseHotkeys();
             if (IsSupported)
             {
                 Win32Properties.RemoveWndProcHookCallback(_window, _callback);

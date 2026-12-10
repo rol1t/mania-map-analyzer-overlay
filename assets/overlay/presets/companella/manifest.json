@@ -1,9 +1,9 @@
 {
   "id": "companella",
-  "name": "Default",
-  "nameRu": "По умолчанию",
-  "description": "Balanced translucent card with large map metrics, DAN badges and difficulty charts.",
-  "descriptionRu": "Сбалансированная полупрозрачная карточка с крупными метриками, DAN-бейджами и графиками сложности.",
+  "name": "Classic",
+  "nameRu": "Классический",
+  "description": "Classic skill bars and difficulty timeline.",
+  "descriptionRu": "Классические столбцы навыков и график сложности.",
   "template": "template.html",
   "stylesheet": "style.css",
   "visibilityPolicy": "outside-play",

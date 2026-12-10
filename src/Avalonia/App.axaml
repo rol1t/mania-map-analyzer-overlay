@@ -2,14 +2,57 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="ManiaMapAnalyzerOverlay.Avalonia.App"
              xmlns:local="using:ManiaMapAnalyzerOverlay.Avalonia"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Dark">
+
 
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <DataTemplate x:Key="MapChipTemplate" x:CompileBindings="False">
+            <Border Background="{Binding Fill}" Padding="5,1" Margin="0,1,4,1" CornerRadius="4"
+                    ToolTip.Tip="{Binding Hint}" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Hint}">
+                <TextBlock Text="{Binding Label}" FontSize="11" Foreground="#F8F5F7"/>
+            </Border>
+        </DataTemplate>
+        <SolidColorBrush x:Key="GraphiteCanvas" Color="#171519"/>
+        <SolidColorBrush x:Key="GraphiteCard" Color="#211E24"/>
+        <SolidColorBrush x:Key="GraphiteRaised" Color="#2D2930"/>
+        <SolidColorBrush x:Key="GraphiteLine" Color="#504850"/>
+        <SolidColorBrush x:Key="GraphiteInk" Color="#F8F5F7"/>
+        <SolidColorBrush x:Key="GraphiteMuted" Color="#C6BEC6"/>
+        <SolidColorBrush x:Key="GraphiteAccent" Color="#EFB3CE"/>
+        <Color x:Key="GraphiteAccentColor">#EFB3CE</Color>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark" Accent="#EFB3CE" BaseHigh="#F8F5F7" BaseMedium="#C6BEC6"
+                    AltHigh="#171519" RegionColor="#211E24" ListLow="#2D2930" ListMedium="#484149"
+                    ChromeLow="#211E24" ChromeMediumLow="#2D2930" ChromeMedium="#403A42"/>
+            </FluentTheme.Palettes>
+        </FluentTheme>
+        <Style Selector="ItemsControl.mapChips">
+            <Setter Property="ItemTemplate" Value="{StaticResource MapChipTemplate}"/>
+            <Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></Setter>
+        </Style>
+        <Style Selector="Border.skeleton">
+            <Setter Property="Background" Value="{DynamicResource GraphiteLine}"/>
+            <Setter Property="CornerRadius" Value="4"/><Setter Property="Opacity" Value="0.65"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <Style Selector="Window">
+            <Setter Property="Background" Value="{DynamicResource GraphiteCanvas}"/>
+            <Setter Property="Foreground" Value="{DynamicResource GraphiteInk}"/>
+        </Style>
+        <Style Selector="Border.graphiteCard">
+            <Setter Property="Background" Value="{DynamicResource GraphiteCard}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GraphiteLine}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14,5,14,5"/>
+        </Style>
+
     </Application.Styles>
 </Application>

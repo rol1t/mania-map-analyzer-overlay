@@ -10,7 +10,8 @@ internal static class BuiltInSkinFolders
     internal const string LazerGraphiteId = "lazer-graphite";
     private static readonly (string Id, string Name, Size Size)[] _skins =
     [
-        (OverlayPresetCatalog.DefaultPresetId, "Default", new(900, 588)),
+        (OverlayPresetCatalog.DefaultPresetId, "Map Card", new(900, 588)),
+        (OverlayPresetCatalog.CompanellaPresetId, "Classic", new(900, 588)),
         (OverlayPresetCatalog.RadarPresetId, "Radar", new(1080, 508)),
         (OverlayPresetCatalog.ManiaTrackerLikePresetId, "Mania Tracker Like", new(520, 464)),
         (LazerGraphiteId, "Lazer Graphite", new(360, 131))
@@ -60,6 +61,8 @@ internal static class BuiltInSkinFolders
             var destination = Directory.CreateDirectory(Path.Combine(originals, name)).FullName;
             File.Copy(Path.Combine(runtime, "skin-api.js"), Path.Combine(destination, "skin-api.js"));
             File.Copy(Path.Combine(runtime, "skin-input.js"), Path.Combine(destination, "skin-input.js"));
+            File.Copy(Path.Combine(runtime, "practice-chip.js"), Path.Combine(destination, "practice-chip.js"));
+            File.Copy(Path.Combine(runtime, "practice-chip.css"), Path.Combine(destination, "practice-chip.css"));
             // Graphite ships its complete folder and draws DAN levels as text.
             if (id == LazerGraphiteId)
             {
@@ -68,9 +71,9 @@ internal static class BuiltInSkinFolders
             var source = Path.Combine(overlay, "presets", id);
             File.Copy(Path.Combine(source, "index.html"), Path.Combine(destination, "index.html"));
             File.Copy(Path.Combine(source, "style.css"), Path.Combine(destination, "style.css"));
-            if (id != OverlayPresetCatalog.DefaultPresetId)
+            if (id != OverlayPresetCatalog.CompanellaPresetId)
             {
-                File.Copy(Path.Combine(overlay, "presets", OverlayPresetCatalog.DefaultPresetId, "style.css"), Path.Combine(destination, "base.css"));
+                File.Copy(Path.Combine(overlay, "presets", OverlayPresetCatalog.CompanellaPresetId, "style.css"), Path.Combine(destination, "base.css"));
             }
             File.Copy(Path.Combine(runtime, "card-skin.js"), Path.Combine(destination, "skin.js"));
             File.Copy(Path.Combine(runtime, "renderer.js"), Path.Combine(destination, "render.js"));

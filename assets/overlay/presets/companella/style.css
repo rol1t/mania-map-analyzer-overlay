@@ -649,6 +649,10 @@ html.overlay-layout-companella .overlay-comp-chart:empty::after {
   content:'No analysis data';
 }
 
+html.overlay-layout-companella:lang(ru) .overlay-comp-chart:empty::after {
+  content:'Нет данных о сложности';
+}
+
 html.overlay-layout-companella .overlay-comp-column {
   position:relative!important;
   display:grid!important;
@@ -882,7 +886,7 @@ html.launcher-overlay-host:not(.launcher-transparent-overlay),html.launcher-over
   width:100%!important;
   height:100%!important;
   min-height:100%!important;
-  background:#0e1016!important;
+  background:#171519!important;
   overflow:auto!important;
 }
 

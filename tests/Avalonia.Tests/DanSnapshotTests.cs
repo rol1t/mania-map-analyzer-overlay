@@ -580,6 +580,18 @@ public sealed class DanSnapshotTests
     }
 
     [Fact]
+    public void VibroFlagAndOptionalKeyRatesReachTheHeadlessSkinState()
+    {
+        var beatmap = new TosuBeatmapSnapshot(new BeatmapIdentity("local", "hash"), "[HitObjects]", new(), 1, [], DateTimeOffset.UtcNow);
+        DifficultySnapshot Convert(int flag, object? target) => HeadlessSnapshotConverter.FromComposed(beatmap, null,
+            new ComposedWidgetSnapshot("headless-overlay", AnalysisOutcome.Success,
+                [Metric("pattern.vibro", flag), Metric("pattern.vibro.targetKps", target!), Metric("pattern.vibro.laneKps", 12)], [])).Difficulty;
+        Assert.Equal(new VibroInfo(24, 12), Convert(1, 24).Vibro);
+        Assert.Null(Convert(1, null).Vibro!.TargetKps);
+        Assert.Null(Convert(0, 24).Vibro);
+    }
+
+    [Fact]
     public void SevenKeySnapshotExposesRatedPrismAxesIncludingZero()
     {
         var beatmap = new TosuBeatmapSnapshot(new BeatmapIdentity("local", "hash"), "[HitObjects]\n",

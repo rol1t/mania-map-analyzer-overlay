@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
@@ -20,11 +21,13 @@ public partial class MainWindow
     private bool _recoveringWidget;
     private bool _manualRestartInProgress;
     private bool _copyingWidgetPng;
+    private int _macRecoveryAttempts;
+    private DateTimeOffset? _macSurfaceReadySince;
 
     private void ReportWidgetFailure(string operation, string message, bool restartAnalyzer = false, bool onlyWhileLoading = false)
     {
         var navigation = Volatile.Read(ref _browserNavigationGeneration);
-        AppLogger.Error(operation, message, userVisible: false);
+        AppLogger.Warning("Widget recovery requested", operation);
         if (Dispatcher.UIThread.CheckAccess())
         {
             QueueRecovery();
@@ -47,6 +50,13 @@ public partial class MainWindow
                 return;
             }
 
+            if (OperatingSystem.IsMacOS() && _macRecoveryAttempts >= 3)
+            {
+                RememberWidgetError(operation, L("widget_error.recovery_stopped"));
+                _model?.SetStatus(L("widget_error.recovery_stopped"));
+                return;
+            }
+
             if (_widgetRecovery.Enqueue(DateTimeOffset.UtcNow, restartAnalyzer, onlyWhileLoading))
             {
                 _widgetRecoveryTimer.Interval = _widgetRecovery.RetryDelay;
@@ -58,7 +68,7 @@ public partial class MainWindow
         }
     }
 
-    private bool CanRecoverWidget() => _initialized && !_isClosing && !_componentPreparationFailed && _analysisNavigationRequested;
+    private bool CanRecoverWidget() => _initialized && !_isClosing && _analysisNavigationRequested;
 
     private void DiscardDocumentRecovery(bool onlyLoadingFailures = false)
     {
@@ -69,7 +79,7 @@ public partial class MainWindow
         }
     }
 
-    private async void WidgetRecoveryTimer_Tick(object? sender, EventArgs e)
+    private void WidgetRecoveryTimer_Tick(object? sender, EventArgs e)
     {
         _widgetRecoveryTimer.Stop();
         if (!CanRecoverWidget())
@@ -86,34 +96,27 @@ public partial class MainWindow
         _recoveringWidget = true;
         try
         {
-            AppLogger.Info("Recovering widget", $"Recreating the presentation surface (restartAnalyzer={restartAnalyzer}).");
+            if (OperatingSystem.IsMacOS())
+            {
+                _macRecoveryAttempts++;
+            }
+            AppLogger.Info("Recovering widget", $"Recreating view {Browser.InstanceId} (restartAnalyzer={restartAnalyzer}).");
             ReplaceBrowser(_overlayMode ? Brushes.Transparent : BrowserHost.Background ?? Brushes.Black,
                 offscreen: _overlayMode && !OperatingSystem.IsMacOS());
-            Browser.IsHitTestVisible = !_overlayMode || !_windowsOverlay.IsClickThrough;
-            BrowserHost.Child = Browser;
-            NavigateCurrentAnalysis();
-
-            if (restartAnalyzer && _headlessAnalysisController is { } controller)
+            if (OperatingSystem.IsMacOS())
             {
-                await controller.StopAsync();
-                if (_isClosing)
+                if (_overlayMode)
                 {
-                    return;
+                    _macFloatingBrowser = Browser;
                 }
-
-                if (_headlessBrowser is not null)
+                else
                 {
-                    _headlessBrowser.NavigationCompleted -= HeadlessBrowser_NavigationCompleted;
-                    HeadlessBrowserHost.Child = null;
-                    _headlessBrowser = null;
-                }
-
-                await EnsureHeadlessBrowserReadyAsync();
-                if (!_isClosing)
-                {
-                    await controller.StartAsync();
+                    _macLauncherBrowser = Browser;
                 }
             }
+            Browser.IsHitTestVisible = !_overlayMode || !_windowsOverlay.IsClickThrough;
+            ActiveBrowserHost.Child = Browser;
+            NavigateCurrentAnalysis();
         }
         catch (Exception exception)
         {
@@ -174,13 +177,13 @@ public partial class MainWindow
     private void RefreshWidgetPngButton()
     {
         CopyPngButton.IsVisible = OperatingSystem.IsWindows();
-        CopyPngButton.IsEnabled = OperatingSystem.IsWindows() && !_copyingWidgetPng && !_overlayMode &&
-            _shadowPresentationReady && (!_useManiaTracker || !string.IsNullOrWhiteSpace(DisplayedBeatmapId)) &&
-            Clipboard is not null && WindowsWidgetPngCapture.IsAvailable(Browser);
+        CopyPngButton.IsEnabled = OperatingSystem.IsWindows() && !_copyingWidgetPng &&
+            (_launcherPreview?.IsReady ?? _shadowPresentationReady) && !string.IsNullOrWhiteSpace(DisplayedBeatmapId) &&
+            Clipboard is not null && WindowsWidgetPngCapture.IsAvailable(_launcherPreview?.Browser ?? Browser);
     }
 
     private string? DisplayedBeatmapId =>
-        _useManiaTracker ? _trackerFrame?.View.BeatmapId : _runtimeCoordinator.CurrentViewState.BeatmapId;
+        _localFrame?.View.BeatmapId;
 
     private async void CopyWidgetPng_Click(object? sender, RoutedEventArgs e)
     {
@@ -193,11 +196,11 @@ public partial class MainWindow
         RefreshWidgetPngButton();
         try
         {
-            var browser = Browser;
+            var browser = _launcherPreview?.Browser ?? Browser;
             var generation = Volatile.Read(ref _browserNavigationGeneration);
             var beatmapId = DisplayedBeatmapId;
             var png = await WindowsWidgetPngCapture.CaptureAsync(browser);
-            if (_isClosing || !ReferenceEquals(browser, Browser) || generation != Volatile.Read(ref _browserNavigationGeneration) ||
+            if (_isClosing || !ReferenceEquals(browser, _launcherPreview?.Browser ?? Browser) || generation != Volatile.Read(ref _browserNavigationGeneration) ||
                 !string.Equals(beatmapId, DisplayedBeatmapId, StringComparison.Ordinal))
             {
                 return;

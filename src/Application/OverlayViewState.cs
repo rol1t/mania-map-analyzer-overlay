@@ -48,6 +48,11 @@ public sealed record OverlayViewState
         get; init;
     }
 
+    public string? GameClient
+    {
+        get; init;
+    }
+
     public string Producer { get; init; } = "application";
 
     public string BeatmapId { get; init; } = string.Empty;

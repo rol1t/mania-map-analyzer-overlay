@@ -109,8 +109,15 @@ internal static class UiText
         var template = Get(key);
         return arguments.Length == 0
             ? template
-            : string.Format(CultureInfo.CurrentCulture, template, arguments);
+            : string.Format(CultureInfo.GetCultureInfo(CurrentLanguage), template, arguments);
     }
+
+    internal static string PlayProviderLabel(string provider) => provider switch
+    {
+        "MinaCalc · replay" => Get("history.provider_replay"),
+        "MinaCalc · estimate" => Get("history.provider_estimate"),
+        _ => provider
+    };
 
     private static void EnsureLoaded()
     {

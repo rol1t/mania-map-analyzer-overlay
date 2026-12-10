@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ManiaMapAnalyzerOverlay.Core.Diagnostics;
 
 namespace ManiaMapAnalyzerOverlay.Updater;
 
@@ -281,8 +282,6 @@ internal static class Program
 
     private static class UpdaterLogger
     {
-        private static readonly object _sync = new();
-
         public static string LogPath
         {
             get
@@ -319,11 +318,7 @@ internal static class Program
             var line = $"[{DateTimeOffset.Now:O}] [{level}] [{operation}] {message}{Environment.NewLine}{Environment.NewLine}";
             try
             {
-                lock (_sync)
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
-                    File.AppendAllText(LogPath, line);
-                }
+                BoundedLogFile.Append(LogPath, line);
             }
             catch (Exception loggingException)
             {

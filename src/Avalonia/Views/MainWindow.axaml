@@ -1,24 +1,23 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
         xmlns:vm="using:ManiaMapAnalyzerOverlay.Avalonia.ViewModels"
-        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.MainWindow"
+        Icon="/Assets/app-icon.png" WindowDecorations="BorderOnly" x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Width="980" Height="760" MinWidth="650" MinHeight="550"
-        RequestedThemeVariant="Dark" Background="#0E1016" Title="">
+        Width="1152" Height="648" MinWidth="650" MinHeight="410"
+        RequestedThemeVariant="Dark" Background="{DynamicResource GraphiteCanvas}" Title="">
   <Window.Styles>
+    <Style Selector="TabStrip.launcherNav TabStripItem">
+      <Setter Property="FontSize" Value="16"/><Setter Property="Padding" Value="7,3"/>
+      <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="Window:normal Border#LauncherFrame">
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
     <Style Selector="Button.launcher, ToggleButton.launcher">
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="12,6" />
-      <Setter Property="CornerRadius" Value="6" />
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#BDA9FF" />
-      <Setter Property="Foreground" Value="#201733" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#D5C8FF" />
-      <Setter Property="Foreground" Value="#201733" />
+      <Setter Property="CornerRadius" Value="8,4,8,4" />
     </Style>
     <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="18" />
@@ -32,7 +31,7 @@
     </Style>
     <Style Selector="TextBlock.description">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="#B4ADBF" />
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}" />
     </Style>
     <Style Selector="StackPanel.settings Button, StackPanel.settings ComboBox">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -41,87 +40,148 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
   </Window.Styles>
+  <Border Name="LauncherFrame" BorderBrush="{DynamicResource GraphiteLine}">
+  <DockPanel>
+    <views:WindowCaption DockPanel.Dock="Top" Name="LauncherCaption" IsVisible="{Binding #Toolbar.IsVisible}"/>
   <Grid x:Name="RootGrid" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*">
-    <Border x:Name="Toolbar" Grid.ColumnSpan="2" Background="#181820" BorderBrush="#31313B" BorderThickness="0,0,0,1" Padding="18,12">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-        <TextBlock x:Name="BrandText" FontSize="20" FontWeight="SemiBold" Foreground="#F4F1FA"
-                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <ToggleButton Grid.Column="1" x:Name="SettingsToggle" Classes="launcher" />
-        <Button Grid.Column="2" x:Name="OverlayButton" Classes="launcher primary" Click="Overlay_Click" />
-      </Grid>
-    </Border>
-    <Border Grid.Row="1" Width="232" Background="#191920" Padding="12,18,12,12"
-            BorderBrush="#31313B" BorderThickness="0,0,1,0" IsVisible="{Binding #Toolbar.IsVisible}">
-      <Grid>
-        <Grid RowDefinitions="Auto,*" RowSpacing="12" IsVisible="{Binding !#SettingsToggle.IsChecked}">
-          <TextBlock x:Name="SkinLabel" Classes="section" Margin="8,0" />
-          <ListBox x:Name="SkinSelector" Grid.Row="1" Background="Transparent" BorderThickness="0"
-                   SelectionChanged="SkinSelector_SelectionChanged" AutomationProperties.LabeledBy="{Binding #SkinLabel}">
-            <ListBoxItem x:Name="DefaultSkin" Tag="companella" AutomationProperties.Name="{Binding #DefaultName.Text}">
-              <StackPanel>
-                <TextBlock x:Name="DefaultName" FontWeight="SemiBold" />
-                <TextBlock x:Name="DefaultDescription" Classes="description" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem x:Name="RadarSkin" Tag="companella-radar" AutomationProperties.Name="{Binding #RadarName.Text}">
-              <StackPanel>
-                <TextBlock x:Name="RadarName" FontWeight="SemiBold" />
-                <TextBlock x:Name="RadarDescription" Classes="description" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem x:Name="ManiaTrackerLikeSkin" Tag="mania-tracker-like" AutomationProperties.Name="{Binding #TrackerSkinName.Text}">
-              <StackPanel>
-                <TextBlock x:Name="TrackerSkinName" FontWeight="SemiBold" />
-                <TextBlock x:Name="TrackerSkinDescription" Classes="description" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem x:Name="LazerGraphiteSkin" Tag="lazer-graphite" AutomationProperties.Name="{Binding #GraphiteName.Text}">
-              <StackPanel>
-                <TextBlock x:Name="GraphiteName" Text="Lazer Graphite" FontWeight="SemiBold" />
-                <TextBlock x:Name="GraphiteDescription" Classes="description" />
-              </StackPanel>
-            </ListBoxItem>
-            <ListBoxItem x:Name="CustomSkinOption" />
-          </ListBox>
-        </Grid>
-        <ScrollViewer x:Name="SettingsPanel" IsVisible="{Binding #SettingsToggle.IsChecked}" VerticalScrollBarVisibility="Auto">
-          <StackPanel Classes="settings" Spacing="6" Margin="4,0">
-            <TextBlock x:Name="SourceLabel" Classes="section" Margin="0,0,0,4" />
-            <ComboBox x:Name="SourceSelector" SelectionChanged="SourceSelector_SelectionChanged"
-                      AutomationProperties.LabeledBy="{Binding #SourceLabel}">
-              <ComboBoxItem x:Name="TosuSourceOption" />
-              <ComboBoxItem x:Name="TrackerSourceOption" />
-            </ComboBox>
-            <TextBlock x:Name="SourceChangeHint" Classes="description" TextWrapping="Wrap"
-                       IsVisible="{Binding #SourceSelector.IsVisible}" />
-            <TextBlock x:Name="FixedSourceLabel" IsVisible="False" />
-            <Button x:Name="TrackerKeyButton" Classes="launcher" Click="TrackerKey_Click" IsVisible="False" />
-            <Button x:Name="OsuApiButton" Classes="launcher" Click="OsuApi_Click" IsVisible="False" />
-            <TextBlock x:Name="LanguageLabel" Classes="section" Margin="0,12,0,4" />
-            <ComboBox x:Name="LanguageSelector" SelectionChanged="LanguageSelector_SelectionChanged"
-                      AutomationProperties.LabeledBy="{Binding #LanguageLabel}" />
-            <TextBlock x:Name="SkinFilesLabel" Classes="section" Margin="0,12,0,4" />
-            <Button x:Name="OpenSkinsFolderButton" Classes="launcher" Click="OpenSkinFolder_Click" />
-            <Button x:Name="OpenBuiltInSkinsButton" Classes="launcher" Click="OpenSkinFolder_Click" />
-            <Button x:Name="RefreshSkinsButton" Classes="launcher" Click="RefreshSkins_Click" />
-            <Button x:Name="ExportLogButton" Classes="launcher" Margin="0,16,0,0" Click="ExportLog_Click" />
+    <Border x:Name="Toolbar" Grid.ColumnSpan="2" Background="{DynamicResource GraphiteCard}" BorderBrush="{DynamicResource GraphiteLine}" BorderThickness="0,0,0,1" Padding="12,4">
+      <Grid Name="NavigationBar" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TabStrip Classes="launcherNav" HorizontalAlignment="Left" x:Name="LauncherTabs" SelectedIndex="0" SelectionChanged="LauncherTab_Changed">
+          <TabStripItem x:Name="HomeTab" AutomationProperties.Name="{Binding #HomeTabLabel.Text}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="15" Height="15" Data="M10,1 L20,9 18,11 17,10 17,19 12,19 12,13 8,13 8,19 3,19 3,10 2,11 0,9 Z"/>
+              <TextBlock x:Name="HomeTabLabel" VerticalAlignment="Center"/>
+            </StackPanel>
+          </TabStripItem>
+          <TabStripItem x:Name="WidgetTab" AutomationProperties.Name="{Binding #WidgetTabLabel.Text}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="15" Height="15" Data="M1,2 H19 V18 H1 Z M3,5 V16 H17 V5 Z M5,8 H10 V14 H5 Z M12,8 H15 V10 H12 Z"/>
+              <TextBlock x:Name="WidgetTabLabel" VerticalAlignment="Center"/>
+            </StackPanel>
+          </TabStripItem>
+          <TabStripItem x:Name="ProgressTab" AutomationProperties.Name="{Binding #ProgressTabLabel.Text}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="15" Height="15" Data="M1,17 H19 V19 H1 Z M3,11 H6 V15 H3 Z M8,7 H11 V15 H8 Z M13,2 H16 V15 H13 Z"/>
+              <TextBlock x:Name="ProgressTabLabel" VerticalAlignment="Center"/>
+            </StackPanel>
+          </TabStripItem>
+          <TabStripItem x:Name="SettingsTab" AutomationProperties.Name="{Binding #SettingsTabLabel.Text}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Width="15" Height="15" Data="M2,4 H6 V2 H9 V4 H18 V6 H9 V8 H6 V6 H2 Z M2,13 H12 V11 H15 V13 H18 V15 H15 V17 H12 V15 H2 Z"/>
+              <TextBlock x:Name="SettingsTabLabel" VerticalAlignment="Center"/>
+            </StackPanel>
+          </TabStripItem>
+        </TabStrip>
+        <Button Grid.Column="1" HorizontalAlignment="Right" x:Name="OverlayButton" Classes="launcher accent" Click="Overlay_Click" AutomationProperties.Name="{Binding #OverlayButtonLabel.Text}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Name="CloseOverlayIcon" Data="M2,3 L3,2 8,7 13,2 14,3 9,8 14,13 13,14 8,9 3,14 2,13 7,8 Z" Width="12" Height="12" IsVisible="False"/>
+            <TextBlock Name="OverlayButtonLabel" VerticalAlignment="Center"/>
           </StackPanel>
-        </ScrollViewer>
+        </Button>
       </Grid>
     </Border>
-    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*">
-      <Grid IsVisible="{Binding #Toolbar.IsVisible}" Margin="18,12,14,4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-        <TextBlock x:Name="PreviewLabel" Classes="section" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="CopyPngButton" Classes="launcher" Click="CopyWidgetPng_Click" IsEnabled="False" />
+    <views:HomeView x:Name="HomeScreen" Grid.Row="1" Grid.ColumnSpan="2"/>
+    <Grid x:Name="WidgetContent" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" IsVisible="False">
+      <Border Width="232" Background="{DynamicResource GraphiteCard}" Padding="12,18,12,12"
+              BorderBrush="{DynamicResource GraphiteLine}" BorderThickness="0,0,1,0" IsVisible="{Binding #Toolbar.IsVisible}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="12">
+            <TextBlock x:Name="SkinLabel" Classes="section" Margin="8,0" />
+            <ListBox x:Name="SkinSelector" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                     SelectionChanged="SkinSelector_SelectionChanged" AutomationProperties.LabeledBy="{Binding #SkinLabel}">
+              <ListBoxItem x:Name="DefaultSkin" Tag="map-card" AutomationProperties.Name="{Binding #DefaultName.Text}">
+                <StackPanel>
+                  <TextBlock x:Name="DefaultName" FontWeight="SemiBold" />
+                  <TextBlock x:Name="DefaultDescription" Classes="description" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem x:Name="ClassicSkin" Tag="companella" AutomationProperties.Name="{Binding #ClassicName.Text}">
+                <StackPanel>
+                  <TextBlock x:Name="ClassicName" FontWeight="SemiBold" />
+                  <TextBlock x:Name="ClassicDescription" Classes="description" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem x:Name="RadarSkin" Tag="companella-radar" AutomationProperties.Name="{Binding #RadarName.Text}">
+                <StackPanel>
+                  <TextBlock x:Name="RadarName" FontWeight="SemiBold" />
+                  <TextBlock x:Name="RadarDescription" Classes="description" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem x:Name="ManiaTrackerLikeSkin" Tag="mania-tracker-like" AutomationProperties.Name="{Binding #TrackerSkinName.Text}">
+                <StackPanel>
+                  <TextBlock x:Name="TrackerSkinName" FontWeight="SemiBold" />
+                  <TextBlock x:Name="TrackerSkinDescription" Classes="description" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem x:Name="LazerGraphiteSkin" Tag="lazer-graphite" AutomationProperties.Name="{Binding #GraphiteName.Text}">
+                <StackPanel>
+                  <TextBlock x:Name="GraphiteName" Text="Lazer Graphite" FontWeight="SemiBold" />
+                  <TextBlock x:Name="GraphiteDescription" Classes="description" />
+                </StackPanel>
+              </ListBoxItem>
+              <ListBoxItem x:Name="CustomSkinOption" />
+            </ListBox>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+        <Grid IsVisible="{Binding #Toolbar.IsVisible}" Margin="18,12,14,4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock x:Name="PreviewLabel" Classes="section" VerticalAlignment="Center" />
+          <Button Grid.Column="1" x:Name="CopyPngButton" Classes="launcher" Click="CopyWidgetPng_Click" IsEnabled="False" />
+        </Grid>
+        <Border x:Name="BrowserHost" Grid.Row="1" Background="{DynamicResource GraphiteCanvas}" />
       </Grid>
-      <Border x:Name="BrowserHost" Grid.Row="1" Background="#0E1016" />
-      <Border x:Name="HeadlessBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
-              Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
     </Grid>
-    <Border Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding #Toolbar.IsVisible}" Background="#181820"
-            BorderBrush="#31313B" BorderThickness="0,1,0,0" Padding="18,8">
+    <ScrollViewer x:Name="SettingsPanel" Grid.Row="1" Grid.ColumnSpan="2" IsVisible="False" VerticalScrollBarVisibility="Auto">
+      <StackPanel Classes="settings" Spacing="6" Margin="18,12" MaxWidth="520" HorizontalAlignment="Left">
+        <Button x:Name="HomeSettingsButton" Classes="launcher" Click="HomeSettings_Click"/>
+        <Button x:Name="InitialSetupButton" Classes="launcher" Click="InitialSetup_Click"/>
+        <TextBlock x:Name="LanguageLabel" Classes="section" Margin="0,12,0,4" />
+        <ComboBox x:Name="LanguageSelector" SelectionChanged="LanguageSelector_SelectionChanged"
+                  AutomationProperties.LabeledBy="{Binding #LanguageLabel}" />
+        <TextBlock x:Name="AccentLabel" Classes="section" Margin="0,12,0,4"/>
+        <ComboBox x:Name="AccentSelector" SelectionChanged="AccentSelector_SelectionChanged"
+                  AutomationProperties.LabeledBy="{Binding #AccentLabel}">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="views:LauncherAccent">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Border Background="{Binding Swatch}" Width="18" Height="18" CornerRadius="6,2,6,2"/>
+              <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock x:Name="LazerSetupLabel" Classes="section" Margin="0,12,0,4"/>
+        <Button x:Name="LazerSetupButton" Classes="launcher" Click="LazerSetup_Click"/>
+        <Button x:Name="LazerAppImageButton" Classes="launcher" Click="LazerSetup_Click"/>
+        <StackPanel Name="StableReaderSettings" Spacing="4" Margin="0,12,0,4">
+          <TextBlock Classes="section" Text="osu!stable"/>
+          <TextBlock Name="StableReaderStatus" Classes="description" TextWrapping="Wrap"/>
+        </StackPanel>
+        <TextBlock x:Name="SkinFilesLabel" Classes="section" Margin="0,12,0,4" />
+        <Button x:Name="OpenSkinsFolderButton" Classes="launcher" Click="OpenSkinFolder_Click" />
+        <Button x:Name="OpenBuiltInSkinsButton" Classes="launcher" Click="OpenSkinFolder_Click" />
+        <Button x:Name="RefreshSkinsButton" Classes="launcher" Click="RefreshSkins_Click" />
+        <Button x:Name="ExportLogButton" Classes="launcher" Margin="0,16,0,0" Click="ExportLog_Click" />
+      </StackPanel>
+    </ScrollViewer>
+    <Grid x:Name="ProgressContent" Grid.Row="1" Grid.ColumnSpan="2" IsVisible="False" RowDefinitions="Auto,*,Auto">
+
+      <views:LocalProgressView Grid.Row="1" x:Name="ProgressView"/>
+      <WrapPanel Grid.Row="2" x:Name="ReplayImportPanel" IsVisible="False" Margin="18,0,18,8">
+        <ComboBox x:Name="ReplayPlayer" IsVisible="False" />
+        <Button x:Name="ReplayImportButton" Classes="launcher" Click="ReplayImport_Click" />
+        <TextBlock Margin="8,0" VerticalAlignment="Center" x:Name="ReplayImportStatus" Classes="description" TextWrapping="Wrap" IsVisible="False" />
+      </WrapPanel>
+    </Grid>
+    <Border x:Name="HeadlessBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
+              Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
+    <Border x:Name="ReplayBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
+              Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" />
+    <Border x:Name="PracticeBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
+            Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+    <Border x:Name="SetupBrowserHost" Grid.Row="1" Width="1" Height="1" Margin="-2"
+            Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+    <Border Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding #Toolbar.IsVisible}" Background="{DynamicResource GraphiteCard}"
+            BorderBrush="{DynamicResource GraphiteLine}" BorderThickness="0,1,0,0" Padding="18,8">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#F5B342" VerticalAlignment="Center" />
+        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#DDB584" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
           <TextBlock Text="{Binding ActiveGameClient}" FontWeight="SemiBold" FontSize="13" />
           <TextBlock Text="{Binding Status}" Classes="description" ToolTip.Tip="{Binding Status}"
@@ -131,10 +191,10 @@
         <Button Grid.Column="3" x:Name="RestartButton" Classes="launcher" Click="Restart_Click" />
       </Grid>
     </Border>
-    <Border x:Name="MacOverlayToolbar" Grid.ColumnSpan="2" IsVisible="False" Height="36" Background="#171C27" CornerRadius="7,7,0,0">
+    <Border x:Name="MacOverlayToolbar" Grid.ColumnSpan="2" IsVisible="False" Height="36" Background="{DynamicResource GraphiteRaised}" CornerRadius="7,7,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="5" Margin="5,2">
         <Border Background="Transparent" PointerPressed="MacOverlayDrag_PointerPressed" Cursor="SizeAll">
-          <TextBlock x:Name="MacOverlayDragLabel" Margin="5,0" VerticalAlignment="Center" Foreground="#BDC6D8"
+          <TextBlock x:Name="MacOverlayDragLabel" Margin="5,0" VerticalAlignment="Center" Foreground="{DynamicResource GraphiteMuted}"
                      TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
         </Border>
         <Button Grid.Column="1" x:Name="MacOverlayLockButton" Click="MacOverlayLock_Click" />
@@ -142,4 +202,6 @@
       </Grid>
     </Border>
   </Grid>
+  </DockPanel>
+  </Border>
 </Window>

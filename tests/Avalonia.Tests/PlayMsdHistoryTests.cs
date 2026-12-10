@@ -1,4 +1,5 @@
-﻿using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
+﻿using System.Text.Json;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
 using Xunit;
@@ -7,6 +8,50 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
 
 public sealed class PlayMsdHistoryTests
 {
+    [Fact]
+    public async Task ArchiveReadersShareSummariesAndReceiveWritesWithoutReopeningOldReplays()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var writer = new PlayMsdHistory(dir.FullName);
+            var reader = new PlayMsdHistory(dir.FullName);
+            var chart = Chart("101", "chart", 1, DateTimeOffset.UtcNow, .97) with
+            {
+                FinalAccuracyTimeline = [new(100, 1), new(200, .97)]
+            };
+            var analysis = new AnalysisSnapshot { Difficulty = new() { Keys = 4, PerformanceMsd = 20, PerformanceProvider = "MinaCalc" } };
+            var first = new ReplayStamp(Guid.NewGuid(), "map1", "r1", "v", "Player", "NM", true, "Song", 1);
+            await writer.ApplyResultAsync(chart, analysis, default, first);
+            var cold = await reader.ReadArchiveAsync(default);
+            Assert.Null(Assert.Single(cold).AccuracyTimeline);
+            var file = Path.Combine(dir.FullName, "lazer-replays", first.Id.ToString("N") + ".json");
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.Same(cold, await writer.ReadArchiveAsync(default));
+                var second = first with
+                {
+                    Id = Guid.NewGuid(),
+                    ReplayHash = "r2"
+                };
+                await writer.ApplyResultAsync(chart, analysis, default, second);
+                var updated = await reader.ReadArchiveAsync(default);
+                Assert.Equal(2, updated.Count);
+                Assert.All(updated, play => Assert.Null(play.AccuracyTimeline));
+                Assert.Single(cold);
+            }
+            await writer.ApplyResultAsync(chart, analysis, default, first with
+            {
+                TotalScore = 2
+            });
+            Assert.Equal(2, (await reader.ReadArchiveAsync(default)).Single(p => p.Replay!.Id == first.Id).Replay!.TotalScore);
+            Assert.Equal(2, (await reader.ApplySavedOsuAsync(101, new(), default)).Difficulty.PerformanceAccuracyTimeline!.Count);
+            File.Delete(file);
+            Assert.Single(await reader.ReadArchiveAsync(default, reload: true));
+            Assert.Single(await writer.ReadArchiveAsync(default));
+        }
+        finally { dir.Delete(true); }
+    }
     [Fact]
     public async Task FailedWriteKeepsLiveRatingAndCanBeRetried()
     {
@@ -85,6 +130,34 @@ public sealed class PlayMsdHistoryTests
     }
 
     [Fact]
+    public async Task OldNamedVibroIsExcludedOnFirstReadWithoutReplayingTheScore()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var replay = new ReplayStamp(Guid.NewGuid(), new string('a', 32), "", "v", "Player", "DT", true,
+                "Various Artists – Vibro Pack 5 [Shooting Stars]", 123);
+            var old = new PlayMsdHistory.PlayResult(32, .98, 1.5, "MinaCalc", DateTimeOffset.UtcNow,
+                new RankEstimate { SystemId = "rc-dan", Value = "Delta++", NumericValue = 14 }, Passed: true, Replay: replay, Keys: 4);
+            var json = JsonSerializer.SerializeToNode(old, new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+            json.Remove("isVibro");
+            var path = temp.CreateSubdirectory("lazer-replays");
+            await File.WriteAllTextAsync(Path.Combine(path.FullName, replay.Id.ToString("N") + ".json"), json.ToJsonString());
+
+            var restored = Assert.Single(await new PlayMsdHistory(temp.FullName).ReadArchiveAsync(default));
+            Assert.True(restored.IsVibro);
+            Assert.Null(restored.VerifiedDan);
+            Assert.False(restored.NeedsVibroCheck);
+            Assert.Equal(old.Msd, restored.Msd);
+            Assert.Equal(old.Rate, restored.Rate);
+        }
+        finally
+        {
+            temp.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task SavesPlayDanAndAccuracyTraceWithTheResult()
     {
         var directory = Directory.CreateTempSubdirectory("overlay-play-msd-test-");
@@ -113,6 +186,19 @@ public sealed class PlayMsdHistoryTests
             Assert.Equal(4.11, restored.Difficulty.PerformanceDan?.NumericValue);
             Assert.Equal("Reform 4+", restored.Difficulty.PerformanceDan?.Value);
             Assert.Equal(chart.FinalAccuracyTimeline.ToArray(), restored.Difficulty.PerformanceAccuracyTimeline);
+            var vibro = produced with
+            {
+                Difficulty = produced.Difficulty with
+                {
+                    Vibro = new(45, 19)
+                }
+            };
+            var excluded = await history.ApplyAsync(chart with
+            {
+                FinalPlayedAt = now.AddMinutes(1)
+            }, vibro, default);
+            Assert.Null(excluded.Difficulty.PerformanceDan);
+            Assert.Equal(21.5, excluded.Difficulty.PerformanceMsd);
 
             var underBar = PlayDanRating.Estimate(chart with
             {

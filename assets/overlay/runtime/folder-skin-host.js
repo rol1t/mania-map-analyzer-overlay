@@ -145,11 +145,10 @@
         try { beatmap.backgroundUrl = new URL(background, document.baseURI).href; }
         catch { beatmap.backgroundUrl = ""; }
       }
-      const id = snapshot.beatmap?.id;
-      const source = options.useManiaTracker ? "mania-tracker" : String(id || "").startsWith("etterna-") ? "etterna" : "tosu";
+      const source = view?.gameClient ?? "lazer";
       const config = window.__overlayHostConfig || {};
       latest = { ...view, ...snapshot, beatmap, schemaVersion: 1, source, language: options.language,
-        modeTags: source === "tosu" ? window.__overlayAnalyzerAdapter?.modeTagsFor?.(id) ?? [] : [],
+        modeTags: [],
         labels: { overallMsdLabel: config.overallMsdLabel, resultLabels: config.resultLabels },
         overlayMode: options.overlayMode, analysisPending: snapshot.extensions?.analysisPending ?? view?.analysisPending ?? false };
       card.setAttribute("aria-busy", String(latest.analysisPending));

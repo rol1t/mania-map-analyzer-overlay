@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.InteropServices;
 using Avalonia;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
@@ -15,13 +16,6 @@ sealed class Program
     {
         try
         {
-            // The previous instance signals only after its windows, game connection and hotkeys have closed.
-            if (args is [LauncherRestart.SourceChangedArgument] &&
-                (!Console.IsInputRedirected || Console.ReadLine() != LauncherRestart.ReadySignal))
-            {
-                return 0;
-            }
-
             if (args.Length == 2 &&
                 string.Equals(args[0], "--verify-runtime-package", StringComparison.Ordinal))
             {
@@ -37,14 +31,19 @@ sealed class Program
                 return 0;
             }
 
-            if (args is [DesktopStartupCheck.Argument or DesktopStartupCheck.LazerRatingArgument, var verificationDirectory])
+            if (args is [DesktopStartupCheck.Argument or DesktopStartupCheck.LazerRatingArgument or "--diagnostic-profile", var verificationDirectory])
             {
                 AppPaths.UseDataDirectory(verificationDirectory);
             }
 
+            AppDiagnostics.RegisterProcessHandlers();
+            AppLogger.Info("Application startup",
+                $"Application={typeof(Program).Assembly.GetName().Version}; OS={RuntimeInformation.OSDescription}; " +
+                $"ProcessArchitecture={RuntimeInformation.ProcessArchitecture}; OSArchitecture={RuntimeInformation.OSArchitecture}; " +
+                $"Runtime={RuntimeInformation.FrameworkDescription}; Avalonia={typeof(AppBuilder).Assembly.GetName().Version}; " +
+                $"WebView={typeof(global::Avalonia.Controls.NativeWebView).Assembly.GetName().Version}.");
             RuntimeAssetDeployment.Initialize();
             var exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-            LauncherRestart.Complete();
             return exitCode;
         }
         catch (Exception exception)

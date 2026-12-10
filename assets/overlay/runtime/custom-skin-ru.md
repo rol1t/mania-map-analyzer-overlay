@@ -29,19 +29,19 @@
 
 ## Совместимость значений по источникам
 
-| Значение и CSS-селекторы | tosu (osu!stable / osu!lazer) | Режим ManiaTracker API (osu!lazer) | Мост Etterna |
-| --- | --- | --- | --- |
-| Название, маппер, сложность, скорость · `#status`, `#overlay-comp-mapper`, `#overlay-comp-version`, `#overlay-comp-rate` | Игровой клиент и локальная карта | WebSocket osu!lazer. Метаданные могут прийти до анализа через API | Название, исполнитель, сложность и скорость из моста. Маппер может отсутствовать |
-| Звёзды и метод · `#overlay-summary-star`, `#overlay-summary-star-method` | Оценка локального анализатора | Значение из osu!lazer | Оценка локального анализатора при наличии |
-| BPM · `#overlay-summary-bpm` | Метаданные карты из клиента | WebSocket osu!lazer, если клиент передал BPM | Текущий мост Etterna не передаёт BPM в карточку |
-| Общий MSD, источник и скиллы · `#overlay-summary-msd`, `#overlay-summary-overall`, `#overlay-summary-overall-method`, `#overlay-comp-chart` | MinaCalc для 4K или Prism 0.26 для поддерживаемых 7K-карт | Ответ или кеш ManiaTracker для онлайновой карты, выбранной скорости и поддерживаемых модов | Локальный анализ сконвертированной карты SM/SSC, если она поддерживается |
-| Клавиши, доля LN, RC/LN DAN · `#overlay-summary-star-meta`, `#overlay-summary-rc-dan`, `#overlay-summary-ln-dan` | Локальный анализ. Отдельные оценки могут отсутствовать | Ответ или кеш ManiaTracker. Отдельные значения и семейства DAN могут отсутствовать | Локальный анализ. Отдельные оценки могут отсутствовать |
-| График сложности Rice/LN · `#overlay-difficulty-timeline` | Ряды локального анализатора, если они рассчитаны | В этом режиме недоступен | Ряды локального анализатора сконвертированных карт, если они рассчитаны |
-| Курсор на графике сложности · `#overlay-difficulty-timeline-cursor` | Нужна текущая позиция в карте из телеметрии tosu | В этом режиме недоступен | Текущий мост передаёт состояние игры без позиции в карте |
-| MSD, точность, скорость и оценка DAN последней игры · `#overlay-play-result`, `#overlay-play-result-value`, `#overlay-play-result-details`, `#overlay-play-dan` | Прохождение из tosu и локальный анализ или сохранённый результат | Сохранённый результат или локальный расчёт отправленного скора osu!lazer при настроенном osu! API. Реплей может уточнить оценку | Для Overall SSR и Wife accuracy нужен Lua-хук результата. DAN оценивается локально при наличии данных |
-| График точности · `#overlay-play-accuracy` | Записанные данные игры при наличии | При чтении совместимого реплея (сейчас 4K rice без Mirror при OD 0–10) или из сохранённого результата | Текущий Lua-хук передаёт только итоговую точность |
+| Значение и CSS-селекторы | osu!stable / osu!lazer / Etterna |
+| --- | --- |
+| Название, маппер, сложность, скорость · `#status`, `#overlay-comp-mapper`, `#overlay-comp-version`, `#overlay-comp-rate` | Данные выбранной карты и скорость |
+| Звёзды и метод · `#overlay-summary-star`, `#overlay-summary-star-method` | Когда доступны для карты |
+| BPM · `#overlay-summary-bpm` | Когда доступен темп |
+| Общий MSD, источник и скиллы · `#overlay-summary-msd`, `#overlay-summary-overall`, `#overlay-summary-overall-method`, `#overlay-comp-chart` | Локальный расчёт на выбранной скорости |
+| Клавиши, доля LN, RC/LN DAN · `#overlay-summary-star-meta`, `#overlay-summary-rc-dan`, `#overlay-summary-ln-dan` | Локальный анализ карты |
+| График сложности Rice/LN · `#overlay-difficulty-timeline` | Когда калькулятор вернул график |
+| Курсор на графике сложности · `#overlay-difficulty-timeline-cursor` | Позиция может отсутствовать |
+| MSD, точность, скорость и оценка DAN последней игры · `#overlay-play-result`, `#overlay-play-result-value`, `#overlay-play-result-details`, `#overlay-play-dan` | Последнее локальное прохождение карты |
+| График точности · `#overlay-play-accuracy` | При наличии таймингов реплея или сохранённых точек |
 
-- `--overlay-comp-cover` содержит фон карты при наличии в tosu. ManiaTracker API и мост Etterna этот фон не передают.
+- `--overlay-comp-cover` задаёт фон карты при наличии.
 - `#overlay-summary-msd` содержит готовую строку с MSD и источником. `#overlay-summary-overall` и `#overlay-summary-overall-method` содержат те же значения раздельно внутри `.overlay-comp-overall`, который скрыт стандартным CSS.
 - `.overlay-comp-column` обозначает строку скилла. В ней находятся подпись `.overlay-comp-label` и шкала `.overlay-comp-barbox`. Внутри шкалы находятся `.overlay-comp-bar` и его числовое значение `.overlay-comp-number`. Рендерер задаёт `--overlay-value` и `--overlay-color` на полосе и `--overlay-comp-count` на контейнере графика.
 - Стандартный CSS скрывает `#overlay-play-dan` и `#overlay-play-accuracy`. Атрибут `[hidden]` у этих элементов отражает доступность данных.

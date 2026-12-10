@@ -12,17 +12,12 @@ on MinaCalc or ScoreV2 goals on Prism. The local overlay runs Prism 0.26 on
 7K chart notes at the selected rate, including converted Etterna charts.
 It exposes Chordstream, Bracket, Jack, Technical, Delay and, when rated, LN.
 ManiaMapAnalyser supplies local chart DAN. The overlay estimates post-play
-MinaCalc ratings from tosu's final accuracy and judgements at the played rate. The result uses
+MinaCalc ratings from the saved play's accuracy and judgements at the played rate. The result uses
 Mania Tracker's published press calibration and score-goal caps, with the
 accuracy-only model when judgement counts are absent. On 6–8K it uses the
 ScoreV2 goal with local MinaCalc. Differences can come from Mania Tracker's
 Prism solver and its vibro and LN adjustments. Offline parity at 0.1 MSD
 against Mania Tracker remains unverified.
-
-The optional Mania Tracker API lookup uses the site's published MSD and dan
-values for the same osu! beatmap ID and requested rate. The lookup requires
-an API key and data at that rate. Modifiers that change chart notes or OD
-continue to use the local analyzer.
 
 - [Mania Tracker rating algorithms](https://github.com/aleju03/mania-hub/tree/main/algorithms)
 - [Mania Tracker chart API](https://mania-tracker.com/developers#beatmaps)
@@ -79,7 +74,9 @@ not a network dependency in production.
    chart DAN at the played rate, using Mania Tracker's published accuracy
    curves and Stable or ScoreV2 judgement weights, depending on the ladder.
    For the 4K Rice jack bonus, the local estimate uses the dominant MinaCalc
-   skill.
+   skill. Vibro plays retain their accuracy and MSD in history and receive no
+   personal RC or LN DAN credit. Archived plays with unknown vibro status are
+   eligible for credit once their chart is classified at the recorded rate.
 
 ## Badge artwork
 

@@ -22,10 +22,15 @@ function wifePoints(offset) {
     return 1 - poly * Math.exp(-x * x);
 }
 
-export function scoreGoalFromReplay(offsets) {
+export function normalizedWifeFromReplay(offsets) {
     if (!Array.isArray(offsets) || offsets.length === 0) return null;
     const points = offsets.reduce((total, offset) => total + (offset === null ? WIFE_MISS : wifePoints(Math.abs(offset))), 0);
-    const goal = roundedGoal(points / offsets.length, MAX_GOAL);
+    return points / offsets.length;
+}
+
+export function scoreGoalFromReplay(offsets, wife = normalizedWifeFromReplay(offsets)) {
+    if (!Number.isFinite(wife)) return null;
+    const goal = roundedGoal(wife, MAX_GOAL);
     return goal > 0.8 ? goal : null;
 }
 
@@ -80,11 +85,15 @@ function pressGoal(accuracy, counts, total, { od, rate, holdRatio, client, class
     return goal;
 }
 
-export function scoreGoalForPlay({ accuracy, counts, client, mods = [], keyCount, holdRatio, od, rate }) {
-    if (!Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 1 || !Number.isFinite(rate) || rate <= 0) return null;
+function judgementTotal(counts) {
     const validCounts = Array.isArray(counts) && counts.length === 6 &&
         counts.every(count => Number.isSafeInteger(count) && count >= 0);
-    const total = validCounts ? counts.reduce((sum, count) => sum + count, 0) : 0;
+    return validCounts ? counts.reduce((sum, count) => sum + count, 0) : 0;
+}
+
+export function normalizedScoreForPlay({ accuracy, counts, client, mods = [], keyCount, holdRatio, od, rate }) {
+    if (!Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 1 || !Number.isFinite(rate) || rate <= 0) return null;
+    const total = judgementTotal(counts);
     holdRatio = Number.isFinite(holdRatio) ? Math.max(0, Math.min(1, holdRatio)) : 0;
     if (!client && mods.some(mod => LAZER_MODS.has(mod))) client = "lazer";
 
@@ -92,8 +101,7 @@ export function scoreGoalForPlay({ accuracy, counts, client, mods = [], keyCount
         const weights = [305, 300, 200, 100, 50, 0];
         const scoreV2 = total ? counts.reduce((sum, count, index) => sum + count * weights[index], 0) / (305 * total) : accuracy;
         const missScale = client === "lazer" ? 1 + 0.41 * Math.max(0, holdRatio - 0.06) : 1;
-        const goal = roundedGoal(1 - (1 - scoreV2) * missScale, MAX_GOAL);
-        return goal > 0.9 ? goal : null;
+        return 1 - (1 - scoreV2) * missScale;
     }
 
     const scoreV2 = mods.includes("SV2") || mods.includes("V2");
@@ -104,8 +112,14 @@ export function scoreGoalForPlay({ accuracy, counts, client, mods = [], keyCount
         od: baseOd, rate, holdRatio, client: profile, windowScale,
         classic: !scoreV2 && (profile === "stable" || mods.includes("CL")),
     }));
-    const goal = roundedGoal(Math.min(...predictions), total ? MAX_GOAL : MINACALC_CAP);
-    return goal > 0.8 ? goal : null;
+    return Math.min(...predictions);
+}
+
+export function scoreGoalForPlay(data, normalized = normalizedScoreForPlay(data)) {
+    if (!Number.isFinite(normalized)) return null;
+    const multiKey = data.keyCount >= 6 && data.keyCount <= 8;
+    const goal = roundedGoal(normalized, multiKey || judgementTotal(data.counts) > 0 ? MAX_GOAL : MINACALC_CAP);
+    return goal > (multiKey ? 0.9 : 0.8) ? goal : null;
 }
 
 function roundedGoal(goal, cap) {

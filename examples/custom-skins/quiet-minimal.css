@@ -1,0 +1,367 @@
+/* QUIET MINIMAL
+   A compact, typography-led skin for the app's standard widget markup.
+   Import this file from Skin > Custom… > Load CSS…. */
+
+html.overlay-layout-custom {
+  --quiet-bg: #141516;
+  --quiet-panel: #1b1d1e;
+  --quiet-text: #f0efeb;
+  --quiet-muted: #a2a39e;
+  --quiet-line: #343634;
+  --quiet-accent: #c8e0c5;
+  --quiet-result: #1d2824;
+  color: var(--quiet-text);
+  font-family: "Segoe UI", Arial, sans-serif;
+  color-scheme: dark;
+}
+
+html.overlay-layout-custom body,
+html.overlay-layout-custom .dashboard {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  align-content: start !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host .main-card,
+html.overlay-layout-custom .main-card[data-overlay-host-root] {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: 38px 70px minmax(0, 1fr) !important;
+  grid-auto-rows: 0 !important;
+  gap: 12px !important;
+  box-sizing: border-box !important;
+  height: 256px !important;
+  min-height: 256px !important;
+  max-height: 256px !important;
+  margin: 0 !important;
+  padding: 16px !important;
+  overflow: hidden !important;
+  color: var(--quiet-text) !important;
+  background: var(--quiet-bg) !important;
+  border: 1px solid var(--quiet-line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+html.overlay-layout-custom.launcher-overlay-host:not(.launcher-transparent-overlay) .main-card {
+  width: min(100%, var(--overlay-preview-width, 100%)) !important;
+  min-width: 0 !important;
+  max-width: var(--overlay-preview-width, 100%) !important;
+  margin-inline: auto !important;
+}
+
+html.overlay-layout-custom.launcher-transparent-overlay .main-card[data-overlay-host-root] {
+  background: var(--quiet-bg) !important;
+  border-color: var(--quiet-line) !important;
+}
+
+html.overlay-layout-custom .main-card::before,
+html.overlay-layout-custom .main-card::after,
+html.overlay-layout-custom .overlay-comp-cover-layer,
+html.overlay-layout-custom .title-icon,
+html.overlay-layout-custom .triangle-field,
+html.overlay-layout-custom .pause-count,
+html.overlay-layout-custom .overlay-host-details,
+html.overlay-layout-custom #overlay-difficulty-timeline,
+html.overlay-layout-custom #overlay-comp-chart,
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-difficulty-timeline,
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-comp-chart {
+  display: none !important;
+  content: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row,
+html.overlay-layout-custom .main-card > .overlay-comp-meta,
+html.overlay-layout-custom .main-card > .overlay-comp-summary {
+  position: relative !important;
+  grid-column: 1 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  color: var(--quiet-text) !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row {
+  grid-row: 1 !important;
+  padding-bottom: 10px !important;
+  border-bottom: 1px solid var(--quiet-line) !important;
+}
+
+html.overlay-layout-custom .status-row .status,
+html.overlay-layout-custom #status {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--quiet-text) !important;
+  font-family: "Segoe UI", Arial, sans-serif !important;
+  font-size: clamp(16px, 2.2vw, 21px) !important;
+  font-weight: 600 !important;
+  line-height: 1.28 !important;
+  letter-spacing: -0.025em !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta {
+  grid-row: 2 !important;
+  color: var(--quiet-muted) !important;
+  font-family: "Segoe UI", Arial, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.45 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-map {
+  display: block !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--quiet-muted) !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-muted {
+  color: var(--quiet-muted) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary {
+  grid-row: 3 !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.15fr) repeat(3, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+  background: var(--quiet-panel) !important;
+  border: 1px solid var(--quiet-line) !important;
+  border-radius: 6px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item,
+html.overlay-layout-custom .overlay-comp-summary-rating,
+html.overlay-layout-custom .overlay-comp-summary-dan,
+html.overlay-layout-custom .overlay-comp-summary-rc-dan,
+html.overlay-layout-custom .overlay-comp-summary-ln-dan {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  min-height: 68px !important;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item + .overlay-comp-summary-item {
+  border-left: 1px solid var(--quiet-line) !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-item::before,
+html.overlay-layout-custom .overlay-comp-summary-item::after {
+  content: none !important;
+  display: none !important;
+  animation: none !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-label,
+html.overlay-layout-custom .overlay-comp-summary-note,
+html.overlay-layout-custom .overlay-comp-overall-label,
+html.overlay-layout-custom .overlay-comp-overall-method {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  color: var(--quiet-muted) !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom #overlay-summary-overall-caption {
+  color: var(--quiet-muted) !important;
+  font-size: 10px !important;
+}
+
+html.overlay-layout-custom #overlay-summary-overall {
+  color: var(--quiet-text) !important;
+  font-size: clamp(25px, 4vw, 36px) !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.045em !important;
+  line-height: 1.08 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-rating > .overlay-comp-summary-value {
+  color: var(--quiet-accent) !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+}
+
+html.overlay-layout-custom #overlay-summary-star-method {
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--quiet-muted) !important;
+  font-size: 9px !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan > .overlay-comp-summary-label {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan-chip {
+  color: var(--quiet-muted) !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan > .overlay-comp-summary-value {
+  display: block !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  color: var(--quiet-text) !important;
+  font-size: 17px !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 600 !important;
+  line-height: 1.22 !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan > .overlay-comp-summary-note {
+  color: var(--quiet-muted) !important;
+  font-size: 9px !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-badge]::before {
+  display: none !important;
+  content: none !important;
+}
+
+html.overlay-layout-custom .overlay-comp-summary-dan.is-dan-primary,
+html.overlay-layout-custom .overlay-comp-summary-dan.is-dan-reference {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+html.overlay-layout-custom #overlay-play-result:not([hidden]) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 5px 12px !important;
+  grid-column: 1 / -1 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  color: var(--quiet-text) !important;
+  background: var(--quiet-result) !important;
+  border: 1px solid #35463e !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  line-height: 1.35 !important;
+}
+
+html.overlay-layout-custom .overlay-play-result-head,
+html.overlay-layout-custom .overlay-play-result-rating {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  flex-wrap: wrap !important;
+  gap: 5px 12px !important;
+  min-width: 0 !important;
+}
+
+html.overlay-layout-custom .overlay-play-result-label,
+html.overlay-layout-custom #overlay-play-result-details {
+  color: var(--quiet-muted) !important;
+  font-size: 10px !important;
+}
+
+html.overlay-layout-custom #overlay-play-result-value {
+  color: var(--quiet-accent) !important;
+  font-size: 18px !important;
+  font-variant-numeric: tabular-nums !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.025em !important;
+}
+
+html.overlay-layout-custom #overlay-play-dan:not([hidden]) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 5px !important;
+  margin-left: auto !important;
+  padding-left: 12px !important;
+  border-left: 1px solid #35463e !important;
+}
+
+html.overlay-layout-custom #overlay-play-dan-value {
+  color: var(--quiet-text) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy:not([hidden]) {
+  display: none !important;
+}
+
+html.overlay-layout-custom .overlay-map-loading .main-card > .overlay-comp-summary {
+  min-height: 68px !important;
+}
+
+html.overlay-layout-custom .overlay-map-loading .overlay-comp-summary-item {
+  min-height: 68px !important;
+  background: #202223 !important;
+}
+
+html.overlay-layout-custom .overlay-map-loading .overlay-comp-summary-item > *,
+html.overlay-layout-custom .overlay-map-loading #overlay-comp-chart > *,
+html.overlay-layout-custom .overlay-map-loading #overlay-difficulty-timeline > *,
+html.overlay-layout-custom .overlay-map-loading .overlay-host-details {
+  visibility: hidden !important;
+}
+
+html.overlay-layout-custom .overlay-map-loading .overlay-comp-summary-item::before {
+  display: block !important;
+  inset: 33% 18% !important;
+  content: "" !important;
+  background: linear-gradient(100deg, #303232 25%, #404342 50%, #303232 75%) !important;
+  background-size: 200% 100% !important;
+  border-radius: 3px !important;
+  animation: quiet-shimmer 1.5s ease-in-out infinite !important;
+}
+
+@keyframes quiet-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.overlay-layout-custom .overlay-map-loading .overlay-comp-summary-item::before {
+    animation: none !important;
+    background: #363938 !important;
+  }
+}

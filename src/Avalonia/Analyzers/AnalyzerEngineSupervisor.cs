@@ -16,7 +16,6 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 public enum AnalyzerEngineSupervisorStatus
 {
     NotStarted,
-    Deploying,
     Bootstrapping,
     Ready,
     ProbeFailed,
@@ -44,11 +43,9 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
     private const string ProbeBeatmapContent = "osu file format v14\n[General]\nAudioFilename: audio.mp3\nAudioLeadIn: 0\nPreviewTime: -1\nCountdown: 0\nSampleSet: Normal\nStackLeniency: 0.7\nMode: 3\nLetterboxInBreaks: 0\nSpecialStyle: 0\nWidescreenStoryboard: 0\n\n[Editor]\nDistanceSpacing: 1\nBeatDivisor: 4\nGridSize: 8\nTimelineZoom: 1\n\n[Metadata]\nTitle:Probe\nTitleUnicode:Probe\nArtist:Test\nArtistUnicode:Test\nCreator:Test\nVersion:Probe\nSource:\nTags:\nBeatmapID:0\nBeatmapSetID:-1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:8\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[Events]\n//Background and Video events\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n64,192,1000,1,0,0:0:0:0:\n192,192,1500,1,0,0:0:0:0:\n320,192,2000,1,0,0:0:0:0:\n448,192,2500,1,0,0:0:0:0:\n64,192,3000,1,0,0:0:0:0:\n192,192,3500,1,0,0:0:0:0:\n320,192,4000,1,0,0:0:0:0:\n448,192,4500,1,0,0:0:0:0:\n";
     private const string DefaultProbeAlgorithm = "Mixed";
     private readonly AnalyzerEngineCatalog _catalog;
-    private readonly AnalyzerEnginePackageDeployer _deployer;
     private readonly IAnalyzerScriptHost _scriptHost;
     private readonly IAnalyzerEngineDiagnosticSink _diagnosticSink;
     private readonly IAnalysisDiagnostics _analysisDiagnostics;
-    private readonly string? _deploymentDirectory;
     private readonly object _sync = new();
     private readonly List<AnalyzerEngineDiagnostic> _diagnostics = [];
     private AnalyzerEngineScriptBridge? _bridge;
@@ -60,20 +57,14 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
 
     public AnalyzerEngineSupervisor(
         AnalyzerEngineCatalog catalog,
-        AnalyzerEnginePackageDeployer deployer,
         IAnalyzerScriptHost scriptHost,
         IAnalyzerEngineDiagnosticSink? diagnosticSink = null,
-        IAnalysisDiagnostics? analysisDiagnostics = null,
-        string? deploymentDirectory = null)
+        IAnalysisDiagnostics? analysisDiagnostics = null)
     {
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        _deployer = deployer ?? throw new ArgumentNullException(nameof(deployer));
         _scriptHost = scriptHost ?? throw new ArgumentNullException(nameof(scriptHost));
         _diagnosticSink = diagnosticSink ?? new AppLoggerAnalyzerEngineDiagnosticSink();
         _analysisDiagnostics = analysisDiagnostics ?? new AppLoggerAnalysisDiagnosticsAdapter();
-        _deploymentDirectory = string.IsNullOrWhiteSpace(deploymentDirectory)
-            ? null
-            : Path.GetFullPath(deploymentDirectory);
     }
 
     public event EventHandler<AnalyzerEngineSupervisorState>? StateChanged;
@@ -183,31 +174,6 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
         lock (_sync)
         {
             _activePackage = package;
-        }
-
-        UpdateState(new AnalyzerEngineSupervisorState(
-            AnalyzerEngineSupervisorStatus.Deploying,
-            package.Id,
-            package.Version,
-            $"Deploying analyzer engine '{package.Id}' v{package.Version}...",
-            GetDiagnosticsSnapshot(),
-            IsFallback: false,
-            IsReady: false));
-
-        try
-        {
-            await DeployAsync(package, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            return EnterFallback(
-                "engine.deploy_failed",
-                $"Analyzer engine '{package.Id}' could not be deployed and will not be used. Falling back to DOM adapter.",
-                exception);
         }
 
         UpdateState(new AnalyzerEngineSupervisorState(
@@ -614,7 +580,7 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
         }
     }
 
-    public async Task NotifyTosuRestartAsync(CancellationToken cancellationToken = default)
+    public async Task NotifyHostRestartAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
 
@@ -639,7 +605,7 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
         try
         {
             await bridge.ResetAsync(cancellationToken).ConfigureAwait(false);
-            ReportInfo("Analyzer engine tosu restart", "Analyzer engine runtime was reset after tosu restart.");
+            ReportInfo("Analyzer engine host restart", "Analyzer engine runtime was reset after host restart.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -647,7 +613,7 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            ReportWarning("Analyzer engine tosu restart", $"The analyzer engine could not reset after tosu restart: {exception.Message}");
+            ReportWarning("Analyzer engine host restart", $"The analyzer engine could not reset after host restart: {exception.Message}");
         }
     }
 
@@ -701,51 +667,6 @@ public sealed class AnalyzerEngineSupervisor : IAsyncDisposable
             .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault();
         return available ?? packages.OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-    }
-
-    private async Task DeployAsync(AnalyzerEnginePackage package, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var tosuDirectory = _deploymentDirectory ?? AppPaths.TosuDirectory;
-        var legacyDirectory = _deploymentDirectory is null ? AppPaths.LegacyTosuDirectory : null;
-
-        string? targetDirectory = null;
-        if (Directory.Exists(tosuDirectory))
-        {
-            targetDirectory = tosuDirectory;
-        }
-        else if (Directory.Exists(legacyDirectory))
-        {
-            targetDirectory = legacyDirectory;
-        }
-
-        if (targetDirectory is null)
-        {
-            var diagnostic = new AnalyzerEngineDiagnostic(
-                "engine.tosu_directory_missing",
-                $"Tosu directory '{tosuDirectory}' was not found. The engine package will be served directly from '{package.PackageDirectory}' without a staged copy.",
-                tosuDirectory,
-                AnalyzerEngineDiagnosticSeverity.Warning);
-            AddDiagnostic(diagnostic);
-            _diagnosticSink.Report("Deploying analyzer engine package", diagnostic);
-            ReportWarning("Engine deploy", diagnostic.Message);
-            return;
-        }
-
-        try
-        {
-            var deployment = _deployer.Deploy(package, targetDirectory);
-            ReportInfo(
-                "Engine deploy",
-                $"Analyzer engine '{package.Id}' deployed to '{deployment.TargetDirectory}' (replacedExisting={deployment.ReplacedExisting}).");
-        }
-        catch (Exception exception)
-        {
-            throw new InvalidOperationException($"Deploying analyzer engine '{package.Id}' failed.", exception);
-        }
-
-        await Task.CompletedTask;
     }
 
     private AnalysisRequest CreateProbeRequest(string engineId)

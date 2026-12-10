@@ -19,8 +19,22 @@ public sealed class SettingsStore
         {
             if (File.Exists(AppPaths.SettingsPath))
             {
-                return JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(AppPaths.SettingsPath), _options)
+                var settings = JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(AppPaths.SettingsPath), _options)
                     ?? new LauncherSettings();
+                var needsSave = settings.DefaultWidgetVersion < 1;
+                settings = Upgrade(settings);
+                if (needsSave)
+                {
+                    try
+                    {
+                        Save(settings);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        AppLogger.Warning("Saving upgraded widget defaults", exception.Message, exception);
+                    }
+                }
+                return settings;
             }
         }
         catch (Exception exception)
@@ -28,8 +42,33 @@ public sealed class SettingsStore
             AppLogger.Error("Loading launcher settings", exception);
         }
 
-        return new LauncherSettings();
+        return Upgrade(File.Exists(AppPaths.SettingsPath) ? new() : NewInstallation());
     }
+
+    private static LauncherSettings Upgrade(LauncherSettings settings)
+    {
+        if (settings.DefaultWidgetVersion >= 1)
+        {
+            return settings;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.OverlayPresetId) || settings.OverlayPresetId is "default" or "companella")
+        {
+            settings.OverlayPresetId = OverlayPresetCatalog.DefaultPresetId;
+            settings.OverlayLayoutMode = OverlayPresetCatalog.DefaultPresetId;
+        }
+        settings.DefaultWidgetVersion = 1;
+        return settings;
+    }
+
+    internal static LauncherSettings NewInstallation() => new()
+    {
+        Setup = new()
+        {
+            ShowOnLaunch = true,
+            AutomaticHistory = false
+        }
+    };
 
     public void Save(LauncherSettings settings)
     {

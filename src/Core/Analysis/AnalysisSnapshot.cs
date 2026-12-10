@@ -71,6 +71,18 @@ public sealed record GameplaySnapshot
 
 public sealed record DifficultySnapshot
 {
+    public ScrollVelocityInfo? ScrollVelocity
+    {
+        get; init;
+    }
+    public VibroInfo? Vibro
+    {
+        get; init;
+    }
+    public PracticeEstimate? Practice
+    {
+        get; init;
+    }
     public string MsdProvider { get; init; } = string.Empty;
 
     public double? ChartRate
@@ -79,6 +91,16 @@ public sealed record DifficultySnapshot
     }
 
     public string PerformanceProvider { get; init; } = string.Empty;
+    public string? ChartMods
+    {
+        get; init;
+    }
+    public string? PerformanceMods
+    {
+        get; init;
+    }
+    public string ChartModLabel => PlaybackModifiers.Label(ChartRate, ChartMods);
+    public string PerformanceModLabel => PlaybackModifiers.Label(PerformanceRate, PerformanceMods);
 
     public double? PerformanceRate
     {
@@ -91,6 +113,11 @@ public sealed record DifficultySnapshot
     }
 
     public double? PerformanceAccuracy
+    {
+        get; init;
+    }
+
+    public bool? PerformancePassed
     {
         get; init;
     }
@@ -161,6 +188,12 @@ public sealed record DifficultySnapshot
         get; init;
     }
 }
+
+public sealed record ScrollVelocityInfo(string Level, int Changes, double Spread);
+
+public sealed record VibroInfo(double? TargetKps, double? LaneKps);
+
+public sealed record PracticeEstimate(string Tier, double Margin, string Skill);
 
 /// <summary>
 /// A bounded, time-ordered difficulty series used by the overlay presenter.

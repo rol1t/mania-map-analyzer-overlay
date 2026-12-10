@@ -17,7 +17,8 @@ public sealed class FolderSkinTests
             var originals = new FolderSkins(Path.Combine(deployment, BuiltInSkinFolders.DirectoryName));
             var prompt = File.ReadAllText(Path.Combine(deployment, "docs", "SKIN_PROMPT_EN.txt"));
             Assert.Equal(prompt, File.ReadAllText(Path.Combine(originals.Root, "README.txt")));
-            Assert.Equal(new[] { "Default", "Lazer Graphite", "Mania Tracker Like", "Radar" }, originals.List().Select(skin => skin.Name));
+            Assert.Equal(new[] { "Classic", "Lazer Graphite", "Mania Tracker Like", "Map Card", "Radar" },
+                originals.List().Select(skin => skin.Name).Order(StringComparer.Ordinal));
             var selected = BuiltInSkinFolders.ResolveId(new()
             {
                 OverlayPresetId = "lazer-graphite"
@@ -30,7 +31,7 @@ public sealed class FolderSkinTests
             {
                 Assert.True(File.Exists(Path.Combine(graphite.DirectoryPath, file)), file);
             }
-            foreach (var id in new[] { "companella", "companella-radar", "mania-tracker-like" })
+            foreach (var id in new[] { "map-card", "companella", "companella-radar", "mania-tracker-like" })
             {
                 var skin = BuiltInSkinFolders.ForLayout(id, originals.Root);
                 Assert.Equal(skin.DirectoryPath, originals.Find(skin.Id)?.DirectoryPath);

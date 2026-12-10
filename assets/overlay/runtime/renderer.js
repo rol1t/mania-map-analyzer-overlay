@@ -1,10 +1,20 @@
 "use strict";
 
 // Creates an independent renderer for the card in this document.
-function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) {
+function createCardRenderer({ assets, backgroundUrlFor, afterRender }) {
+
+  function localized(english, russian) {
+    return document.documentElement.lang === "ru" ? russian : english;
+  }
 
   function hasText(value) {
     return value != null && String(value).trim() !== "";
+  }
+
+  function playbackLabel(label, rate) {
+    if (label) return label;
+    if (!Number.isFinite(rate) || rate <= 0) return "";
+    return ({ 1: "NM", 0.75: "HT", 1.5: "DT" })[rate] || Number(rate.toFixed(4)) + "×";
   }
 
   function rankHasValue(entry) {
@@ -216,7 +226,7 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     else value.setAttribute("data-dan-badge", descriptor.glyph);
     value.setAttribute("data-dan-tier", descriptor.tier);
     value.setAttribute("data-dan-family", family);
-    value.setAttribute("title", `${descriptor.title} · ${isPrimary ? "primary chart ladder" : "reference estimate"}`);
+    value.setAttribute("title", `${descriptor.title} · ${isPrimary ? localized("primary chart ladder", "основная шкала карты") : localized("reference estimate", "дополнительная оценка")}`);
     value.setAttribute("aria-label", descriptor.title);
   }
 
@@ -228,15 +238,15 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
           (hasText(source.artist) || hasText(source.title))) {
         return [source.artist, source.title].filter(hasText).join(" – ");
       }
-      const artist = hasText(source.artist) ? String(source.artist).trim() : "Unknown Artist";
-      const title = hasText(source.title) ? String(source.title).trim() : "Unknown Title";
-      const version = hasText(source.version) ? String(source.version).trim() : "Unknown Difficulty";
-      const mapper = hasText(source.mapper) ? String(source.mapper).trim() : "Unknown Mapper";
+      const artist = hasText(source.artist) ? String(source.artist).trim() : localized("Unknown Artist", "Неизвестный исполнитель");
+      const title = hasText(source.title) ? String(source.title).trim() : localized("Unknown Title", "Без названия");
+      const version = hasText(source.version) ? String(source.version).trim() : localized("Unknown Difficulty", "Сложность не указана");
+      const mapper = hasText(source.mapper) ? String(source.mapper).trim() : localized("Unknown Mapper", "Автор не указан");
       return `${artist} - ${title} [${version}] // ${mapper}`;
     }
 
     const id = String(source.id || "").trim();
-    return id ? `Beatmap ${id}` : "Waiting for beatmap data...";
+    return id ? `${localized("Beatmap", "Карта")} ${id}` : localized("Waiting for beatmap data...", "Ожидание карты…");
   }
 
   function renderBeatmapStatus(beatmap) {
@@ -264,7 +274,6 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const rc = rank(snapshot, "rc-dan") || {};
     const ln = rank(snapshot, "ln-dan") || {};
     const radar = document.documentElement.classList.contains("overlay-layout-companella-radar");
-    const russianRadar = radar && document.documentElement.lang === "ru";
 
     const star = difficulty.starLabel || (difficulty.starRating > 0 ? formatNumber(difficulty.starRating, 2) : "—");
     const unit = difficulty.unit || "SR";
@@ -276,7 +285,7 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const msdProvider = difficulty.msdProvider || "MinaCalc";
     text("overlay-summary-overall", overallValue, "—");
     text("overlay-summary-overall-method", overallValue === null ? "" : msdProvider, "");
-    text("overlay-summary-overall-caption", snapshot.labels?.overallMsdLabel || "Overall MSD", "");
+    text("overlay-summary-overall-caption", snapshot.labels?.overallMsdLabel || localized("Overall MSD", "MSD карты"), "");
     if (msd) {
       msd.hidden = overallValue === null;
       text("overlay-summary-msd", msd.hidden ? "" : `${overallValue} MSD · ${msdProvider}`, "");
@@ -289,22 +298,24 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
       : "—";
     const methodElement = byId("overlay-summary-star-method");
     const officialLazerStars = difficulty.starRatingProvider === "osu!lazer";
-    const starCaption = officialLazerStars ? "Star rating" : "Est. star rating";
-    text("overlay-summary-star-caption", russianRadar ? (officialLazerStars ? "Рейтинг SR" : "Оценка SR") : starCaption, "");
+    const starCaption = officialLazerStars ? localized("Star rating", "Сложность в звёздах") : localized("Est. star rating", "Оценка SR");
+    text("overlay-summary-star-caption", starCaption, "");
     text("overlay-summary-star-method", radar && algorithm === "—" ? "" : algorithm, "");
     if (methodElement && typeof methodElement.setAttribute === "function") {
       methodElement.setAttribute(
         "title",
-        officialLazerStars ? "Star rating reported by osu!lazer." : algorithm === "—"
-          ? `Unofficial estimate from ${provider || "a third-party analyzer"}. The analyzer did not report its algorithm. This is not osu!'s official star rating.`
-          : `Unofficial estimate. ${provider || "Third-party analyzer"} algorithm: ${algorithm}. This is not osu!'s official star rating.`);
+        officialLazerStars ? localized("Star rating reported by osu!lazer.", "Сложность карты по данным osu!lazer.") : algorithm === "—"
+          ? localized(`Unofficial estimate from ${provider || "a third-party analyzer"}. The analyzer did not report its algorithm. This is not osu!'s official star rating.`,
+              `Приблизительная сложность. Источник — ${provider || "сторонний анализатор"}. Алгоритм неизвестен.`)
+          : localized(`Unofficial estimate. ${provider || "Third-party analyzer"} algorithm: ${algorithm}. This is not osu!'s official star rating.`,
+              `Приблизительная сложность. Источник — ${provider || "сторонний анализатор"}, алгоритм — ${algorithm}.`));
     }
 
     const lnValue = difficulty.lnPercent == null ? Number.NaN : Number(difficulty.lnPercent);
     const lnLabel = Number.isFinite(lnValue) ? `${formatNumber(lnValue, 1)}%` : "—";
     const keyCount = difficulty.keys == null ? Number.NaN : Number(difficulty.keys);
     const keys = Number.isFinite(keyCount) ? String(difficulty.keys) : "—";
-    text("overlay-summary-star-meta", radar ? `${keys}K · LN ${lnLabel}` : `LN%: ${lnLabel} · Keys: ${keys}`, "");
+    text("overlay-summary-star-meta", radar ? `${keys}K · LN ${lnLabel}` : localized(`LN%: ${lnLabel} · Keys: ${keys}`, `${keys}K · LN ${lnLabel}`), "");
     text("overlay-summary-bpm", beatmap.bpmLabel, "—");
     text("overlay-summary-set", beatmap.setId, "—");
     text("overlay-summary-map", beatmap.id, "—");
@@ -312,10 +323,16 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     renderDanSummaryVisual(snapshot, "rc", rc, primaryDan === "rc-dan");
     renderDanSummaryVisual(snapshot, "ln", ln, primaryDan === "ln-dan");
 
-    const mapper = russianRadar ? "Маппер" : "Mapper";
-    text("overlay-comp-mapper", beatmap.mapper ? `${russianRadar ? mapper : "Mapped by"} ${beatmap.mapper}` : `${mapper} —`, "");
+    const mapper = localized("Mapper", "Автор карты");
+    text("overlay-comp-mapper", beatmap.mapper ? `${localized("Mapped by", "Автор карты —")} ${beatmap.mapper}` : `${mapper} —`, "");
     text("overlay-comp-version", beatmap.version ? ` · [${beatmap.version}]` : "", "");
-    text("overlay-comp-rate", Number.isFinite(difficulty.chartRate) ? ` · ${formatNumber(difficulty.chartRate, 2)}×` : "", "");
+    const mod = playbackLabel(difficulty.chartModLabel, difficulty.chartRate);
+    text("overlay-comp-rate", mod, "");
+    const speedChip = byId("overlay-comp-rate");
+    if (speedChip) {
+      speedChip.setAttribute("data-speed", mod.split(" ")[0]);
+      speedChip.setAttribute("title", localized("Playback modifiers and speed", "Моды и скорость воспроизведения"));
+    }
 
     const backgroundUrl = backgroundUrlFor(beatmap);
     if (backgroundUrl) {
@@ -330,23 +347,28 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const panel = byId("overlay-play-result");
     if (!panel) return;
     const state = String(snapshot.gameplay?.state || "").toLowerCase().replace(/[^a-z]/g, "");
-    const { performanceAccuracy, performanceMsd, performanceProvider, performanceRate,
-      performanceDan, performanceAccuracyTimeline } = snapshot.difficulty || {};
+    const { performanceAccuracy, performanceMsd, performanceProvider, performanceRate, performanceModLabel,
+      performanceDan, performanceAccuracyTimeline, performancePassed } = snapshot.difficulty || {};
     const rated = Number.isFinite(performanceMsd) && performanceMsd > 0;
     const hasAccuracy = Number.isFinite(performanceAccuracy);
     const onResults = ["result", "results", "resultscreen", "ranking"].includes(state);
-    panel.hidden = !rated && !(onResults && hasAccuracy);
+    const savedAttempt = typeof performancePassed === "boolean";
+    panel.hidden = !rated && !((onResults || savedAttempt) && hasAccuracy);
     if (panel.hidden) return;
 
     const labels = snapshot.labels?.resultLabels || {};
     const compact = document.documentElement.classList.contains("overlay-layout-mania-tracker-like");
     const details = [];
     if (hasAccuracy) details.push(formatNumber(performanceAccuracy * 100, 2) + "%");
-    if (Number.isFinite(performanceRate)) details.push(formatNumber(performanceRate, 2) + "×");
-    if (rated && performanceProvider) details.push(performanceProvider);
-    const latest = compact ? labels.latestCompact || "Last play" : labels.latest || "Last play MSD";
-    text("overlay-play-result-label", rated ? latest : labels.label || "Play MSD", "");
-    text("overlay-play-result-value", rated ? `${formatNumber(performanceMsd, 2)} MSD` : labels.unavailable || "Unavailable", "");
+    if (Number.isFinite(performanceRate)) details.push(playbackLabel(performanceModLabel, performanceRate));
+    if (rated && performanceProvider) {
+      const providers = { "MinaCalc · estimate": "MinaCalc · оценка по результату", "MinaCalc · replay": "MinaCalc · по реплею" };
+      details.push(localized(performanceProvider, providers[performanceProvider] ?? performanceProvider));
+    }
+    const latest = compact ? labels.latestCompact || "Last try" : labels.latest || "Last try";
+    text("overlay-play-result-label", rated || savedAttempt ? latest : labels.label || "Play MSD", "");
+    const noRating = performancePassed === false ? labels.failed || "Failed" : labels.unavailable || "Unavailable";
+    text("overlay-play-result-value", rated ? `${formatNumber(performanceMsd, 2)} MSD` : noRating, "");
     const detailText = details.join(" · ");
     text("overlay-play-result-details", detailText, "");
     byId("overlay-play-result-details")?.setAttribute("title", detailText);
@@ -523,11 +545,12 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
       : (hasText(skill.valueLabel) ? String(skill.valueLabel).trim() : "—");
     const card = document.createElement("div");
     card.className = "overlay-comp-radar-overall";
-    card.setAttribute("aria-label", `Overall ${displayValue} MSD`);
+    const overallLabel = localized("Overall", "Общий");
+    card.setAttribute("aria-label", `${overallLabel} ${displayValue} MSD`);
 
     const label = document.createElement("span");
     label.className = "overlay-comp-radar-overall-label";
-    label.textContent = "Overall";
+    label.textContent = overallLabel;
     const valueNode = document.createElement("strong");
     valueNode.className = "overlay-comp-radar-overall-value";
     valueNode.textContent = displayValue;
@@ -585,7 +608,7 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const svg = svgNode("svg", "overlay-comp-radar");
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Map skill profile");
+    svg.setAttribute("aria-label", localized("Map skill profile", "Навыки карты"));
     svg.setAttribute("data-radar-scale", "relative-peak");
     svg.setAttribute("data-radar-peak", peakValue.toFixed(2));
 
@@ -629,7 +652,7 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
       label.setAttribute("text-anchor", Math.abs(labelPoint.x - centerX) < 8 ? "middle" : labelPoint.x < centerX ? "end" : "start");
       label.setAttribute("dominant-baseline", "middle");
       label.setAttribute("data-radar-skill", String(skill.id || skill.label || index));
-      label.textContent = skill.label || "—";
+      label.textContent = isOverallSkill(skill) ? localized("Overall", "Общий") : skill.label || "—";
       svg.appendChild(label);
 
       const value = svgNode("text", "overlay-comp-radar-value");
@@ -713,7 +736,7 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
 
       const label = document.createElement("div");
       label.className = "overlay-comp-label";
-      label.textContent = skill.label || "—";
+      label.textContent = isOverallSkill(skill) ? localized("Overall", "Общий") : skill.label || "—";
 
       if (horizontal) {
         column.appendChild(label);
@@ -848,6 +871,8 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const container = byId("overlay-difficulty-timeline");
     if (!container) return;
 
+    text("overlay-difficulty-timeline-title", localized("Difficulty over time", "Сложность по ходу карты"), "");
+    text("overlay-difficulty-timeline-axis", localized("difficulty", "сложность"), "");
     const ricePoints = readDifficultyTimeline(snapshot, "rice");
     const lnPoints = readDifficultyTimeline(snapshot, "ln");
     const series = [];
@@ -1187,46 +1212,6 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     }
   }
 
-  var lastPauseCoachRenderTrace = "";
-  function tracePauseCoachRender(snapshot) {
-    var coach = snapshot && snapshot.pauseCoach;
-    if (!coach) return;
-    var gameplay = snapshot.gameplay || {};
-    var replay = snapshot.replay || {};
-    var overall = coach.overall || {};
-    var judgements = overall.judgements || {};
-    var hitCount = [judgements.count300, judgements.count200, judgements.count100, judgements.count50,
-      judgements.countGeki, judgements.countKatu, judgements.countMiss]
-      .filter(function (value) { return value != null; })
-      .reduce(function (sum, value) { return sum + Number(value || 0); }, 0);
-    var trace = {
-      source: snapshot.nativePauseCoach === true
-        || snapshot.extensions && snapshot.extensions.nativePauseCoach === true
-        ? "native-render"
-        : "adapter-render",
-      normalizedIsPlaying: gameplay.isPlaying == null ? null : gameplay.isPlaying,
-      normalizedIsPaused: gameplay.isPaused == null ? null : gameplay.isPaused,
-      runtimeState: gameplay.state || "",
-      beatmapId: snapshot.beatmap && snapshot.beatmap.id || "",
-      mapTimeMs: coach.mapProgressMs == null ? replay.mapProgressMs : coach.mapProgressMs,
-      score: coach.score == null ? replay.score : coach.score,
-      accuracy: coach.accuracy == null ? replay.accuracy : coach.accuracy,
-      judgementCount: hitCount,
-      hitErrorArrayLength: Array.isArray(replay.recentOffsets) ? replay.recentOffsets.length : 0,
-      sessionId: coach.sessionId || "",
-      coachState: coach.state || "",
-    };
-    var signature = JSON.stringify(trace);
-    if (signature === lastPauseCoachRenderTrace) return;
-    lastPauseCoachRenderTrace = signature;
-    try {
-      var encoded = encodeURIComponent(JSON.stringify(trace));
-      if (onTrace) onTrace("overlay:pause-coach-render-debug:" + encoded);
-    } catch (exception) {
-      // Diagnostics must never interfere with rendering.
-    }
-  }
-
   function renderMainCard(snapshot) {
     var difficulty = snapshot.difficulty || {};
     var starText = difficulty.starLabel || formatNumber(difficulty.starRating, 2) || "—";
@@ -1287,10 +1272,10 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
       beatmap: [beatmap.id, beatmap.setId, beatmap.artist, beatmap.title, beatmap.version,
         beatmap.mapper, beatmap.bpmLabel, backgroundUrlFor(beatmap)],
       gameplay: [gameplay.state, gameplay.isPlaying, gameplay.isPaused, gameplay.isFocused],
-      difficulty: [difficulty.chartRate, difficulty.starRating, difficulty.starLabel, difficulty.unit,
+      difficulty: [difficulty.chartRate, difficulty.chartModLabel, difficulty.performanceModLabel, difficulty.starRating, difficulty.starLabel, difficulty.unit,
         difficulty.starRatingProvider, difficulty.starRatingAlgorithm, difficulty.lnPercent, difficulty.keys,
         difficulty.msdProvider, difficulty.performanceProvider, difficulty.performanceMsd, difficulty.performanceAccuracy, difficulty.performanceRate,
-        difficulty.performanceDan?.value, difficulty.performanceAccuracyTimeline,
+        difficulty.performanceDan?.value, difficulty.performanceAccuracyTimeline, difficulty.performancePassed,
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "rice")),
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "ln")),
         timelineCursorMs(snapshot)],
@@ -1326,7 +1311,6 @@ function createCardRenderer({ assets, backgroundUrlFor, onTrace, afterRender }) 
     const signature = renderSignature(effectiveSnapshot);
     if (!force && signature === lastRenderSignature) return;
     lastRenderSignature = signature;
-    tracePauseCoachRender(effectiveSnapshot);
     renderSummary(effectiveSnapshot);
     renderSkills(effectiveSnapshot);
     renderDifficultyTimeline(effectiveSnapshot);

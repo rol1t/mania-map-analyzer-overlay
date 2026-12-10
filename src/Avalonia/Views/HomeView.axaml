@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views" x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.HomeView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector="TextBlock.metric"><Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Border.profileStat">
+      <Setter Property="Background" Value="{DynamicResource GraphiteCard}"/><Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="8,3"/><Setter Property="Margin" Value="0,1,4,1"/>
+    </Style>
+    <Style Selector="Border.profileStat TextBlock.value"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="15"/></Style>
+    <Style Selector="Border.profileStat Border.skeleton"><Setter Property="IsVisible" Value="False"/><Setter Property="Height" Value="10"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="WrapPanel#Profile.loading Border.skeleton"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="WrapPanel#Profile.loading TextBlock.value"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Grid#ChartMetrics TextBlock.metric"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+    <Style Selector="Grid#ChartMetrics.loading TextBlock.metric"><Setter Property="Opacity" Value="0"/></Style>
+    <Style Selector="Grid#ChartMetrics Border.skeleton">
+      <Setter Property="IsVisible" Value="False"/><Setter Property="Height" Value="14"/><Setter Property="MaxWidth" Value="68"/>
+      <Setter Property="Margin" Value="0,0,6,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Grid#ChartMetrics.loading Border.skeleton"><Setter Property="IsVisible" Value="True"/></Style>
+  </UserControl.Styles>
+  <ScrollViewer Name="HomeScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <Grid Name="LayoutRoot" RowDefinitions="Auto,*" RowSpacing="9" Margin="10,6">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <WrapPanel ItemSpacing="12" VerticalAlignment="Center">
+          <TextBlock Name="HomeTitle" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <WrapPanel Name="Profile" VerticalAlignment="Center">
+            <TextBlock Name="ProfileIdentity" FontWeight="SemiBold" MaxWidth="160" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <ItemsControl Name="ProfileKeys" Classes="mapChips" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <Border Name="ProfileMsdBlock" Classes="profileStat"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Name="ProfileMsdLabel" Classes="muted" VerticalAlignment="Center"/><Grid MinWidth="42"><TextBlock Name="ProfileMsd" Classes="value" Foreground="{DynamicResource GraphiteAccent}"/><Border Classes="skeleton"/></Grid></StackPanel></Border>
+            <Border Name="ProfileRcBlock" Classes="profileStat"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="RC DAN" Classes="muted" VerticalAlignment="Center"/><Grid MinWidth="82"><TextBlock Name="ProfileRc" Classes="value"/><Border Classes="skeleton"/></Grid></StackPanel></Border>
+            <Border Name="ProfileLnBlock" Classes="profileStat"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="LN DAN" Classes="muted" VerticalAlignment="Center"/><Grid MinWidth="52"><TextBlock Name="ProfileLn" Classes="value"/><Border Classes="skeleton"/></Grid></StackPanel></Border>
+          </WrapPanel>
+        </WrapPanel>
+        <CheckBox Name="UpdateWidgetInHome" Grid.Column="1" VerticalAlignment="Center" IsCheckedChanged="UpdateWidgetInHome_Changed"/>
+        <Button Name="Customize" Grid.Column="2" Classes="launcher" VerticalAlignment="Center" Click="Customize_Click"/>
+      </Grid>
+      <Grid Name="Body" Grid.Row="1" RowSpacing="9" ColumnSpacing="14">
+        <Grid Name="Pair" ColumnSpacing="12" RowSpacing="10">
+          <Border Name="Result" Classes="graphiteCard" Padding="12,6">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="2">
+              <WrapPanel ItemSpacing="8"><TextBlock Name="ResultLabel" Classes="muted" VerticalAlignment="Center"/><ItemsControl Classes="mapChips" Name="ResultChips"/></WrapPanel>
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <TextBlock Name="ResultTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Name="Details" HorizontalAlignment="Right" Padding="5,1" MinHeight="21" FontSize="12" Click="Details_Click"/>
+              </Grid>
+              <WrapPanel Grid.Row="2" ItemSpacing="10" LineSpacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Name="ResultAccuracy" Classes="metric"/>
+                  <TextBlock Name="ResultAccuracyDelta" Classes="muted" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Border Name="OutcomeBadge" VerticalAlignment="Center" CornerRadius="5" Padding="7,2">
+                  <TextBlock Name="Outcome" FontSize="12" FontWeight="SemiBold"/>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <TextBlock Name="ResultMsdLabel" Classes="muted" VerticalAlignment="Center"/>
+                  <TextBlock Name="ResultMsd" Classes="metric"/>
+                  <TextBlock Name="ResultMsdDelta" Classes="muted" VerticalAlignment="Center"/>
+                </StackPanel>
+              </WrapPanel>
+              <TextBlock Grid.Row="3" Name="ResultFacts" Classes="muted" TextWrapping="Wrap"/>
+              <Grid Grid.Row="4">
+                <Border Name="TimingSkeleton" Classes="skeleton" MinHeight="{Binding #Timing.MinHeight}" IsVisible="False"/>
+                <views:ReplayOffsetChart Name="Timing" MinHeight="85" IsVisible="False" IsHitTestVisible="False"/>
+              </Grid>
+            </Grid>
+          </Border>
+          <Grid Name="WidgetPanel" RowDefinitions="Auto,*">
+            <Button Name="ToggleDifficultyChart" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
+                    Margin="0,0,0,4" IsVisible="False" Click="ToggleDifficultyChart_Click"/>
+            <Border Grid.Row="1" Name="Widget" Classes="graphiteCard" ClipToBounds="True" Tapped="Widget_Tapped" Cursor="Hand">
+              <Grid>
+                <Grid Name="NativeWidget" RowDefinitions="*,Auto">
+                  <Border Name="CoverBanner" Background="{DynamicResource GraphiteRaised}" ClipToBounds="True" MinHeight="72">
+                    <Grid>
+                      <Canvas Name="ArtSlot" ClipToBounds="True">
+                        <views:PracticeCover Name="SongArt" Width="{Binding #ArtSlot.Bounds.Width}" Height="{Binding #ArtSlot.Bounds.Height}" Stretch="UniformToFill"/>
+                      </Canvas>
+                      <Border Background="#50171419"/>
+                      <Grid Name="DifficultyOverArt" RowDefinitions="Auto,*" Margin="12,6,12,0" IsVisible="False" IsHitTestVisible="False">
+                        <DockPanel LastChildFill="False" Margin="0,0,0,3">
+                          <TextBlock Name="DifficultyOverTimeLabel" Classes="muted"/>
+                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                            <TextBlock Name="RiceLegend" Text="RC" Foreground="#FFF87981" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Name="LongNoteLegend" Text="LN" Foreground="#FF73B4FF" FontSize="11" FontWeight="SemiBold"/>
+                          </StackPanel>
+                        </DockPanel>
+                        <views:CoverDifficultyChart Name="CoverDifficulty" Grid.Row="1"/>
+                      </Grid>
+                      <Border Name="SongTitlePlate" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                              Margin="8" Padding="8,4" Background="#C818151B" CornerRadius="4">
+                        <StackPanel Spacing="1">
+                          <TextBlock Name="WidgetLabel" Classes="muted"/>
+                          <TextBlock Name="SongName" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Name="SongMeta" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+                  <StackPanel Grid.Row="1" Margin="12,6" Spacing="2">
+                    <Grid Name="ChartMetrics" RowDefinitions="Auto,Auto" ColumnSpacing="5" RowSpacing="3">
+                      <Grid Name="DifficultyMetrics" ColumnDefinitions="1*,.85*,1*" ColumnSpacing="5" RowDefinitions="Auto,28">
+                        <TextBlock Text="MSD" Classes="muted"/><TextBlock Grid.Column="1" Text="SR" Classes="muted"/><TextBlock Grid.Column="2" Text="LN" Classes="muted"/>
+                        <TextBlock Grid.Row="1" Classes="metric" Name="Msd" Foreground="{DynamicResource GraphiteAccent}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Name="Stars" Classes="metric"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Name="Ln" Classes="metric"/>
+                        <Border Grid.Row="1" Classes="skeleton"/><Border Grid.Row="1" Grid.Column="1" Classes="skeleton"/><Border Grid.Row="1" Grid.Column="2" Classes="skeleton"/>
+                      </Grid>
+                      <Grid Name="DanMetrics" Grid.Row="1" ColumnDefinitions="1.65*,1.3*" ColumnSpacing="5" RowDefinitions="Auto,28">
+                        <TextBlock Text="RC DAN" Classes="muted"/><TextBlock Grid.Column="1" Text="LN DAN" Classes="muted"/>
+                        <TextBlock Grid.Row="1" Name="RcDan" Classes="metric"/><TextBlock Grid.Row="1" Grid.Column="1" Name="LnDan" Classes="metric"/>
+                        <Border Grid.Row="1" Classes="skeleton"/><Border Grid.Row="1" Grid.Column="1" Classes="skeleton"/>
+                      </Grid>
+                    </Grid>
+                    <Grid Name="ChartBadgeRow" MinHeight="39">
+                      <ItemsControl Name="ChartChips" Classes="mapChips" VerticalAlignment="Top"/>
+                      <WrapPanel Name="PendingChips" IsVisible="False" ItemSpacing="4" VerticalAlignment="Top" IsHitTestVisible="False">
+                        <Border Classes="skeleton" Width="32" Height="17"/><Border Classes="skeleton" Width="74" Height="17"/><Border Classes="skeleton" Width="96" Height="17"/>
+                      </WrapPanel>
+                    </Grid>
+                    <TextBlock Name="WidgetStatus" Classes="muted" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Grid>
+                <Border Name="WidgetSkinHost" Background="Transparent" IsVisible="False" IsHitTestVisible="False"/>
+              </Grid>
+            </Border>
+          </Grid>
+        </Grid>
+        <Grid Name="Shelves" ColumnSpacing="10" RowSpacing="10">
+          <views:HomeShelfView Name="Warmup"/>
+          <views:HomeShelfView Name="Farm"/>
+          <views:HomeShelfView Name="Pass"/>
+        </Grid>
+      </Grid>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

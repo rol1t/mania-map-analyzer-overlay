@@ -29,7 +29,7 @@ internal static class PlayDanRating
     {
         var keys = analysis.Difficulty.Keys;
         var chartRank = analysis.Ranks.FirstOrDefault(rank => rank.IsPrimary);
-        if (beatmap.EtternaDifficulty is not null || beatmap.FinalAccuracy is not double accuracy || accuracy is <= 0 or > 1 ||
+        if (analysis.Difficulty.Vibro is not null || beatmap.EtternaDifficulty is not null && beatmap.FinalClient != "etterna-local" || beatmap.FinalAccuracy is not double accuracy || accuracy is <= 0 or > 1 ||
             beatmap.Mods.Contains("EZ") || keys is not (4 or 6 or 7) || chartRank?.SystemId is not ("rc-dan" or "ln-dan"))
         {
             return null;
@@ -44,13 +44,7 @@ internal static class PlayDanRating
             return null;
         }
 
-        var (names, firstNamed) = (mode, ln) switch
-        {
-            (4, false) => (_reformNames, 11),
-            (4, true) => (_fourKeyLnNames, 11),
-            (6, _) => (_sixKeyNames, 10),
-            _ => (_sevenKeyNames, 11)
-        };
+        var (names, firstNamed) = Ladder(mode, ln);
         var chartDan = chartRank.NumericValue ?? ParseLevel(chartRank.Value, names, firstNamed);
         if (chartDan is not double level || !double.IsFinite(level))
         {
@@ -125,6 +119,24 @@ internal static class PlayDanRating
             Value = label + suffix
         };
     }
+
+    internal static double? ChartLevel(string? label, int mode, bool ln)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return null;
+        }
+        var (names, firstNamed) = Ladder(mode, ln);
+        return ParseLevel(label, names, firstNamed);
+    }
+
+    private static (string[] Names, int FirstNamed) Ladder(int mode, bool ln) => (mode, ln) switch
+    {
+        (4, false) => (_reformNames, 11),
+        (4, true) => (_fourKeyLnNames, 11),
+        (6, _) => (_sixKeyNames, 10),
+        _ => (_sevenKeyNames, 11)
+    };
 
     private static double? ParseLevel(string label, string[] names, int firstNamed)
     {

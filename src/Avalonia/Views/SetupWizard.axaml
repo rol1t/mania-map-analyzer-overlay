@@ -1,0 +1,118 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
+        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.SetupWizard"
+        Width="660" Height="650" MinWidth="360" MinHeight="335" ShowInTaskbar="False" CanMinimize="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/app-icon.png" WindowDecorations="BorderOnly">
+  <Window.Styles>
+    <Style Selector="TextBlock.caption"><Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="NumericUpDown"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="TabStrip#Goal TabStripItem">
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteInk}"/>
+      <Setter Property="Background" Value="{DynamicResource GraphiteCard}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+                            CornerRadius="6" Padding="{TemplateBinding Padding}" VerticalContentAlignment="Center"/>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabStrip#Goal TabStripItem:pointerover"><Setter Property="Background" Value="{DynamicResource GraphiteRaised}"/></Style>
+    <Style Selector="TabStrip#Goal TabStripItem:selected">
+      <Setter Property="Background" Value="{DynamicResource GraphiteAccent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteCanvas}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </Window.Styles>
+  <DockPanel>
+    <views:WindowCaption DockPanel.Dock="Top"/>
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource GraphiteLine}" BorderThickness="0,1,0,0" Padding="18,10">
+      <StackPanel Spacing="5">
+        <TextBlock Name="Error" Classes="caption" Foreground="{DynamicResource GraphiteAccent}"/>
+        <WrapPanel ItemSpacing="8" LineSpacing="5" HorizontalAlignment="Right">
+          <Button Name="Back" Click="Back_Click"/>
+          <Button Name="Secondary" Click="Secondary_Click"/>
+          <Button Name="Next" Classes="launcher" IsDefault="True" Click="Next_Click"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <ScrollViewer Name="Scroll" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="20,14,20,16" Spacing="12">
+        <TextBlock Name="StepLabel" Classes="caption" Foreground="{DynamicResource GraphiteAccent}"/>
+        <TextBlock Name="Heading" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Name="Description" Classes="caption"/>
+        <StackPanel Name="DataPage" Spacing="10">
+          <Border Classes="graphiteCard" Padding="12">
+            <StackPanel Spacing="6">
+              <TextBlock Name="LocationsLabel" FontWeight="SemiBold"/>
+              <TextBlock Name="Locations" Classes="caption"/>
+              <WrapPanel ItemSpacing="6">
+                <Button Name="PickFolder" Click="PickFolder_Click"/>
+                <Button Name="ResetFolders" Click="ResetFolders_Click"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <CheckBox Name="Maps" IsCheckedChanged="Data_Changed"/>
+          <TextBlock Name="MapsHint" Classes="caption"/>
+          <CheckBox Name="Plays" IsCheckedChanged="Data_Changed"/>
+          <TextBlock Name="PlaysHint" Classes="caption"/>
+          <TextBlock Name="LinkedMapsHint" Classes="caption"/>
+          <StackPanel Name="OwnerPanel" Spacing="5">
+            <TextBlock Name="OwnerLabel" FontWeight="SemiBold"/>
+            <ComboBox Name="Owner" SelectionChanged="Owner_Changed" AutomationProperties.LabeledBy="{Binding #OwnerLabel}"/>
+            <TextBlock Name="OwnerStatus" Classes="caption"/>
+          </StackPanel>
+          <Border Classes="graphiteCard" Padding="12"><TextBlock Name="Privacy" Classes="caption"/></Border>
+        </StackPanel>
+        <StackPanel Name="WorkPage" Spacing="9">
+          <ProgressBar Name="WorkProgress" Minimum="0"/>
+          <TextBlock Name="WorkStatus" Classes="caption"/>
+          <Button Name="Stop" Click="Stop_Click"/>
+        </StackPanel>
+        <StackPanel Name="GoalPage" Spacing="8">
+          <TabStrip Name="Goal">
+            <TabStrip.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate>
+            </TabStrip.ItemsPanel>
+            <TabStrip.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="260"/></DataTemplate>
+            </TabStrip.ItemTemplate>
+          </TabStrip>
+          <Border Name="FarmPanel" Classes="graphiteCard" HorizontalAlignment="Left" Padding="12" Margin="0,3,0,0" MaxWidth="420">
+            <StackPanel Spacing="6">
+              <views:FarmTargetEditor Name="FarmTargetEditor" HorizontalAlignment="Left"/>
+              <TextBlock Name="FarmHint" Classes="caption"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Name="TrainingPanel" Spacing="8" MaxWidth="520" HorizontalAlignment="Left">
+            <TextBlock Name="KeysLabel" FontWeight="SemiBold"/>
+            <ComboBox Name="Keys" SelectionChanged="Keys_Changed" AutomationProperties.LabeledBy="{Binding #KeysLabel}"/>
+            <TextBlock Name="MsdLabel" FontWeight="SemiBold"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <NumericUpDown Name="MinMsd" Minimum="0" Maximum="1000" Increment="0.5" FormatString="0.##"/>
+              <NumericUpDown Name="MaxMsd" Grid.Column="1" Minimum="0" Maximum="1000" Increment="0.5" FormatString="0.##"/>
+            </Grid>
+            <TextBlock Name="DurationLabel" FontWeight="SemiBold"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <NumericUpDown Name="MinTime" Minimum="0" Maximum="86400" FormatString="0"/>
+              <NumericUpDown Name="MaxTime" Grid.Column="1" Minimum="0" Maximum="86400" FormatString="0"/>
+            </Grid>
+            <TextBlock Name="NotesLabel" FontWeight="SemiBold"/>
+            <ComboBox Name="Notes" AutomationProperties.LabeledBy="{Binding #NotesLabel}"/>
+            <TextBlock Name="DirectionLabel" FontWeight="SemiBold"/>
+            <ComboBox Name="Direction" SelectionChanged="Direction_Changed" AutomationProperties.LabeledBy="{Binding #DirectionLabel}"/>
+            <ComboBox Name="Skill" AutomationProperties.LabeledBy="{Binding #DirectionLabel}"/>
+            <TextBox Name="Dan" AutomationProperties.LabeledBy="{Binding #DirectionLabel}" MaxLength="64"/>
+            <TextBlock Name="TrainingHint" Classes="caption"/>
+          </StackPanel>
+        </StackPanel>
+        <Border Name="ReadyPage" Classes="graphiteCard" Padding="14">
+          <TextBlock Name="Summary" TextWrapping="Wrap"/>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

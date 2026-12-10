@@ -17,6 +17,9 @@ jobs:
             rid: linux-x64
           - os: macos-15
             rid: osx-arm64
+          - os: macos-26
+            rid: osx-arm64
+            artifact_suffix: -macos-26
           - os: macos-15-intel
             rid: osx-x64
     runs-on: ${{ matrix.os }}
@@ -25,7 +28,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.419'
+          global-json-file: global.json
+          dotnet-version: '8.0.x'
           dotnet-quality: ga
       - name: Read canonical application version
         id: version
@@ -42,12 +46,9 @@ jobs:
         run: dotnet build ManiaMapAnalyzerOverlay.sln --configuration Release --no-restore --nologo
       - name: Run tests
         run: dotnet test ManiaMapAnalyzerOverlay.sln --configuration Release --no-build --nologo
-      - name: Test addon release selection in maintenance updater
-        shell: pwsh
-        run: ./tests/Packaging/addon-release-selection.test.ps1
       - name: Run widget runtime tests
         shell: pwsh
-        run: node --test (Get-ChildItem tests/Runtime -Filter '*.test.js').FullName
+        run: node --test (Get-ChildItem tests/Runtime -File | Where-Object { $_.Name -match '\.test\.m?js$' }).FullName
       - name: Run headless analyzer protocol fixtures
         run: node assets/analyzer-engines/mania-map-analyser/fixtures/test-harness.mjs
       - name: Check out the production MinaCalc version for MSD parity
@@ -68,6 +69,10 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: bash tests/Packaging/unix-packaging.test.sh
+      - name: Test macOS crash report selection and redaction
+        if: runner.os == 'macOS'
+        shell: pwsh
+        run: ./tests/Packaging/macos-package-diagnostics.test.ps1
       - name: Build application payload (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -113,11 +118,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Package-check-${{ matrix.rid }}
+          name: Package-check-${{ matrix.rid }}${{ matrix.artifact_suffix }}
           path: artifacts/package-check/${{ matrix.rid }}/*/logs/
           if-no-files-found: ignore
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: Mania-Map-Analyzer-Overlay-${{ steps.version.outputs.value }}-${{ matrix.rid }}
+          name: Mania-Map-Analyzer-Overlay-${{ steps.version.outputs.value }}-${{ matrix.rid }}${{ matrix.artifact_suffix }}
           path: artifacts/Mania-Map-Analyzer-Overlay-${{ steps.version.outputs.value }}-${{ matrix.rid }}.*

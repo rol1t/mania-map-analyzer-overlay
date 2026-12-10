@@ -1,5 +1,8 @@
 import { createDiagnostic, isRecord } from "./protocol.mjs";
 
+import { analyzeScrollVelocity } from "./scroll-velocity.mjs";
+import { detectVibro } from "./vibro.mjs";
+
 const SKILL_FIELDS = Object.freeze({
     Overall: "skills.overall",
     Stream: "skills.stream",
@@ -27,6 +30,8 @@ export function normalizePipelineResult(result, {
     companella = null,
     sevenKeySkills = null,
     performanceMsd = null,
+    rawText = null,
+    speedRate = 1,
 } = {}) {
     if (!isRecord(result)) {
         throw new TypeError("The analyzer pipeline returned a non-object result.");
@@ -77,6 +82,15 @@ export function normalizePipelineResult(result, {
 
     const sevenKeys = keys === 7;
     const values = selectEtternaValues(result);
+    const scroll = analyzeScrollVelocity(rawText, speedRate);
+    setOptionalMetric(metrics, "pattern.scroll.level", scroll?.level ?? null, "label");
+    setOptionalMetric(metrics, "pattern.scroll.changes", scroll?.changes ?? null, "count");
+    setOptionalMetric(metrics, "pattern.scroll.spread", scroll?.spread ?? null, "ratio");
+    const vibro = detectVibro(rawText, speedRate, parsedSummary.metadata,
+        result.vibro?.eligible ?? (firstFinite(rework.star, result.sunnyStar) > 5), values, keys);
+    setMetric(metrics, "pattern.vibro", vibro ? 1 : 0, "flag");
+    setOptionalMetric(metrics, "pattern.vibro.targetKps", vibro?.targetKps ?? null, "KPS");
+    setOptionalMetric(metrics, "pattern.vibro.laneKps", vibro?.laneKps ?? null, "KPS");
     const msdProvider = sevenKeys
         ? (sevenKeySkills ? "Prism 0.26" : null)
         : (Number.isFinite(values.Overall) ? "MinaCalc" : null);
@@ -211,7 +225,7 @@ function normalizeMetricValue(value) {
     return null;
 }
 
-function normalizeDifficultyTimeline(graph) {
+export function normalizeDifficultyTimeline(graph) {
     if (!isRecord(graph) || !Array.isArray(graph.times) || !Array.isArray(graph.values)) {
         return null;
     }

@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
+             x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.PracticeMapCard" x:CompileBindings="False">
+  <UserControl.Styles>
+    <Style Selector="Border.cardFrame"><Setter Property="Padding" Value="10,7"/></Style>
+    <Style Selector="views|PracticeMapCard.compact Border.cardFrame"><Setter Property="Padding" Value="6,3"/></Style>
+    <Style Selector="TextBlock.mapTitle"><Setter Property="FontSize" Value="15"/></Style>
+    <Style Selector="TextBlock.mapMetrics"><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="TextBlock.mapPp"><Setter Property="FontSize" Value="22"/></Style>
+    <Style Selector="TextBlock.mapAccuracy">
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="Button.openMap:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#10FFFFFF"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource GraphiteAccent}"/>
+    </Style>
+    <Style Selector="Button.openMap:pressed /template/ ContentPresenter"><Setter Property="Background" Value="#20FFFFFF"/></Style>
+    <Style Selector="Button.openMap"><Setter Property="IsVisible" Value="{Binding CanOpen}"/></Style>
+    <Style Selector="views|PracticeMapCard.compact Button.openMap"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="views|PracticeMapCard.compact TextBlock.mapTitle"><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="views|PracticeMapCard.compact TextBlock.mapMetrics"><Setter Property="FontSize" Value="12"/></Style>
+    <Style Selector="views|PracticeMapCard.compact TextBlock.mapPp"><Setter Property="FontSize" Value="17"/></Style>
+    <Style Selector="views|PracticeMapCard.compact TextBlock.mapAccuracy"><Setter Property="FontSize" Value="11"/></Style>
+    <Style Selector="views|PracticeMapCard.compact StackPanel.mapForecast"><Setter Property="MaxWidth" Value="115"/></Style>
+  </UserControl.Styles>
+  <Border Classes="graphiteCard cardFrame" ClipToBounds="True">
+    <Grid>
+      <Button Name="OpenButton" Classes="openMap" Click="Open_Click"
+              AutomationProperties.Name="{Binding OpenLabel}" ToolTip.Tip="{Binding Title}"
+              HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Transparent"
+              BorderThickness="1" BorderBrush="Transparent"/>
+      <views:HomeCardHeader MinHeight="{Binding CoverSize}">
+        <Border CornerRadius="5" ClipToBounds="True" Background="{DynamicResource GraphiteRaised}" IsHitTestVisible="False">
+          <views:PracticeCover Name="Thumbnail" Artwork="{Binding Artwork}" Stretch="UniformToFill"/>
+        </Border>
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+          <StackPanel Spacing="1" IsHitTestVisible="False">
+            <TextBlock Name="SongTitle" Classes="mapTitle" Text="{Binding Song}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource GraphiteInk}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Difficulty}" IsVisible="{Binding Difficulty, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       FontSize="12" Foreground="{DynamicResource GraphiteMuted}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Name="Metrics" Classes="mapMetrics" Text="{Binding Metrics}"
+                       IsVisible="{Binding Metrics, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,2,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Classes="mapForecast" HorizontalAlignment="Right" IsHitTestVisible="False"
+                      IsVisible="{Binding Pp, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Name="PpValue" Classes="mapPp" Text="{Binding Pp}" FontWeight="SemiBold" HorizontalAlignment="Right"
+                       Foreground="{DynamicResource GraphiteAccent}"/>
+            <TextBlock Name="TargetAccuracy" Classes="mapAccuracy" Text="{Binding Accuracy}"
+                       HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap"/>
+          </StackPanel>
+          <ItemsControl Name="Chips" Classes="mapChips" Grid.Row="1" Grid.ColumnSpan="2" Tapped="ChipList_Tapped"
+                        Margin="0,4,23,0" ItemsSource="{Binding Chips}"/>
+        </Grid>
+      </views:HomeCardHeader>
+      <Button x:Name="CardDetailsButton" ZIndex="1" Content="⋯" FontSize="17" Padding="3,0" MinWidth="23" MinHeight="20"
+              HorizontalAlignment="Right" VerticalAlignment="Bottom" HorizontalContentAlignment="Center"
+              Background="Transparent" BorderThickness="0" Foreground="{DynamicResource GraphiteMuted}"
+              ToolTip.Tip="{Binding DetailsLabel}" AutomationProperties.Name="{Binding DetailsLabel}">
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedRight">
+            <StackPanel MaxWidth="330" Spacing="6" DataContext="{Binding #CardDetailsButton.DataContext}">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding Context}" FontSize="12" Foreground="{DynamicResource GraphiteMuted}"/>
+              <ItemsControl ItemsSource="{Binding Details}">
+                <ItemsControl.ItemTemplate><DataTemplate>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18" Margin="0,3">
+                    <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource GraphiteMuted}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" HorizontalAlignment="Right" TextWrapping="Wrap"/>
+                  </Grid>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </Grid>
+  </Border>
+</UserControl>

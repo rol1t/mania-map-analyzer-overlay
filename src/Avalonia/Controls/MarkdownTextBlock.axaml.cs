@@ -75,7 +75,7 @@ public partial class MarkdownTextBlock : UserControl
                 case SegmentType.Code:
                     var codeBorder = new Border
                     {
-                        Background = new SolidColorBrush(Color.Parse("#242836")),
+                        Background = (IBrush)this.FindResource("GraphiteRaised")!,
                         CornerRadius = new CornerRadius(3),
                         Padding = new Thickness(4, 1, 4, 1),
                         Margin = new Thickness(2, 0, 2, 0),

@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views" x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.HomeSettingsDialog"
+        Width="420" Height="540" MinWidth="340" MinHeight="330" ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Icon="/Assets/app-icon.png" WindowDecorations="BorderOnly" CanMinimize="False">
+  <DockPanel>
+    <views:WindowCaption DockPanel.Dock="Top"/>
+    <Grid DockPanel.Dock="Bottom" Margin="18,8,18,14" ColumnDefinitions="*,Auto"><Button Name="Reset" Click="Reset_Click"/><Button Grid.Column="1" Name="Done" Click="Done_Click"/></Grid>
+    <ScrollViewer><StackPanel Margin="18,10" Spacing="6">
+      <TextBlock Name="PresetLabel" FontWeight="SemiBold"/>
+      <ComboBox Name="Presets" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #PresetLabel}" SelectionChanged="Preset_Changed"/>
+      <TextBlock Name="BlockLabel" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <WrapPanel ItemSpacing="9"><CheckBox Name="Map"/><CheckBox Name="Replay"/><CheckBox Name="Profile"/></WrapPanel>
+      <TextBlock Name="ShelfLabel" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <WrapPanel ItemSpacing="9"><CheckBox Name="Warm"/><CheckBox Name="Farm"/><CheckBox Name="Pass"/></WrapPanel>
+      <Grid ColumnDefinitions="*,Auto"><TextBlock Name="CountLabel" VerticalAlignment="Center"/><ComboBox Grid.Column="1" Name="Count" AutomationProperties.LabeledBy="{Binding #CountLabel}"/></Grid>
+      <CheckBox Name="First"/>
+      <TextBlock Name="AccentLabel" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <ComboBox Name="Accent" HorizontalAlignment="Stretch" AutomationProperties.LabeledBy="{Binding #AccentLabel}"/>
+    </StackPanel></ScrollViewer>
+  </DockPanel>
+</Window>

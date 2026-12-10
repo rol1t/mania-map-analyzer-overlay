@@ -1,8 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.CustomWidgetSkinDialog"
+        Icon="/Assets/app-icon.png" WindowDecorations="BorderOnly" CanMinimize="False" x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.CustomWidgetSkinDialog"
         Width="820" Height="680" MinWidth="460" MinHeight="380"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <DockPanel>
+    <views:WindowCaption DockPanel.Dock="Top"/>
   <Grid x:Name="Form" Margin="22" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
     <StackPanel Spacing="5">
       <TextBlock x:Name="NameLabel" FontWeight="SemiBold" />
@@ -35,7 +38,7 @@
             <Button Grid.Column="1" x:Name="DeleteSkinButton" Click="DeleteSkin_Click" IsEnabled="False" />
           </Grid>
           <TextBlock Grid.Row="1" x:Name="PreviewHelp" TextWrapping="Wrap" />
-          <Border Grid.Row="2" x:Name="PreviewHost" Background="#0E1016" />
+          <Border Grid.Row="2" x:Name="PreviewHost" Background="{DynamicResource GraphiteCanvas}" />
         </Grid>
       </TabItem>
     </TabControl>
@@ -44,7 +47,8 @@
       <Button x:Name="CopyPromptButton" Click="CopyPrompt_Click" />
       <Button x:Name="LoadCssButton" Click="LoadCss_Click" />
       <Button x:Name="CancelButton" IsCancel="True" Click="Cancel_Click" />
-      <Button x:Name="CreateButton" IsEnabled="False" Click="Create_Click" />
+      <Button Classes="accent" x:Name="CreateButton" IsEnabled="False" Click="Create_Click" />
     </WrapPanel>
   </Grid>
+  </DockPanel>
 </Window>

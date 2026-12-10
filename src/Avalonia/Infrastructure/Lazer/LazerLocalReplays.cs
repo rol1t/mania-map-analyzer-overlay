@@ -43,14 +43,33 @@ internal sealed class LazerLocalReplays : IDisposable
         }
     }
 
-    internal static LazerLocalReplays Open()
+    internal static string DefaultStorage()
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var dataDirectory = OperatingSystem.IsWindows() ? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) :
             OperatingSystem.IsMacOS() ? Path.Combine(home, "Library", "Application Support") :
             Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } xdg ? xdg : Path.Combine(home, ".local", "share");
-        return new(Path.Combine(dataDirectory, "osu"));
+        var storage = Path.Combine(dataDirectory, "osu");
+        if (OperatingSystem.IsMacOS() && !Directory.Exists(storage))
+        {
+            var oldStorage = Path.Combine(home, ".local", "share", "osu");
+            if (Directory.Exists(oldStorage))
+            {
+                return oldStorage;
+            }
+        }
+        if (OperatingSystem.IsLinux() && !Directory.Exists(storage))
+        {
+            var flatpak = Path.Combine(home, ".var", "app", "sh.ppy.osu", "data", "osu");
+            if (Directory.Exists(flatpak))
+            {
+                return flatpak;
+            }
+        }
+        return storage;
     }
+
+    internal static LazerLocalReplays Open() => new(DefaultStorage());
 
     internal static string ResolveFilesDirectory(string defaultStorage)
     {

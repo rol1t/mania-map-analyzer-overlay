@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -42,7 +43,7 @@ public partial class CustomWidgetSkinDialog : Window
         AutomationProperties.SetName(NameBox, NameLabel.Text);
         TemplateTab.Header = UiText.Get("custom_skin.template");
         DesignBriefLabel.Text = UiText.Get("custom_skin.brief_label");
-        DesignBriefBox.Watermark = UiText.Get("custom_skin.brief_hint");
+        DesignBriefBox.PlaceholderText = UiText.Get("custom_skin.brief_hint");
         AutomationProperties.SetName(DesignBriefBox, DesignBriefLabel.Text);
         AutomationProperties.SetName(PromptBox, UiText.Get("custom_skin.template"));
         PromptBox.Text = template.BuildPrompt(DesignBriefBox.Text);
@@ -198,7 +199,7 @@ public partial class CustomWidgetSkinDialog : Window
     private void ShowFeedback(string key, bool isError = true)
     {
         Feedback.Text = UiText.Get(key);
-        Feedback.Foreground = isError ? Brushes.LightCoral : Brushes.LightGreen;
+        Feedback.Foreground = isError ? Brush.Parse("#E8A5AA") : Brush.Parse("#A4C7AF");
         Feedback.IsVisible = true;
     }
 

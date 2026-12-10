@@ -82,7 +82,7 @@ case "$runtime_identifier:$(uname -s)" in
     *) die "Build on the target operating system so the published launcher can be verified." ;;
 esac
 dotnet_command="$(command -v dotnet || true)"
-[[ -n "$dotnet_command" ]] || die ".NET 8 SDK was not found. Install it from https://dotnet.microsoft.com/download/dotnet/8.0"
+[[ -n "$dotnet_command" ]] || die ".NET 10 SDK was not found. Install the version in global.json from https://dotnet.microsoft.com/download/dotnet/10.0"
 
 mkdir -p -- "$(dirname "$output_path")"
 stage="$(mktemp -d "$(dirname "$output_path")/.payload.XXXXXX")"
@@ -135,4 +135,4 @@ for built in "$stage"/*; do
 done
 
 printf 'Mania Map Analyzer Overlay %s built at: %s\n' "$version" "$output_path"
-printf 'Launch the application executable; component setup runs inside the GUI.\n'
+printf 'Launch the executable to open the osu!mania dashboard.\n'

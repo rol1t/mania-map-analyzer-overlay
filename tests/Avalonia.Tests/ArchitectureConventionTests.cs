@@ -62,17 +62,12 @@ public sealed class ArchitectureConventionTests
     }
 
     [Fact]
-    public void TosuTransportAndTemporaryBrowserRuntimeStayAtAdapterBoundary()
+    public void PackagedWidgetHasNoLegacyDataConnection()
     {
-        string adapter = ReadRepositoryFile(
-            Path.Combine("assets", "analyzers", "mania-map-analyser", "adapter.js"));
-        string pauseCoachRuntime = ReadRepositoryFile(
-            Path.Combine("assets", "overlay", "runtime", "pause-coach.js"));
-
-        Assert.Contains("fetch(", adapter, StringComparison.Ordinal);
-        Assert.Contains("new WebSocket", adapter, StringComparison.Ordinal);
-        Assert.Contains("__createRealtimePauseCoachRuntime", adapter, StringComparison.Ordinal);
-        Assert.Contains("function create(options)", pauseCoachRuntime, StringComparison.Ordinal);
+        var scripts = new Services.OverlayPresentationService().Build(new Models.LauncherSettings(), overlayMode: true);
+        Assert.DoesNotContain("new WebSocket", scripts.ObserverScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("/files/beatmap/", scripts.ObserverScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("api.mania-tracker.com", scripts.ObserverScript, StringComparison.Ordinal);
     }
 
     private static string ReadRepositoryFile(params string[] relativePath)

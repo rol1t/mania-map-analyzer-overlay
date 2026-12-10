@@ -1,0 +1,218 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
+        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.LocalProgressView">
+  <UserControl.Styles>
+    <Style Selector="Border.metricDivider">
+      <Setter Property="BorderBrush" Value="{DynamicResource GraphiteLine}"/>
+      <Setter Property="BorderThickness" Value="1,0,0,0"/>
+      <Setter Property="Padding" Value="15,0"/>
+    </Style>
+    <Style Selector="TextBlock.metricLabel">
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/>
+      <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.value"><Setter Property="FontSize" Value="23"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.hint"><Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TabStrip.chips TabStripItem">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Padding" Value="13,6"/>
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/>
+      <Setter Property="Background" Value="{DynamicResource GraphiteCard}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}" CornerRadius="5"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabStrip#Category TabStripItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource GraphiteRaised}"/>
+    </Style>
+    <Style Selector="TabStrip#Category TabStripItem:selected">
+      <Setter Property="Background" Value="{DynamicResource GraphiteAccent}"/>
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteCanvas}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TabStrip#FarmRate TabStripItem">
+      <Setter Property="Foreground" Value="{DynamicResource GraphiteInk}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="2"/>
+      <Setter Property="Padding" Value="10,3"/><Setter Property="MinWidth" Value="42"/>
+    </Style>
+    <Style Selector="TabStrip#FarmRate TabStripItem:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource GraphiteMuted}"/>
+    </Style>
+    <Style Selector="TabStrip#FarmRate TabStripItem:selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource GraphiteAccent}"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="ToggleButton.skillRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="5,3"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
+            <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch"
+                              Foreground="{DynamicResource GraphiteInk}"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ToggleButton.skillRow:checked"><Setter Property="Background" Value="Transparent"/></Style>
+    <Style Selector="ToggleButton.skillRow:pointerover"><Setter Property="Background" Value="{DynamicResource GraphiteRaised}"/></Style>
+    <Style Selector="ToggleButton.skillRow:not(:checked) ProgressBar"><Setter Property="Opacity" Value="0.3"/></Style>
+    <Style Selector="ToggleButton.skillRow:checked Ellipse.seriesIndicator"><Setter Property="Fill" Value="{Binding Color}"/></Style>
+  </UserControl.Styles>
+  <Grid Margin="18" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="TitleLabel" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" x:Name="Refresh" Click="Refresh_Click"/>
+    </Grid>
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+      <ComboBox x:Name="Player" MinWidth="160" SelectionChanged="Player_Changed"/>
+      <ComboBox x:Name="Keys" MinWidth="85" SelectionChanged="Keys_Changed"/>
+    </StackPanel>
+    <StackPanel Grid.Row="2" Spacing="6">
+      <Border x:Name="Metrics" Classes="graphiteCard" Padding="0,10">
+        <Grid ColumnDefinitions="1.12*,*,*">
+          <StackPanel Margin="15,0">
+            <TextBlock x:Name="MsdLabel" Classes="metricLabel"/>
+            <TextBlock x:Name="PersonalMsd" Classes="value" FontSize="32" Foreground="{DynamicResource GraphiteAccent}"/>
+          </StackPanel>
+          <Border Grid.Column="1" Classes="metricDivider">
+            <StackPanel><TextBlock Text="RC DAN" Classes="metricLabel"/><TextBlock x:Name="Rc" Classes="value" TextWrapping="Wrap"/></StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="metricDivider">
+            <StackPanel><TextBlock Text="LN DAN" Classes="metricLabel"/><TextBlock x:Name="Ln" Classes="value" TextWrapping="Wrap"/></StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+      <TextBlock x:Name="Summary" Classes="hint"/>
+    </StackPanel>
+    <TabControl x:Name="Tabs" Grid.Row="3" SelectionChanged="InnerTab_Changed">
+      <TabItem x:Name="RatingTab">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,10" Spacing="14" MaxWidth="1090">
+            <Border Classes="graphiteCard" Padding="12">
+              <Grid x:Name="RatingLayout" ColumnDefinitions="2*,5*" RowDefinitions="Auto,Auto" ColumnSpacing="16" SizeChanged="RatingLayout_SizeChanged">
+                <StackPanel x:Name="SkillPane" Spacing="5">
+                  <TextBlock x:Name="CurrentSkillsHeading" FontWeight="SemiBold" FontSize="16"/>
+                  <ItemsControl x:Name="SkillValues">
+                    <ItemsControl.ItemTemplate><DataTemplate>
+                      <ToggleButton Classes="skillRow" Click="SkillRow_Click" IsChecked="{Binding Shown, Mode=OneWay}"
+                                    AutomationProperties.Name="{Binding AccessibleLabel}">
+                        <Grid ColumnDefinitions="8,Auto,*,40" ColumnSpacing="5">
+                          <Ellipse Classes="seriesIndicator" Width="7" Height="7" Stroke="{Binding Color}" StrokeThickness="1.5"/>
+                          <TextBlock Grid.Column="1" MinWidth="78" Text="{Binding Label}" VerticalAlignment="Center"/>
+                          <ProgressBar Grid.Column="2" MinWidth="0" HorizontalAlignment="Stretch" ClipToBounds="True" Minimum="0" Maximum="{Binding Maximum}" Value="{Binding Value}" Height="7"
+                                       Foreground="{Binding Color}" Background="{DynamicResource GraphiteRaised}" VerticalAlignment="Center"/>
+                          <TextBlock Grid.Column="3" Text="{Binding DisplayValue}" HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                        </Grid>
+                      </ToggleButton>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel x:Name="HistoryPane" Grid.Column="1" Spacing="7">
+                  <TextBlock x:Name="ChartLegend" Classes="hint"/>
+                  <views:RatingHistoryChart x:Name="Trend" Height="192"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+            <Border Classes="graphiteCard" Padding="12" MaxWidth="570" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                  <TextBlock x:Name="ActivityCaption" Classes="hint" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" x:Name="PreviousWeek" Content="‹" Click="ChangeWeek_Click"/>
+                  <Button Grid.Column="2" x:Name="NextWeek" Content="›" Click="ChangeWeek_Click"/>
+                </Grid>
+                <ItemsControl x:Name="ActivityBars">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate>
+                    <Grid Margin="2,0" Background="Transparent" ToolTip.Tip="{Binding Label}" RowDefinitions="Auto,36,Auto">
+                      <TextBlock Text="{Binding Count}" FontSize="12" HorizontalAlignment="Center"/>
+                      <Border Grid.Row="1" Background="{DynamicResource GraphiteAccent}" CornerRadius="2" VerticalAlignment="Bottom" Height="{Binding Height}"/>
+                      <TextBlock Grid.Row="2" Classes="hint" HorizontalAlignment="Center" Text="{Binding Tick}"/>
+                    </Grid>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="PracticeTab">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="5" Margin="0,6,0,0">
+          <StackPanel Spacing="5">
+            <TabStrip x:Name="Category" Classes="chips" SelectedIndex="0" SelectionChanged="Filter_Changed">
+              <TabStrip.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="3" LineSpacing="3"/></ItemsPanelTemplate></TabStrip.ItemsPanel>
+              <TabStripItem x:Name="StretchMode"/><TabStripItem x:Name="ClearMode"/>
+              <TabStripItem x:Name="FarmMode"/><TabStripItem x:Name="WarmupMode"/>
+            </TabStrip>
+            <WrapPanel>
+              <ComboBox x:Name="CatalogKeys" IsVisible="False" MinWidth="65" Margin="0,0,6,0" SelectionChanged="Filter_Changed"/>
+              <TabStrip x:Name="FarmRate" Classes="chips" IsVisible="False" SelectedIndex="0" VerticalAlignment="Center" SelectionChanged="Filter_Changed">
+                <TabStrip.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="3" LineSpacing="3"/></ItemsPanelTemplate></TabStrip.ItemsPanel>
+                <TabStripItem x:Name="AllRatesOption"/>
+                <TabStripItem x:Name="NormalRateOption"><TabStripItem.Tag><x:Double>1</x:Double></TabStripItem.Tag></TabStripItem>
+                <TabStripItem x:Name="HalfTimeOption"><TabStripItem.Tag><x:Double>0.75</x:Double></TabStripItem.Tag></TabStripItem>
+                <TabStripItem x:Name="DoubleTimeOption"><TabStripItem.Tag><x:Double>1.5</x:Double></TabStripItem.Tag></TabStripItem>
+              </TabStrip>
+              <CheckBox x:Name="OnlyClearable" Margin="8,0" Click="Filter_Click"/>
+              <CheckBox x:Name="WithoutSv" Margin="4,0" Click="Filter_Click"/>
+            </WrapPanel>
+          </StackPanel>
+          <WrapPanel x:Name="FarmControls" Grid.Row="1" ItemSpacing="16" LineSpacing="5" Margin="0,4,0,0" IsVisible="False">
+            <views:FarmTargetEditor x:Name="FarmTargets"/>
+            <TextBlock x:Name="BestFarmScore" VerticalAlignment="Center" FontWeight="SemiBold"
+                       Foreground="{DynamicResource GraphiteAccent}" IsVisible="False"/>
+          </WrapPanel>
+          <TextBlock Grid.Row="2" x:Name="PracticeHint" Classes="hint"/>
+          <DockPanel Grid.Row="3"><Button DockPanel.Dock="Right" x:Name="PracticeButton" Click="Practice_Click"/>
+            <TextBlock x:Name="PracticeStatus" Classes="hint" VerticalAlignment="Center" Margin="0,0,8,0"/></DockPanel>
+          <ScrollViewer Grid.Row="4" HorizontalScrollBarVisibility="Disabled"><ItemsControl x:Name="Suggestions">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><views:PracticeCardPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate>
+              <views:PracticeMapCard Margin="0,3,6,3" OpenRequested="OpenMap_Click"/>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl></ScrollViewer>
+        </Grid>
+      </TabItem>
+      <TabItem x:Name="DailyTab">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" Margin="0,10,0,0" MinHeight="230">
+            <WrapPanel>
+              <ComboBox x:Name="DailyMetricPicker" SelectedIndex="0" MinWidth="110" Margin="0,0,16,4" SelectionChanged="DailyMetric_Changed">
+                <ComboBoxItem Content="MSD"/><ComboBoxItem x:Name="DailyAttemptsOption"/><ComboBoxItem x:Name="DailyAccuracyOption"/>
+              </ComboBox>
+              <StackPanel x:Name="DailyLegend" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Border Background="#E3ACC6" Width="16" Height="3" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="DailyPrimaryLabel" Classes="hint"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                    <Border Background="#A2C6B5" Width="6" Height="2"/><Border Background="#A2C6B5" Width="6" Height="2"/>
+                  </StackPanel>
+                  <TextBlock x:Name="DailySecondaryLabel" Classes="hint"/>
+                </StackPanel>
+              </StackPanel>
+            </WrapPanel>
+            <views:DailyProgressChart x:Name="DailyPlot" Grid.Row="1" Focusable="True" MinHeight="145"/>
+            <WrapPanel Grid.Row="2" Margin="0,2,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,0,14,2">
+                <Button x:Name="PreviousDay" Content="‹" Padding="8,2" Click="PreviousDay_Click"/>
+                <TextBlock x:Name="DailyDate" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                <Button x:Name="NextDay" Content="›" Padding="8,2" Click="NextDay_Click"/>
+              </StackPanel>
+              <TextBlock x:Name="DailyDetails" Classes="hint" VerticalAlignment="Center"/>
+            </WrapPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="ChartsTab"><views:ChartHistoryView x:Name="HistoryBrowser"/>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

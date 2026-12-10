@@ -1,0 +1,707 @@
+/* Paper Editorial • a warm chart sheet with ink-green and rust accents. */
+html.overlay-layout-custom {
+    --paper: #f3eddf;
+    --paper-light: #fffaf0;
+    --paper-muted: #e8dfce;
+    --ink: #25372f;
+    --ink-soft: #63736a;
+    --rule: #c6bca9;
+    --evergreen: #527267;
+    --evergreen-light: #799488;
+    --rust: #b45e43;
+    --brass: #a27c3d;
+    --plot-bg: #ece4d4;
+    --serif: Georgia, "Times New Roman", serif;
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    color-scheme: light;
+}
+
+html.overlay-layout-custom body,
+html.overlay-layout-custom .dashboard {
+    background: transparent !important;
+    color: var(--ink) !important;
+}
+
+html.overlay-layout-custom .main-card[data-overlay-host-root] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: 31px 24px 100px minmax(191px, 1fr) 96px 64px !important;
+    grid-auto-rows: 0 !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+    height: 588px !important;
+    min-height: 588px !important;
+    max-height: 588px !important;
+    margin: 0 !important;
+    padding: 14px 17px 24px !important;
+    overflow: hidden !important;
+    background-color: var(--paper) !important;
+    background-image: linear-gradient(var(--paper), var(--paper)) !important;
+    color: var(--ink) !important;
+    border: 1px solid #a69c87 !important;
+    border-top: 4px solid var(--ink) !important;
+    border-bottom: 4px solid var(--ink) !important;
+    border-radius: 2px !important;
+    box-shadow: 2px 3px 0 rgba(37, 55, 47, .11) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    scrollbar-width: none;
+}
+
+html.overlay-layout-custom .main-card[data-overlay-host-root]::before,
+html.overlay-layout-custom .main-card[data-overlay-host-root]::after,
+html.overlay-layout-custom .overlay-comp-cover-layer {
+    display: none !important;
+    content: none !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    z-index: 1 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 0 5px !important;
+    overflow: hidden !important;
+    border-bottom: 1px solid var(--ink) !important;
+    align-items: center !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row .title-icon {
+    display: none !important;
+}
+
+html.overlay-layout-custom .main-card > .status-row .status {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: clamp(15px, 1.65vw, 21px) !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
+    letter-spacing: -.025em !important;
+    text-overflow: ellipsis !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta {
+    display: contents !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > .overlay-comp-map {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 2 !important;
+    z-index: 1 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta .overlay-comp-muted {
+    color: #817766 !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+    z-index: 1 !important;
+    display: grid !important;
+    grid-template-columns: minmax(130px, 1.45fr) minmax(58px, .65fr) minmax(76px, .9fr) minmax(76px, .9fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    gap: 7px !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-item {
+    position: relative !important;
+    display: flex !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    padding: 6px 9px !important;
+    background: var(--paper-light) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    color: var(--ink) !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-item::after {
+    display: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-rating {
+    background: #e2ebe1 !important;
+    border-color: var(--evergreen) !important;
+    border-top: 2px solid var(--evergreen) !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-overall {
+    display: flex !important;
+    align-items: baseline !important;
+    gap: 5px !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-overall {
+    flex: 0 0 auto !important;
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: clamp(24px, 3.4vw, 38px) !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1 !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-overall-label {
+    min-width: 0 !important;
+    color: var(--evergreen) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.1 !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-msd {
+    display: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-overall-method {
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 9px !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-label,
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-note {
+    position: relative !important;
+    z-index: 1 !important;
+    display: flex !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    gap: 3px !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
+    text-overflow: ellipsis !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-icon {
+    color: var(--brass) !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-star,
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-bpm,
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-dan .overlay-comp-summary-value {
+    position: relative !important;
+    z-index: 1 !important;
+    display: block !important;
+    overflow: hidden !important;
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: clamp(16px, 1.9vw, 22px) !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1.1 !important;
+    text-overflow: ellipsis !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-rc-dan-card {
+    border-top: 2px solid var(--rust) !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-ln-dan-card {
+    border-top: 2px solid var(--evergreen) !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-dan-chip {
+    flex: 0 0 auto !important;
+    padding: 1px 4px !important;
+    color: var(--rust) !important;
+    background: transparent !important;
+    border: 1px solid var(--rust) !important;
+    border-radius: 2px !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary #overlay-summary-ln-dan-card .overlay-comp-summary-dan-chip {
+    color: var(--evergreen) !important;
+    border-color: var(--evergreen) !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-badge] {
+    display: flex !important;
+    gap: 5px !important;
+    font-size: clamp(12px, 1.6vw, 18px) !important;
+    white-space: normal !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-badge]::before {
+    flex-basis: 27px !important;
+    width: 27px !important;
+    height: 27px !important;
+    color: var(--brass) !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-dan .overlay-comp-summary-value[data-dan-tier]:not([data-dan-tier=''])::after {
+    color: var(--rust) !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 4 !important;
+    z-index: 1 !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: repeat(8, minmax(17px, 1fr)) !important;
+    gap: 2px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 8px 10px !important;
+    overflow: hidden !important;
+    background: var(--paper-light) !important;
+    border: 1px solid var(--rule) !important;
+    border-left: 4px solid var(--evergreen) !important;
+    border-radius: 2px !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart[hidden] {
+    display: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart > .overlay-comp-column {
+    display: grid !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    grid-template-columns: minmax(80px, 1fr) minmax(55px, 6fr) minmax(34px, auto) !important;
+    gap: 10px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    align-content: stretch !important;
+    align-items: center !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-label {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.1 !important;
+    text-align: left !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    text-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-barbox {
+    position: static !important;
+    display: block !important;
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    min-height: 6px !important;
+    width: 100% !important;
+    height: 7px !important;
+    max-height: 7px !important;
+    overflow: visible !important;
+    background: var(--paper-muted) !important;
+    border: 0 !important;
+    border-bottom: 1px solid #c5bba8 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-barbox > .overlay-comp-bar {
+    position: static !important;
+    display: block !important;
+    width: var(--overlay-value, 0%) !important;
+    height: 100% !important;
+    min-height: 6px !important;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--overlay-color, var(--evergreen)) 75%, var(--paper-light)), var(--overlay-color, var(--evergreen))) !important;
+    border: 0 !important;
+    border-radius: 0 2px 2px 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-number,
+html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-number.overlay-comp-number-outside {
+    position: absolute !important;
+    top: 50% !important;
+    right: 0 !important;
+    bottom: auto !important;
+    left: auto !important;
+    z-index: 2 !important;
+    display: block !important;
+    min-width: 0 !important;
+    max-width: 36px !important;
+    padding: 0 !important;
+    color: var(--ink) !important;
+    background: transparent !important;
+    border: 0 !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1 !important;
+    text-align: right !important;
+    text-overflow: clip !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+    transform: translateY(-50%) !important;
+}
+
+html.overlay-layout-custom #overlay-comp-chart:empty::after {
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 11px !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-difficulty-timeline {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 5 !important;
+    z-index: 2 !important;
+    display: grid !important;
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+    gap: 4px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    padding: 6px 9px !important;
+    overflow: hidden !important;
+    background: var(--plot-bg) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 2px !important;
+}
+
+html.overlay-layout-custom .main-card > #overlay-difficulty-timeline[hidden] {
+    display: none !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-header,
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-footer {
+    display: flex !important;
+    min-width: 0 !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 8px !important;
+    line-height: 1.15 !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-title {
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-legend {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    gap: 6px !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-current {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-align: right !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-plot {
+    position: relative !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline svg {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    overflow: hidden !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-area {
+    fill: color-mix(in srgb, var(--evergreen) 17%, transparent) !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-line {
+    fill: none !important;
+    stroke: var(--evergreen) !important;
+    stroke-width: 3 !important;
+    vector-effect: non-scaling-stroke !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-ln-area {
+    fill: color-mix(in srgb, var(--rust) 16%, transparent) !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-ln-line {
+    fill: none !important;
+    stroke: var(--rust) !important;
+    stroke-width: 2 !important;
+    vector-effect: non-scaling-stroke !important;
+}
+
+html.overlay-layout-custom #overlay-difficulty-timeline .overlay-difficulty-timeline-cursor {
+    stroke: var(--brass) !important;
+    stroke-width: 1.5 !important;
+    vector-effect: non-scaling-stroke !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result:not([hidden]) {
+    position: relative !important;
+    grid-column: 1 !important;
+    grid-row: 6 !important;
+    z-index: 2 !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) !important;
+    grid-template-rows: 1fr !important;
+    gap: 9px !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 6px 9px !important;
+    overflow: hidden !important;
+    color: var(--ink) !important;
+    background: #ece6d9 !important;
+    border: 1px solid var(--evergreen) !important;
+    border-left: 4px solid var(--rust) !important;
+    border-radius: 2px !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result .overlay-play-result-head,
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result .overlay-play-result-rating {
+    display: flex !important;
+    min-width: 0 !important;
+    align-items: baseline !important;
+    flex-wrap: wrap !important;
+    gap: 2px 6px !important;
+    overflow: hidden !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result .overlay-play-result-label {
+    color: var(--evergreen) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-result-value {
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: clamp(17px, 2vw, 22px) !important;
+    font-variant-numeric: tabular-nums !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-result-details {
+    min-width: 0 !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 8px !important;
+    line-height: 1.15 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-dan:not([hidden]) {
+    display: flex !important;
+    min-width: 0 !important;
+    align-items: baseline !important;
+    gap: 4px !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-dan-value {
+    overflow: hidden !important;
+    color: var(--rust) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-accuracy:not([hidden]) {
+    display: grid !important;
+    grid-template-rows: auto minmax(16px, 1fr) auto !important;
+    gap: 2px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 8px !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy .overlay-play-accuracy-plot {
+    min-width: 0 !important;
+    min-height: 0 !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy .overlay-play-accuracy-grid {
+    stroke: #cfc5b3 !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy .overlay-play-accuracy-area {
+    fill: color-mix(in srgb, var(--evergreen) 18%, transparent) !important;
+}
+
+html.overlay-layout-custom #overlay-play-accuracy .overlay-play-accuracy-line {
+    stroke: var(--evergreen) !important;
+    stroke-width: 2 !important;
+    vector-effect: non-scaling-stroke !important;
+}
+
+html.overlay-layout-custom .main-card > .overlay-host-details,
+html.overlay-layout-custom .main-card > .mode-tag-group,
+html.overlay-layout-custom .main-card > .pause-count {
+    position: relative !important;
+    z-index: 1 !important;
+    grid-column: 1 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    color: var(--ink-soft) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+}
+
+html.overlay-layout-custom .main-card[data-overlay-host-root][aria-busy="true"] {
+    background: var(--paper) !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-comp-chart:not([hidden]),
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-difficulty-timeline:not([hidden]) {
+    visibility: visible !important;
+    background: var(--paper-muted) !important;
+    border: 1px solid var(--rule) !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-comp-chart::before,
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-difficulty-timeline::before {
+    position: absolute !important;
+    inset: 14px 15px !important;
+    z-index: 1 !important;
+    border-radius: 0 !important;
+    background: repeating-linear-gradient(110deg, #dbd2c0 0, #dbd2c0 11px, #e6dece 11px, #e6dece 22px) !important;
+    content: "" !important;
+    pointer-events: none !important;
+}
+
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-comp-chart > *,
+html.overlay-layout-custom.overlay-map-loading .main-card > #overlay-difficulty-timeline > * {
+    visibility: hidden !important;
+}
+
+@media (max-width: 560px) {
+    html.overlay-layout-custom .main-card[data-overlay-host-root] {
+        grid-template-rows: 31px 24px 102px minmax(188px, 1fr) 92px 67px !important;
+        gap: 5px !important;
+        padding: 12px 12px 22px !important;
+    }
+
+    html.overlay-layout-custom .main-card > .overlay-comp-summary {
+        grid-template-columns: minmax(112px, 1.5fr) minmax(49px, .65fr) minmax(67px, .88fr) minmax(67px, .88fr) !important;
+        gap: 4px !important;
+    }
+
+    html.overlay-layout-custom .main-card > .overlay-comp-summary .overlay-comp-summary-item {
+        padding: 5px 6px !important;
+    }
+
+    html.overlay-layout-custom .main-card > #overlay-comp-chart {
+        grid-template-rows: repeat(8, minmax(15px, 1fr)) !important;
+        grid-auto-rows: minmax(15px, 1fr) !important;
+        gap: 1px !important;
+        padding: 6px 7px !important;
+    }
+
+    html.overlay-layout-custom .main-card > #overlay-comp-chart > .overlay-comp-column {
+        grid-template-columns: minmax(63px, 1.2fr) minmax(38px, 5fr) minmax(33px, auto) !important;
+        gap: 5px !important;
+    }
+
+    html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-number,
+    html.overlay-layout-custom .main-card > #overlay-comp-chart .overlay-comp-number.overlay-comp-number-outside {
+        right: 0 !important;
+        max-width: 33px !important;
+    }
+
+    html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result:not([hidden]) {
+        grid-template-columns: minmax(0, 1.2fr) minmax(88px, .9fr) !important;
+        gap: 5px !important;
+        padding: 5px 7px !important;
+    }
+
+    html.overlay-layout-custom .main-card > .overlay-comp-meta > #overlay-play-result #overlay-play-accuracy .overlay-play-accuracy-times {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.overlay-layout-custom *,
+    html.overlay-layout-custom *::before,
+    html.overlay-layout-custom *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+    }
+}

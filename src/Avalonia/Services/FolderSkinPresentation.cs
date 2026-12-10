@@ -32,7 +32,7 @@ internal sealed class FolderSkinPresentation(OverlayPresentationService presenta
 
     // Called under the presentation gate on the UI thread. Closing the window can interrupt startup.
     internal async Task<PresentationScripts?> BuildAsync(LauncherSettings settings, bool overlayMode, long layoutId,
-        Size? limit, bool useManiaTracker, CancellationToken cancellationToken)
+        Size? limit, CancellationToken cancellationToken)
     {
         var selected = library.Find(settings.OverlayPresetId ?? string.Empty) ??
             BuiltInSkinFolders.ForLayout(BuiltInSkinFolders.ResolveId(settings), BuiltInSkinFolders.Root);
@@ -58,7 +58,13 @@ internal sealed class FolderSkinPresentation(OverlayPresentationService presenta
         }
         _mountId = Guid.NewGuid().ToString("N");
         _mounted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        return presentation.BuildFolderSkin(settings, selected, _server.IndexUrl, overlayMode, layoutId, limit, useManiaTracker, _mountId);
+        return presentation.BuildFolderSkin(settings, selected, _server.IndexUrl, overlayMode, layoutId, limit, _mountId);
+    }
+
+    internal PresentationScripts BuildLauncherPreview(LauncherSettings settings, string mountId)
+    {
+        var server = _server ?? throw new InvalidOperationException("The selected skin has no local server.");
+        return presentation.BuildFolderSkin(settings, server.Skin, server.IndexUrl, false, 0, null, mountId);
     }
 
     public ValueTask DisposeAsync()

@@ -36,7 +36,7 @@ if (-not (Test-Path -LiteralPath $updaterProjectPath)) {
     throw "Updater project was not found: $updaterProjectPath"
 }
 if (-not (Test-Path -LiteralPath $dotnet)) {
-    throw ".NET 8 SDK was not found. Install it from https://dotnet.microsoft.com/download/dotnet/8.0"
+    throw ".NET 10 SDK was not found. Install the version in global.json from https://dotnet.microsoft.com/download/dotnet/10.0"
 }
 
 $launcherName = if ($RuntimeIdentifier.StartsWith('win-', [StringComparison]::OrdinalIgnoreCase)) {
@@ -157,4 +157,4 @@ finally {
 }
 
 Write-Host "Mania Map Analyzer Overlay $version built at: $outputPath"
-Write-Host "Launch the application executable; component setup runs inside the GUI."
+Write-Host "Launch the executable to open the osu!mania dashboard."

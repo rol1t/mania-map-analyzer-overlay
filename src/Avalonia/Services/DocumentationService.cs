@@ -12,12 +12,11 @@ public sealed class DocumentationService
     private static readonly IReadOnlyList<DocumentationEntry> _entries =
     [
         new("overview", "Overview", "Обзор", "README.md"),
-        new("mania-tracker", "ManiaTracker API setup", "Настройка ManiaTracker API", "MANIA_TRACKER_SETUP.md"),
+        new("local-progress", "Local libraries and player progress (RU)", "Локальные библиотеки и прогресс", "LOCAL_PROGRESS_RU.md"),
         new("macos", "macOS setup", "Настройка macOS", "MACOS.md"),
         new("mapping", "Analysis mapping", "Привязка анализа", "MAPPING.md"),
         new("presets", "Presets", "Пресеты", "PRESETS.md"),
         new("analyzer-adapters", "Analyzer adapters", "Адаптеры анализа", "ANALYZER_ADAPTERS.md"),
-        new("tosu-game-states", "Tosu game states", "Состояния игры tosu", "TOSU_GAME_STATES.md"),
         new("overlay", "Overlay controls", "Управление оверлеем", "OVERLAY.md"),
     ];
 
@@ -101,12 +100,11 @@ public sealed class DocumentationService
         return id.ToLowerInvariant() switch
         {
             "overview" => GetOverviewContent(),
-            "mania-tracker" => LoadFallbackFile("MANIA_TRACKER_SETUP.md"),
+            "local-progress" => LoadFallbackFile("LOCAL_PROGRESS_RU.md"),
             "macos" => LoadFallbackFile("MACOS.md"),
             "mapping" => GetMappingContent(),
             "presets" => GetPresetsContent(),
             "analyzer-adapters" => LoadFallbackFile("ANALYZER_ADAPTERS.md"),
-            "tosu-game-states" => LoadFallbackFile("TOSU_GAME_STATES.md"),
             "overlay" => GetOverlayContent(),
             _ => $"# {id}\n\nNo embedded content for '{id}'."
         };
@@ -145,18 +143,17 @@ public sealed class DocumentationService
             return """
                 # Mania Map Analyzer Overlay — справка
 
-                Лёгкий Avalonia-лаунчер для osu!mania. Запускает и контролирует [tosu](https://github.com/tosuapp/tosu), показывает live-анализ карты и кастомный оверлей без консоли.
+                Лаунчер osu!mania с локальным анализом карт и прохождений.
 
                 ## Быстрый старт
                 - Windows: запустите `Mania Map Analyzer Overlay.exe` из папки релиза.
                 - Linux (экспериментально): `./Mania Map Analyzer Overlay`
-                - Лаунчер сам скачает tosu и ManiaMapAnalyser, проверит хеши и запустит tosu.
+                - Обработайте сохранённые прохождения во вкладке «Мой прогресс».
 
                 ## Где читать дальше
                 - [Привязка анализа](doc://mapping) — как связать метрики с виджетом
                 - [Пресеты](doc://presets) — создание своих шаблонов
                 - [Адаптеры анализа](doc://analyzer-adapters) — как работает выделение данных
-                - [Состояния игры](doc://tosu-game-states) — когда оверлей виден
                 - [Оверлей](doc://overlay) — горячие клавиши, перетаскивание, ресайз
 
                 ## Файлы данных
@@ -171,18 +168,17 @@ public sealed class DocumentationService
         return """
             # Mania Map Analyzer Overlay — help
 
-            Lightweight Avalonia launcher for osu!mania. Starts and supervises [tosu](https://github.com/tosuapp/tosu), shows live beatmap analysis and a customizable overlay.
+            Analyze installed osu!mania charts and saved plays locally.
 
             ## Quick start
             - Windows: run `Mania Map Analyzer Overlay.exe` from the release folder.
             - Linux (experimental): `./Mania Map Analyzer Overlay`
-            - The launcher downloads tosu and ManiaMapAnalyser, verifies hashes and starts tosu.
+            - Import saved plays in My progress.
 
             ## Where to read next
             - [Analysis mapping](doc://mapping) — how to bind metrics to a widget
             - [Presets](doc://presets) — creating custom layouts
             - [Analyzer adapters](doc://analyzer-adapters) — how data is extracted
-            - [Tosu game states](doc://tosu-game-states) — when the overlay is visible
             - [Overlay](doc://overlay) — hotkeys, dragging, resizing
 
             ## Data files
@@ -223,7 +219,7 @@ public sealed class DocumentationService
                 - `requestedAlgorithm` — алгоритм для этого источника
                 - `configurationVersion` — версия источника
                 - `options` — перекрывает `defaultOptions`
-                - `rate`/`mods` и карта подставляются из tosu автоматически
+                - `rate`/`mods` и карта берутся из выбранной игровой библиотеки
 
                 ## Привязка
                 - `targetMetricId` — поле виджета, напр. `difficulty.star`
@@ -303,7 +299,7 @@ public sealed class DocumentationService
             - `requestedAlgorithm` — algorithm for this source
             - `configurationVersion` — version for this source
             - `options` — overrides `defaultOptions`
-            - `rate`/`mods` and beatmap are injected from tosu
+            - `rate`/`mods` and beatmap come from the selected game library
 
             ## Binding
             - `targetMetricId` — widget field, e.g. `difficulty.star`
@@ -443,7 +439,6 @@ public sealed class DocumentationService
                 Рендеринг учитывает `RenderScaling`, ресайз пересчитывает `OverlayScalePercent`.
 
                 ---
-                См. [Состояния игры](doc://tosu-game-states).
                 """;
         }
 
@@ -463,7 +458,6 @@ public sealed class DocumentationService
             Rendering is DPI-aware, resize recalculates `OverlayScalePercent`.
 
             ---
-            See [Game states](doc://tosu-game-states).
             """;
     }
 }

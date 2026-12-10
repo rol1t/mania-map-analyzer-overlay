@@ -1,15 +1,16 @@
 ﻿using System;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Lazer;
 using ManiaMapAnalyzerOverlay.Avalonia.Models;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.ViewModels;
 
-public sealed class MainViewModel : ViewModelBase, IDisposable
+public sealed class MainViewModel : ViewModelBase
 {
     private readonly SettingsStore _settingsStore;
-    private string _status = UiText.Get("status.tosu_not_running");
+    private string _status;
     private bool _isRunning;
     private string? _gameClient;
 
@@ -17,14 +18,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         _settingsStore = new SettingsStore();
         Settings = _settingsStore.Load();
-        Tosu = new TosuService();
-        Tosu.StateChanged += OnTosuStateChanged;
+        _status = UiText.Get("tracker.waiting_lazer");
     }
 
-    public TosuService Tosu
-    {
-        get;
-    }
     public LauncherSettings Settings
     {
         get;
@@ -56,8 +52,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public string TosuPath => Tosu.ExecutablePath ?? string.Empty;
-
     public string ActiveGameClient => UiText.Format("launcher.active_client", _gameClient switch
     {
         "stable" => "osu!stable",
@@ -77,23 +71,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
     internal void RefreshActiveGameClientLabel() => OnPropertyChanged(nameof(ActiveGameClient));
 
-    public async Task StartAsync()
-    {
-        Status = UiText.Get("status.tosu_starting");
-        await Tosu.StartAsync();
-    }
-
-    public async Task RestartAsync()
-    {
-        Status = UiText.Get("status.tosu_restarting");
-        await Tosu.RestartAsync();
-    }
-
-    public void Stop()
-    {
-        Tosu.Stop();
-    }
-
     public void SaveSettings()
     {
         _settingsStore.Save(Settings);
@@ -102,29 +79,5 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         Status = message;
         IsRunning = running;
-    }
-
-    private void OnTosuStateChanged(object? sender, TosuStateChangedEventArgs e)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            Status = LocalizeStateMessage(e.Message);
-            IsRunning = e.IsRunning;
-            OnPropertyChanged(nameof(TosuPath));
-        });
-    }
-
-    private static string LocalizeStateMessage(string messageKey)
-    {
-        const string failurePrefix = "status.tosu_start_failed|";
-        return messageKey.StartsWith(failurePrefix, StringComparison.Ordinal)
-            ? UiText.Format("status.tosu_start_failed", messageKey[failurePrefix.Length..])
-            : UiText.Get(messageKey);
-    }
-
-    public void Dispose()
-    {
-        Tosu.StateChanged -= OnTosuStateChanged;
-        Tosu.Dispose();
     }
 }

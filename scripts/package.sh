@@ -91,6 +91,18 @@ if [[ "$runtime_identifier" == osx-* ]]; then
     bundle_path="$staging_path/$bundle_name"
     mkdir -p -- "$bundle_path/Contents/MacOS" "$bundle_path/Contents/Resources"
     cp -p -- "$payload_path/"* "$bundle_path/Contents/MacOS/"
+    iconset="$staging_path/AppIcon.iconset"
+    mkdir -p -- "$iconset"
+    for size in 16 32 128 256 512; do
+        for scale in 1 2; do
+            pixels=$((size * scale))
+            suffix=""
+            if [[ "$scale" == 2 ]]; then suffix="@2x"; fi
+            sips -z "$pixels" "$pixels" "$repo_root/docs/images/dan-black-hole-concept.png" \
+                --out "$iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+        done
+    done
+    iconutil -c icns "$iconset" -o "$bundle_path/Contents/Resources/AppIcon.icns"
     sed "s/@VERSION@/$version/g" "$script_dir/macos/Info.plist" > "$bundle_path/Contents/Info.plist"
     plutil -lint "$bundle_path/Contents/Info.plist"
     # Ad-hoc signing enables local execution, including Apple Silicon. A public

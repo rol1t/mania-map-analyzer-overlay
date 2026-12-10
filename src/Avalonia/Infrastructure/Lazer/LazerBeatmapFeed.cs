@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net.WebSockets;
 using System.Text.Json;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
@@ -10,38 +11,66 @@ internal sealed class LazerBeatmapFeed
 {
     internal const string PortVariable = "OSU_WEBSOCKET_SERVER_PORT";
     private const int MaxMessageBytes = 128 * 1024;
-    private readonly Uri _endpoint = new($"ws://127.0.0.1:{GetPort()}/");
+    internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+    internal Func<bool>? CanProbe
+    {
+        get; init;
+    }
+    internal Func<bool>? TryAccept
+    {
+        get; init;
+    }
+    internal Uri Endpoint { get; init; } = new($"ws://127.0.0.1:{GetPort()}/");
 
     public async Task RunAsync(Action<LazerFeedState> publish, CancellationToken cancellationToken)
     {
+        var transitions = new LazerFeedTransitions(publish);
         var reportedDisconnect = false;
         while (!cancellationToken.IsCancellationRequested)
         {
-            using var socket = new ClientWebSocket();
-            socket.Options.Proxy = null;
-            try
+            var started = Stopwatch.GetTimestamp();
+            if (CanProbe?.Invoke() != false)
             {
-                using var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                connecting.CancelAfter(TimeSpan.FromSeconds(3));
-                await socket.ConnectAsync(_endpoint, connecting.Token).ConfigureAwait(false);
-                reportedDisconnect = false;
-                await ReceiveAsync(socket, publish, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception exception) when (exception is WebSocketException or IOException or OperationCanceledException)
-            {
-                if (!reportedDisconnect)
+                using var socket = new ClientWebSocket();
+                socket.Options.Proxy = null;
+                var accepted = false;
+                try
                 {
-                    AppLogger.Debug("Connecting to osu!lazer WebSocket", exception.Message);
-                    reportedDisconnect = true;
+                    using var connecting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    connecting.CancelAfter(PollInterval);
+                    await socket.ConnectAsync(Endpoint, connecting.Token).ConfigureAwait(false);
+                    accepted = TryAccept?.Invoke() != false;
+                    if (accepted)
+                    {
+                        reportedDisconnect = false;
+                        await ReceiveAsync(socket, transitions.Publish, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception exception) when (exception is WebSocketException or IOException or OperationCanceledException)
+                {
+                    if (!reportedDisconnect)
+                    {
+                        AppLogger.Debug("Connecting to osu!lazer WebSocket", exception.Message);
+                        reportedDisconnect = true;
+                    }
+                }
+
+                transitions.Publish(new(false, null, false));
+                if (accepted)
+                {
+                    started = Stopwatch.GetTimestamp();
                 }
             }
 
-            publish(new(false, null, false));
-            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+            var delay = PollInterval - Stopwatch.GetElapsedTime(started);
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -89,6 +118,9 @@ internal sealed class LazerBeatmapFeed
         }
     }
 
+    internal static bool SupportsMods(IEnumerable<string> mods) =>
+        mods.All(static mod => mod is "NM" or "DT" or "NC" or "HT" or "DC" or "HD" or "FL" or "FI" or "MR" or "NF" or "SD" or "PF");
+
     internal static LazerFeedState ApplyMessage(LazerFeedState state, JsonElement message) =>
         Text(message, "type") switch
         {
@@ -124,7 +156,7 @@ internal sealed class LazerBeatmapFeed
             OverallDifficulty = Number(difficulty, "overall_difficulty")
         };
         return new(beatmapSnapshot, mapId, rate, Number(beatmap, "star_rating"),
-            ManiaTrackerChartRatings.SupportsMods(mods), beatmapHash, string.Join(',', mods));
+            SupportsMods(mods), beatmapHash, string.Join(',', mods));
     }
 
     internal static (double Rate, string[] Mods) ReadMods(JsonElement modList)
@@ -173,3 +205,17 @@ internal sealed record LazerSelection(BeatmapSnapshot Beatmap, int OnlineId, dou
     string BeatmapHash = "", string ModKey = "");
 
 internal sealed record LazerFeedState(bool Connected, LazerSelection? Map, bool IsPlaying);
+
+internal sealed class LazerFeedTransitions(Action<LazerFeedState> publish)
+{
+    private LazerFeedState? _previous;
+
+    internal void Publish(LazerFeedState state)
+    {
+        if (state != _previous)
+        {
+            _previous = state;
+            publish(state);
+        }
+    }
+}

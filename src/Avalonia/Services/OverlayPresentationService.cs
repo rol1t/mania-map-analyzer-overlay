@@ -12,40 +12,32 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 /// <summary>
 /// Composes a source-independent overlay host from a preset renderer and the
-/// currently selected analyzer adapter package.
+/// currently local game session.
 /// </summary>
 public sealed class OverlayPresentationService
 {
     private readonly OverlayPresetCatalog _presets;
-    private readonly AnalyzerAdapterCatalog _analyzers;
     private readonly CustomWidgetSkins? _customSkins;
 
     public OverlayPresentationService()
-        : this(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog())
+        : this(new OverlayPresetCatalog(), CustomWidgetSkins.IsEnabled ? new CustomWidgetSkins() : null)
     {
     }
 
-    public OverlayPresentationService(OverlayPresetCatalog presets, AnalyzerAdapterCatalog analyzers)
-        : this(presets, analyzers, CustomWidgetSkins.IsEnabled ? new CustomWidgetSkins() : null)
-    {
-    }
-
-    internal OverlayPresentationService(OverlayPresetCatalog presets, AnalyzerAdapterCatalog analyzers, CustomWidgetSkins? customSkins)
+    internal OverlayPresentationService(OverlayPresetCatalog presets, CustomWidgetSkins? customSkins)
     {
         _presets = presets;
-        _analyzers = analyzers;
         _customSkins = customSkins;
     }
 
-    public PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId = 0, Size? viewportLimit = null,
-        bool useManiaTracker = false) =>
-        Build(settings, overlayMode, layoutId, viewportLimit, useManiaTracker, _customSkins?.Read(settings.OverlayPresetId)?.Css);
+    public PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId = 0, Size? viewportLimit = null) =>
+        Build(settings, overlayMode, layoutId, viewportLimit, _customSkins?.Read(settings.OverlayPresetId)?.Css);
 
     internal PresentationScripts BuildCustomPreviewScripts() =>
-        Build(new LauncherSettings(), false, 0, null, true, string.Empty);
+        Build(new LauncherSettings(), false, 0, null, string.Empty);
 
     internal PresentationScripts BuildFolderSkin(LauncherSettings settings, FolderSkin skin, Uri url, bool overlayMode,
-        long layoutId, Size? viewportLimit, bool useManiaTracker, string mountId)
+        long layoutId, Size? viewportLimit, string mountId)
     {
         var scalePercent = Math.Clamp(settings.OverlayScalePercent, 50, 180);
         var options = JsonSerializer.Serialize(new
@@ -58,25 +50,22 @@ public sealed class OverlayPresentationService
             url = url.AbsoluteUri,
             language = UiText.CurrentLanguage,
             overlayMode,
-            useManiaTracker,
             scale = scalePercent / 100d,
             css = RequireRuntimeAsset("folder-skin-host.css") + Environment.NewLine + RequireRuntimeAsset("resize-handles.css")
         });
-        var adapter = useManiaTracker ? null : _analyzers.Require(settings.AnalyzerProviderId);
         var setup = RequireRuntimeAsset("folder-skin-host.js").TrimEnd() + "(" + options + ");";
         var observer = BuildRuntimeScript(RequireRuntimeAsset("host.js"), RequireRuntimeAsset("pause-coach.js"),
             RequireRuntimeAsset("snapshot-stream.js") + "\nwindow.__overlaySnapshotStream.setRenderer(window.__overlayFolderSurface.publish);",
-            string.Empty, adapter?.ReadBridgeScript() ?? string.Empty,
-            "#folder-skin-host", overlayMode, layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default, useManiaTracker);
+            string.Empty,
+            "#folder-skin-host", overlayMode, layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default);
         return new(setup, observer);
     }
 
     private PresentationScripts Build(LauncherSettings settings, bool overlayMode, long layoutId, Size? viewportLimit,
-        bool useManiaTracker, string? customCss)
+        string? customCss)
     {
         var layout = ResolveLayout(settings);
         var preset = _presets.Require(layout);
-        var analyzer = useManiaTracker ? null : _analyzers.Require(settings.AnalyzerProviderId);
         var scalePercent = Math.Clamp(settings.OverlayScalePercent, 50, 180);
         var presetWidth = GetPresetWidth(layout);
 
@@ -94,20 +83,18 @@ public sealed class OverlayPresentationService
         var rendererScript = string.Join(Environment.NewLine, RequireRuntimeAsset("snapshot-stream.js"),
             RequireRuntimeAsset("renderer.js"), RequireRuntimeAsset("legacy-renderer.js"));
         var danAssetsScript = BuildDanAssetsScript();
-        var adapterScript = analyzer?.ReadBridgeScript() ?? string.Empty;
-        var hostSelector = analyzer?.HostSelector ?? ".main-card";
+        const string hostSelector = ".main-card";
 
         var setup = BuildSetupScript(
-            css, interactionCss, template, hostSelector, analyzer?.PresetAnchorSelector,
+            css, interactionCss, template, hostSelector, null,
             layout, customCss is not null, overlayMode, scalePercent / 100d, presetWidth);
         var observer = BuildRuntimeScript(
-            hostScript, pauseCoachScript, rendererScript, danAssetsScript, adapterScript, hostSelector, overlayMode,
-            layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default, useManiaTracker);
+            hostScript, pauseCoachScript, rendererScript, danAssetsScript, hostSelector, overlayMode,
+            layoutId, scalePercent, viewportLimit, PauseCoachOptions.Default);
 
         return new PresentationScripts(setup, observer);
     }
 
-    public AnalyzerAdapterPackage ResolveAnalyzer(string? analyzerId) => _analyzers.Require(analyzerId);
 
     internal string ReadTrackerDocument() => RequireRuntimeAsset("tracker.html");
 
@@ -116,6 +103,8 @@ public sealed class OverlayPresentationService
 
     public static string NormalizeLayout(string? layout) => layout?.Trim().ToLowerInvariant() switch
     {
+        DefaultPresetId => DefaultPresetId,
+        CompanellaPresetId => CompanellaPresetId,
         RadarPresetId => RadarPresetId,
         ManiaTrackerLikePresetId => ManiaTrackerLikePresetId,
         _ => DefaultPresetId
@@ -125,6 +114,7 @@ public sealed class OverlayPresentationService
     {
         RadarPresetId => 1080,
         ManiaTrackerLikePresetId => 520,
+        DefaultPresetId => 900,
         _ => 900
     };
 
@@ -191,7 +181,8 @@ public sealed class OverlayPresentationService
             "document.documentElement.classList.remove('overlay-osu-focused');" +
             "document.documentElement.classList.toggle('launcher-overlay-host',true);" +
             "document.documentElement.classList.toggle('launcher-transparent-overlay'," + Bool(transparent) + ");" +
-            "document.documentElement.classList.add('overlay-layout-companella');" +
+            "document.documentElement.classList.toggle('overlay-layout-companella'," + Bool(layout == CompanellaPresetId || layout == DefaultPresetId) + ");" +
+            "document.documentElement.classList.toggle('overlay-layout-map-card'," + Bool(layout == DefaultPresetId) + ");" +
             "document.documentElement.classList.toggle('overlay-layout-custom'," + Bool(customSkin) + ");" +
             "document.documentElement.classList.toggle('overlay-layout-companella-radar'," + Bool(layout == RadarPresetId) + ");" +
             "document.documentElement.classList.toggle('overlay-layout-mania-tracker-like'," + Bool(layout == ManiaTrackerLikePresetId) + ");" +
@@ -205,20 +196,17 @@ public sealed class OverlayPresentationService
         string pauseCoachScript,
         string rendererScript,
         string danAssetsScript,
-        string adapterScript,
         string hostSelector,
         bool overlayMode,
         long layoutId,
         int scalePercent,
         Size? viewportLimit,
-        PauseCoachOptions pauseCoachOptions,
-        bool useManiaTracker)
+        PauseCoachOptions pauseCoachOptions)
     {
         ArgumentNullException.ThrowIfNull(pauseCoachOptions);
         var configuration = JsonSerializer.Serialize(new
         {
             overlayMode,
-            useManiaTracker,
             // Desktop overlay presentation receives the canonical native
             // realtime view-state from the Application runtime. The browser
             // adapter still collects map metadata and gameplay traces, but it
@@ -235,6 +223,7 @@ public sealed class OverlayPresentationService
                 latestCompact = UiText.Get("overlay.result_msd_latest_compact"),
                 unavailable = UiText.Get("overlay.result_unavailable"),
                 dan = UiText.Get("overlay.result_dan"),
+                failed = UiText.Get("overlay.result_failed"),
                 accuracyTimeline = UiText.Get("overlay.result_accuracy_timeline")
             },
             viewportLimit = viewportLimit is { } limit ? new
@@ -263,8 +252,7 @@ public sealed class OverlayPresentationService
                danAssetsScript + Environment.NewLine +
                hostScript + Environment.NewLine +
                pauseCoachScript + Environment.NewLine +
-               rendererScript + Environment.NewLine +
-               adapterScript;
+               rendererScript;
     }
 
     private static string Bool(bool value) => value ? "true" : "false";

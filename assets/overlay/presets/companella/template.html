@@ -75,7 +75,7 @@
 
 <div id="overlay-difficulty-timeline" class="overlay-difficulty-timeline" data-overlay-preset-node hidden>
   <div class="overlay-difficulty-timeline-header">
-    <span class="overlay-difficulty-timeline-title">Difficulty over time</span>
+    <span id="overlay-difficulty-timeline-title" class="overlay-difficulty-timeline-title">Difficulty over time</span>
     <span class="overlay-difficulty-timeline-legend">
       <span id="overlay-difficulty-timeline-rice-legend" class="overlay-difficulty-timeline-legend-rice">Rice</span>
       <span id="overlay-difficulty-timeline-ln-legend" class="overlay-difficulty-timeline-legend-ln">LN</span>
@@ -83,7 +83,7 @@
     <span id="overlay-difficulty-timeline-current" class="overlay-difficulty-timeline-current">—</span>
   </div>
   <div class="overlay-difficulty-timeline-plot">
-    <svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label="Difficulty over time">
+    <svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-labelledby="overlay-difficulty-timeline-title">
       <path id="overlay-difficulty-timeline-area" class="overlay-difficulty-timeline-area" d=""></path>
       <path id="overlay-difficulty-timeline-line" class="overlay-difficulty-timeline-line" d=""></path>
       <path id="overlay-difficulty-timeline-ln-area" class="overlay-difficulty-timeline-ln-area" d="" hidden></path>
@@ -93,7 +93,7 @@
   </div>
   <div class="overlay-difficulty-timeline-footer">
     <span id="overlay-difficulty-timeline-start">0:00</span>
-    <span>difficulty</span>
+    <span id="overlay-difficulty-timeline-axis">difficulty</span>
     <span id="overlay-difficulty-timeline-end">—</span>
   </div>
 </div>

@@ -415,9 +415,7 @@ publish({
 });
 assert.equal(window.__overlayLatestAnalysisSnapshot.beatmap.id, "776655");
 
-// Native-only frames still have enough identity to resolve the Tosu
-// background endpoint. This covers a document that is recreated while the
-// browser adapter is between websocket/HTTP frames.
+// A map ID alone cannot supply a local background image.
 publishViewState({
   version: 5,
   beatmapGeneration: 4,
@@ -433,7 +431,7 @@ publishViewState({
 // Accepted snapshots are rendered synchronously; there is no startup settle
 // or presentation throttle hiding the newest map/mod state.
 assert.ok(renderCount > 0);
-assert.match(styleProperties["--overlay-comp-cover"], /776655/);
+assert.equal(styleProperties["--overlay-comp-cover"], undefined);
 
 const difficulty = { performanceMsd: 24.36, performanceAccuracy: 0.9825, performanceRate: 1.2, performanceProvider: "MinaCalc" };
 const finished = {
@@ -444,7 +442,7 @@ const finished = {
 publishViewState(finished);
 assert.equal(scoreNodes.get("overlay-play-result").hidden, false);
 assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "24.36 MSD");
-assert.equal(scoreNodes.get("overlay-play-result-label").textContent, "Last play MSD");
+assert.equal(scoreNodes.get("overlay-play-result-label").textContent, "Last try");
 assert.match(scoreNodes.get("overlay-play-result-details").textContent, /98.25% · 1.2×/);
 
 publishViewState({ ...finished, version: 7, gameplay: { state: "Menu" } });
@@ -484,26 +482,27 @@ assert.equal(documentClasses.has("overlay-map-loading"), false);
 assert.equal(documentClasses.has("overlay-map-ready"), true);
 
 const halfTime = {
-  version: 15, producer: "mania-tracker", beatmap: { id: "123" }, difficulty: { chartRate: 0.75, starRating: 5 },
+  version: 15, producer: "local", beatmap: { id: "123" }, difficulty: { chartRate: 0.75, starRating: 5 },
   skills: [{ id: "skills.overall", value: 22 }],
   ranks: [{ systemId: "rc-dan", value: "8" }, { systemId: "ln-dan", value: "5" }],
 };
 publishViewState(halfTime);
+assert.equal(scoreNodes.get("overlay-comp-rate").textContent, "HT");
 assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "");
 assert.equal(scoreNodes.get("overlay-summary-rc-dan").attributes["data-dan-badge"], "8");
 assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "");
 assert.equal(scoreNodes.get("overlay-summary-ln-dan").attributes["data-dan-badge"], "5");
 const customRate = {
-  version: 16, producer: "mania-tracker", beatmap: { id: "123" }, analysisPending: true,
+  version: 16, producer: "local", beatmap: { id: "123" }, analysisPending: true,
   difficulty: { chartRate: 0.95, performanceMsd: 19, performanceAccuracy: 0.97, performanceRate: 0.75 },
 };
 publishViewState(customRate);
-assert.equal(scoreNodes.get("overlay-comp-rate").textContent, " · 0.95×");
+assert.equal(scoreNodes.get("overlay-comp-rate").textContent, "0.95×");
 assert.equal(documentClasses.has("overlay-map-loading"), true);
 assert.equal(window.__overlayLatestAnalysisSnapshot.skills.length, 0);
 assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "—");
 assert.equal(scoreNodes.get("overlay-summary-ln-dan").textContent, "—");
-assert.match(scoreNodes.get("overlay-play-result-details").textContent, /0\.75×/);
+assert.match(scoreNodes.get("overlay-play-result-details").textContent, /HT/);
 publishViewState(halfTime); // A superseded frame cannot restore the old rating.
 assert.equal(scoreNodes.get("overlay-summary-rc-dan").textContent, "—");
 
@@ -564,4 +563,12 @@ for (const title of ["B", "B"]) {
   assert.equal(current.ranks.length, 0);
   assert.equal(current.difficulty.starRating, undefined);
 }
+publishViewState({ ...localFrame, version: nextVersion++, beatmapGeneration: 60, difficulty: {
+  performancePassed: false, performanceAccuracy: 0, performanceRate: 1, performanceProvider: "osu!lazer",
+} });
+assert.equal(scoreNodes.get("overlay-play-result-value").textContent, "Failed");
+assert.match(scoreNodes.get("overlay-play-result-details").textContent, /0%/);
+assert.equal(scoreNodes.get("overlay-play-dan").hidden, true);
+publishViewState({ ...localFrame, version: nextVersion++, beatmapGeneration: 61, beatmap: { id: "456", title: "Unplayed" } });
+assert.equal(scoreNodes.get("overlay-play-result").hidden, true);
 console.log("renderer-native-precedence.test.js: all assertions passed");

@@ -1,0 +1,47 @@
+.practice-chip:not([hidden]) {
+    display: inline-flex; align-items: center; justify-self: start; align-self: center;
+    width: fit-content; max-width: 100%; padding: 3px 8px; border-radius: 6px;
+    background: #2a2735; color: #e4ddeb; font: 600 12px/1.35 system-ui, sans-serif;
+}
+.practice-chip[hidden] { display: none !important; }
+.practice-chip::before {
+    content: ""; width: 4px; height: 9px; margin-right: 15px; border-radius: 1px;
+    background: var(--step1); box-shadow: 5px 0 var(--step2), 10px 0 var(--step3);
+}
+.practice-chip[data-tier="clearable"] { --step1: #93dfb5; --step2: #93dfb5; --step3: #93dfb5; }
+.practice-chip[data-tier="passable"] { --step1: #efc477; --step2: #efc477; --step3: #62596a; }
+.practice-chip[data-tier="dont-even-try"] { --step1: #f39c9c; --step2: #62596a; --step3: #62596a; }
+.practice-chip[data-tier="vibro"] { color: #ffd497; }
+.practice-chip[data-tier="vibro"]::before { display: none; }
+
+html.overlay-layout-companella .main-card .overlay-comp-map {
+    display: flex !important; align-items: center; flex-wrap: wrap; gap: 3px 8px;
+}
+.practice-map-details { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.overlay-comp-map .practice-chip { flex: none; padding-block: 0; line-height: 16px; }
+
+.practice-chip[data-tier=""]::before { display: none; }
+
+.practice-chips:not([hidden]) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.practice-chips[hidden], .sv-chip[hidden], .map-skill-chip[hidden] { display: none !important; }
+.map-skill-chip:not([hidden]) { padding: 2px 6px; border-radius: 5px; background: #434959; color: #f8f5f7; font: 600 12px/1.35 system-ui, sans-serif; }
+.card > .practice-chips { margin: 3px 14px 6px; }
+.practice-chips > [title], .overlay-comp-summary-dan-chip[title], .mode-tag[title] { pointer-events: auto !important; }
+
+.sv-chip:not([hidden]) {
+    padding: 2px 6px; border-radius: 5px; background: #444147; color: #f8f5f7;
+    font: 600 12px/1.35 system-ui, sans-serif; white-space: nowrap;
+}
+.sv-chip[data-level="light"] { background: #3f5251; }
+.sv-chip[data-level="hard"] { background: #66526a; }
+.sv-chip[data-level="memory-like"] { background: #794553; }
+#overlay-comp-rate:not(:empty) {
+  display: inline-block;
+  margin-inline-start: 0.35em;
+  padding: 0 0.35em;
+  border-radius: 0.25em;
+  background: #444147;
+  color: #f8f5f7;
+}
+#overlay-comp-rate:is([data-speed="HT"], [data-speed="DC"]) { background: #325d45; }
+#overlay-comp-rate:is([data-speed="DT"], [data-speed="NC"]) { background: #793b47; }

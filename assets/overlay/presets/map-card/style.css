@@ -1,0 +1,157 @@
+/* Map Card keeps the existing renderer and data contract, with a wider cover-led composition. */
+html.overlay-layout-map-card {
+  --overlay-host-width:900px;
+}
+
+html.overlay-layout-map-card .dashboard {
+  width:900px!important;
+  min-width:900px!important;
+  max-width:900px!important;
+}
+
+html.overlay-layout-map-card .main-card,
+html.overlay-layout-map-card .main-card.bars-pattern,
+html.overlay-layout-map-card .main-card.bars-etterna,
+html.overlay-layout-map-card .main-card.bars-graph,
+html.overlay-layout-map-card .main-card.bars-none,
+html.overlay-layout-map-card .main-card.bars-full {
+  grid-template-rows:36px 56px 94px minmax(190px,1fr) auto!important;
+  gap:8px!important;
+  height:568px!important;
+  min-height:568px!important;
+  max-height:568px!important;
+  padding:12px 16px 16px!important;
+  background:#17151b!important;
+  border:1px solid #51454f!important;
+  border-bottom:3px solid #efb3ce!important;
+  border-radius:12px!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-cover-layer {
+  inset:0 0 auto!important;
+  height:194px!important;
+  background-image:linear-gradient(180deg,rgba(13,12,17,.48),rgba(17,15,21,.42) 56%,#17151b 100%),var(--overlay-comp-cover,none)!important;
+  background-size:cover!important;
+  background-position:center 42%!important;
+}
+
+html.overlay-layout-map-card .status-row {
+  grid-row:1!important;
+  min-height:34px!important;
+  padding:0 0 6px!important;
+  border-bottom-color:rgba(239,179,206,.26)!important;
+}
+
+html.overlay-layout-map-card .status {
+  font-size:20px!important;
+  line-height:1.2!important;
+  font-weight:700!important;
+  color:#f8f5f7!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-meta {
+  grid-row:2!important;
+  align-self:start!important;
+  font-size:12px!important;
+  line-height:1.4!important;
+  color:#ded5de!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-map {
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+}
+
+html.overlay-layout-map-card .practice-chips {
+  display:flex!important;
+  flex-wrap:wrap!important;
+  gap:4px!important;
+  margin-top:4px!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary {
+  grid-row:3!important;
+  grid-template-columns:minmax(0,1.45fr) minmax(0,.72fr) minmax(0,1fr) minmax(0,1fr)!important;
+  gap:9px!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary-item {
+  min-height:82px!important;
+  padding:8px 12px!important;
+  border-radius:10px!important;
+  background:rgba(29,27,34,.96)!important;
+  border-color:#443d47!important;
+  box-shadow:none!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary-item::after {
+  opacity:.4!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary-label,
+html.overlay-layout-map-card .overlay-comp-summary-note {
+  font-size:12px!important;
+  line-height:1.2!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary-value,
+html.overlay-layout-map-card .overlay-comp-summary-rating .overlay-comp-summary-value {
+  font-size:25px!important;
+  line-height:1.12!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-summary-rating .overlay-comp-summary-value {
+  color:#efb3ce!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-chart {
+  grid-row:4!important;
+  min-height:190px!important;
+  padding-top:0!important;
+  grid-template-columns:repeat(var(--overlay-comp-count,7),minmax(0,1fr))!important;
+  gap:8px!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-column {
+  grid-template-rows:150px auto auto!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-barbox {
+  height:150px!important;
+  border-radius:5px!important;
+  background:rgba(43,40,48,.9)!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-bar {
+  border-radius:5px 5px 0 0!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-label {
+  font-size:12px!important;
+  line-height:1.2!important;
+}
+
+html.overlay-layout-map-card .overlay-comp-number {
+  font-size:11px!important;
+}
+
+html.overlay-layout-map-card .overlay-difficulty-timeline {
+  grid-row:5!important;
+  align-self:stretch!important;
+  min-height:72px!important;
+  padding:6px 9px!important;
+  border-radius:8px!important;
+}
+
+html.overlay-layout-map-card .overlay-host-details,
+html.overlay-layout-map-card .mode-tag-group,
+html.overlay-layout-map-card .pause-count {
+  display:none!important;
+}
+
+@media (max-width:700px) {
+  html.overlay-layout-map-card .overlay-comp-summary {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}

@@ -29,19 +29,19 @@ When repositioning nested groups, `display: contents` can promote children into 
 
 ## Data by source
 
-| Value and CSS hooks | tosu (osu!stable / osu!lazer) | ManiaTracker API mode (osu!lazer) | Etterna bridge |
-| --- | --- | --- | --- |
-| Chart title, mapper, difficulty, rate · `#status`, `#overlay-comp-mapper`, `#overlay-comp-version`, `#overlay-comp-rate` | Client and local beatmap | osu!lazer WebSocket. Metadata can appear before API analysis | Title, artist, difficulty and rate from the bridge. Mapper may be absent |
-| Stars and method · `#overlay-summary-star`, `#overlay-summary-star-method` | Local analyzer estimate | Stars reported by osu!lazer | Local analyzer estimate when available |
-| BPM · `#overlay-summary-bpm` | Client beatmap metadata | osu!lazer WebSocket when provided | The current bridge does not pass BPM into the card |
-| Overall MSD, provider and skill bars · `#overlay-summary-msd`, `#overlay-summary-overall`, `#overlay-summary-overall-method`, `#overlay-comp-chart` | Local MinaCalc for 4K or Prism 0.26 for supported 7K charts | ManiaTracker chart response/cache for the selected online map, rate and supported mods | Local analysis of the converted SM/SSC chart when supported |
-| Keys, LN share, RC/LN DAN · `#overlay-summary-star-meta`, `#overlay-summary-rc-dan`, `#overlay-summary-ln-dan` | Local analysis. Each estimate may be absent | ManiaTracker response/cache. Each value and DAN family may be absent | Local analysis. Each estimate may be absent |
-| Rice/LN difficulty over time · `#overlay-difficulty-timeline` | Local analyzer series, when emitted | Unavailable in this mode | Local analyzer series for converted charts, when emitted |
-| Playhead on the difficulty graph · `#overlay-difficulty-timeline-cursor` | Requires chart timing from live tosu telemetry | Unavailable in this mode | The current bridge reports game state without chart timing |
-| Most recent rated play, accuracy, rate, estimated DAN · `#overlay-play-result`, `#overlay-play-result-value`, `#overlay-play-result-details`, `#overlay-play-dan` | Completed play from tosu and local analysis or saved result | Saved result or local calculation from a submitted osu!lazer score with osu! API setup. Replay can refine the rating | Overall SSR and Wife accuracy require the results Lua hook. DAN may be estimated locally |
-| Accuracy over time · `#overlay-play-accuracy` | Captured gameplay samples when available | Available if compatible replay timings can be read, currently 4K rice without Mirror at OD 0–10, or if saved earlier | The current results hook only reports final accuracy |
+| Value and CSS hooks | osu!stable / osu!lazer / Etterna |
+| --- | --- |
+| Chart title, mapper, difficulty, rate · `#status`, `#overlay-comp-mapper`, `#overlay-comp-version`, `#overlay-comp-rate` | Selected chart metadata and rate |
+| Stars and method · `#overlay-summary-star`, `#overlay-summary-star-method` | When available for the chart |
+| BPM · `#overlay-summary-bpm` | When tempo is available |
+| Overall MSD, provider and skill bars · `#overlay-summary-msd`, `#overlay-summary-overall`, `#overlay-summary-overall-method`, `#overlay-comp-chart` | Local calculation at the selected rate |
+| Keys, LN share, RC/LN DAN · `#overlay-summary-star-meta`, `#overlay-summary-rc-dan`, `#overlay-summary-ln-dan` | Local chart analysis |
+| Rice/LN difficulty over time · `#overlay-difficulty-timeline` | When the calculator provides a timeline |
+| Playhead on the difficulty graph · `#overlay-difficulty-timeline-cursor` | The playhead can be unavailable |
+| Most recent rated play, accuracy, rate, estimated DAN · `#overlay-play-result`, `#overlay-play-result-value`, `#overlay-play-result-details`, `#overlay-play-dan` | Latest matching locally saved play |
+| Accuracy over time · `#overlay-play-accuracy` | When replay timings or saved samples are available |
 
-- `--overlay-comp-cover` contains the chart background when available through tosu. ManiaTracker API and the Etterna bridge do not supply this background.
+- `--overlay-comp-cover` holds the chart background when available.
 - `#overlay-summary-msd` contains a formatted MSD and provider. `#overlay-summary-overall` and `#overlay-summary-overall-method` contain the same values separately within `.overlay-comp-overall`, which is hidden by the Default CSS.
 - Skill rows are `.overlay-comp-column`. Each has a label `.overlay-comp-label` and a rail `.overlay-comp-barbox` containing `.overlay-comp-bar` with its value `.overlay-comp-number`. `--overlay-value` and `--overlay-color` are supplied by the renderer on the bar. `--overlay-comp-count` is the number of rendered skills.
 - The Default CSS hides `#overlay-play-dan` and `#overlay-play-accuracy`. Their `[hidden]` state reflects the availability of the underlying data.

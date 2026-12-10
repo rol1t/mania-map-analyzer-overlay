@@ -1,0 +1,106 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views" Icon="/Assets/app-icon.png" WindowDecorations="BorderOnly" CanMinimize="False"
+        x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.ReplayDetailWindow" Width="820" Height="720" MinWidth="380" MinHeight="300"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource GraphiteCanvas}">
+  <Window.Styles>
+    <Style Selector="TextBlock.caption"><Setter Property="Foreground" Value="{DynamicResource GraphiteMuted}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.metric"><Setter Property="FontSize" Value="28"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    <Style Selector="TextBlock.number"><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Border.stat"><Setter Property="Padding" Value="11,8"/><Setter Property="Margin" Value="0,0,5,5"/>
+      <Setter Property="Background" Value="{DynamicResource GraphiteCard}"/><Setter Property="CornerRadius" Value="7"/></Style>
+  </Window.Styles>
+  <DockPanel>
+    <views:WindowCaption DockPanel.Dock="Top"/>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="16" Spacing="10">
+        <TextBlock Name="MapTitle" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <Border Name="OutcomeBadge" CornerRadius="4" Padding="7,2"><TextBlock Name="Outcome" FontSize="12" FontWeight="SemiBold"/></Border>
+          <ItemsControl Name="ReplayChips" Classes="mapChips" VerticalAlignment="Center"/>
+          <TextBlock Name="Context" Classes="caption" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <UniformGrid Name="SummaryGrid" Columns="4">
+          <Border Classes="stat"><StackPanel><TextBlock Name="AccLabel" Classes="caption"/>
+            <TextBlock Name="Accuracy" Classes="metric" Foreground="{DynamicResource GraphiteAccent}"/><TextBlock Name="AccNote" Classes="caption"/></StackPanel></Border>
+          <Border Classes="stat"><StackPanel><TextBlock Text="MSD" Classes="caption"/>
+            <TextBlock Name="Msd" Classes="metric"/><TextBlock Name="Dan" Classes="caption"/></StackPanel></Border>
+          <Border Classes="stat"><StackPanel><TextBlock Name="MissLabel" Classes="caption"/>
+            <TextBlock Name="MissCount" Classes="metric" Text="—"/></StackPanel></Border>
+          <Border Classes="stat"><StackPanel><TextBlock Name="ComboLabel" Classes="caption"/>
+            <TextBlock Name="Combo" Classes="metric" Text="—"/></StackPanel></Border>
+        </UniformGrid>
+        <ItemsControl Name="Counts" IsVisible="False" Margin="0,-4,0,2">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="14" LineSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Label}" Classes="caption" Foreground="{Binding Foreground}" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Value}" FontWeight="SemiBold"/>
+          </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Name="Status" Classes="caption"/>
+        <StackPanel Name="Body" IsVisible="False" Spacing="10">
+          <Border Classes="graphiteCard" Padding="12"><StackPanel Spacing="7">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Name="PlotTitle" Classes="section" TextWrapping="Wrap"/>
+              <Border Grid.Column="1" Name="PlotBadge" Background="{DynamicResource GraphiteRaised}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                <TextBlock Name="PlotSource" FontSize="12"/>
+              </Border>
+            </Grid>
+            <WrapPanel ItemSpacing="18" LineSpacing="3">
+              <StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="UR" Classes="caption" VerticalAlignment="Center"/>
+                <TextBlock Name="Ur" FontWeight="Bold" FontSize="17"/></StackPanel>
+              <TextBlock Name="Mean" Classes="caption" VerticalAlignment="Center"/>
+              <TextBlock Name="Samples" Classes="caption" VerticalAlignment="Center"/>
+            </WrapPanel>
+            <views:ReplayOffsetChart Name="Plot" Height="175" Focusable="True"/>
+            <TextBlock Name="Selection" Classes="caption"/>
+          </StackPanel></Border>
+          <Border Classes="graphiteCard" Padding="12"><StackPanel Spacing="7">
+            <TextBlock Name="HandsTitle" Classes="section"/>
+            <ItemsControl Name="Hands">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><Border ToolTip.Tip="{Binding TimingHint}" Background="{DynamicResource GraphiteRaised}" CornerRadius="5" Margin="0,0,4,0" Padding="10,6">
+                <StackPanel><TextBlock Text="{Binding Name}" Classes="caption"/><TextBlock Text="{Binding Accuracy}" FontSize="20" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding ShortDetails}" Classes="caption"/></StackPanel>
+              </Border></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Expander Name="LaneSection" HorizontalContentAlignment="Stretch"><StackPanel Spacing="6">
+              <TextBlock Name="InputsHint" Classes="caption"/>
+              <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel MinWidth="430">
+                  <Grid ColumnDefinitions="2*,1.2*,*,.9*,1*,1.2*" ColumnSpacing="6">
+                    <TextBlock Name="LaneHeader" Classes="caption"/><TextBlock Name="AccuracyHeader" Grid.Column="1" Classes="number caption"/>
+                    <TextBlock Name="NoteHeader" Grid.Column="2" Classes="number caption"/><TextBlock Name="MissHeader" Grid.Column="3" Classes="number caption"/>
+                    <TextBlock Text="UR" Grid.Column="4" Classes="number caption"/><TextBlock Name="OffsetHeader" Grid.Column="5" Classes="number caption"/>
+                  </Grid>
+                  <ItemsControl Name="Inputs"><ItemsControl.ItemTemplate><DataTemplate>
+                    <Border Padding="0,5" BorderBrush="{DynamicResource GraphiteLine}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="2*,1.2*,*,.9*,1*,1.2*" ColumnSpacing="6">
+                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" Text="{Binding Accuracy}" Classes="number" FontWeight="SemiBold"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Notes}" Classes="number"/><TextBlock Grid.Column="3" Text="{Binding Misses}" Classes="number"/>
+                        <TextBlock Grid.Column="4" Text="{Binding Ur}" Classes="number"/><TextBlock Grid.Column="5" Text="{Binding Offset}" Classes="number"/>
+                      </Grid>
+                    </Border>
+                  </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </StackPanel></Expander>
+          </StackPanel></Border>
+          <Expander Name="MissSection" HorizontalContentAlignment="Stretch"><StackPanel Spacing="5">
+            <TextBlock Name="MissNote" Classes="caption"/>
+            <ItemsControl Name="Misses"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><Border Background="{DynamicResource GraphiteRaised}" Padding="8,5" CornerRadius="4">
+                <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Label}" FontWeight="SemiBold"/><TextBlock Text="{Binding Value}" Classes="caption" VerticalAlignment="Center"/></StackPanel>
+              </Border></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Name="MissPager" Orientation="Horizontal" Spacing="6">
+              <Button Name="Before" Content="‹" Click="Before_Click"/><TextBlock Name="MissPage" VerticalAlignment="Center"/>
+              <Button Name="After" Content="›" Click="After_Click"/>
+            </StackPanel>
+          </StackPanel></Expander>
+          <TextBlock Name="Advice" TextWrapping="Wrap"/>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

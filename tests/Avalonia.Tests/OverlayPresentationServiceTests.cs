@@ -54,23 +54,23 @@ public sealed class OverlayPresentationServiceTests
     }
 
     [Theory]
-    [InlineData("default", "companella")]
-    [InlineData("horizontal", "companella")]
-    [InlineData("companella-glass", "companella")]
-    [InlineData("companella-replay", "companella")]
-    [InlineData("custom", "companella")]
-    [InlineData("companella-focus", "companella")]
-    [InlineData("companella-neon", "companella")]
-    [InlineData("pause-coach-card", "companella")]
-    [InlineData("pause-coach-minimal", "companella")]
-    [InlineData("pause-coach-signal", "companella")]
-    public void RemovedBuiltInPresetsMigrateToCompanella(string removedPreset, string expectedPreset)
+    [InlineData("default", "map-card")]
+    [InlineData("horizontal", "map-card")]
+    [InlineData("companella-glass", "map-card")]
+    [InlineData("companella-replay", "map-card")]
+    [InlineData("custom", "map-card")]
+    [InlineData("companella-focus", "map-card")]
+    [InlineData("companella-neon", "map-card")]
+    [InlineData("pause-coach-card", "map-card")]
+    [InlineData("pause-coach-minimal", "map-card")]
+    [InlineData("pause-coach-signal", "map-card")]
+    public void RemovedBuiltInPresetsMigrateToMapCard(string removedPreset, string expectedPreset)
     {
         Assert.Equal(expectedPreset, OverlayPresentationService.NormalizeLayout(removedPreset));
     }
 
     [Fact]
-    public void BuiltInCatalogExposesTheCompanellaPresetFamily()
+    public void BuiltInCatalogIncludesMapCardAndItsVariants()
     {
         var catalog = new OverlayPresetCatalog();
         var builtInRoot = Path.GetFullPath(catalog.BuiltInDirectory)
@@ -83,7 +83,7 @@ public sealed class OverlayPresentationServiceTests
             .ToArray();
 
         Assert.Equal(
-            ["companella", "companella-radar", "mania-tracker-like"],
+            ["companella", "companella-radar", "mania-tracker-like", "map-card"],
             builtIns);
     }
 

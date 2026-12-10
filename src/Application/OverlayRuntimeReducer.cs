@@ -214,7 +214,7 @@ public static class OverlayRuntimeReducer
 
         if (current.GameplayState == RealtimePlayState.Results &&
             snapshot.State is not (RealtimePlayState.Results or RealtimePlayState.Unknown) &&
-            latestAnalysis?.Difficulty is { PerformanceMsd: null, PerformanceAccuracy: not null })
+            latestAnalysis?.Difficulty is { PerformanceMsd: null, PerformanceAccuracy: not null, PerformancePassed: null })
         {
             latestAnalysis = latestAnalysis with
             {
@@ -222,6 +222,7 @@ public static class OverlayRuntimeReducer
                 {
                     PerformanceAccuracy = null,
                     PerformanceRate = null,
+                    PerformanceMods = null,
                     PerformanceProvider = string.Empty,
                     PerformanceDan = null,
                     PerformanceAccuracyTimeline = null

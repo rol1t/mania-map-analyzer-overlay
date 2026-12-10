@@ -106,11 +106,12 @@ public static class StableOsrReplayReader
             string playerName = ReadOsuString(reader);
             string replayHash = ReadOsuString(reader);
 
-            int perfectCount = reader.ReadUInt16();
+            // Legacy order is 300, 100, 50, Geki, Katu, miss.
             int greatCount = reader.ReadUInt16();
-            int goodCount = reader.ReadUInt16();
             int okCount = reader.ReadUInt16();
             int mehCount = reader.ReadUInt16();
+            int perfectCount = reader.ReadUInt16();
+            int goodCount = reader.ReadUInt16();
             int missCount = reader.ReadUInt16();
             int score = reader.ReadInt32();
             int maxCombo = reader.ReadUInt16();
@@ -135,8 +136,8 @@ public static class StableOsrReplayReader
                 ? reader.ReadInt64()
                 : 0;
             string frameData = DecompressFrameData(compressed, lazer);
-            IReadOnlyList<ReplayInputEvent> inputEvents = lazer
-                ? LazerReplayDecoder.DecodeFrameString(frameData)
+            IReadOnlyList<ReplayInputEvent> inputEvents = mode == 3
+                ? StableReplayDecoder.DecodeManiaFrames(frameData, lazer ? "lazer.osr.frames" : "stable.osr.frames")
                 : StableReplayDecoder.DecodeFrameString(frameData, "stable.osr.frames");
 
             DateTimeOffset? playedAt = ticks > 0
@@ -192,9 +193,9 @@ public static class StableOsrReplayReader
 
         byte[] properties = compressed[..5];
         ulong decodedLength = BinaryPrimitives.ReadUInt64LittleEndian(compressed.AsSpan(5, 8));
-        const int remoteLimit = 32 * 1024 * 1024;
-        var limit = lazer ? remoteLimit : int.MaxValue;
-        if (decodedLength > (ulong)limit || (lazer && BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)) > remoteLimit))
+        const int limit = 32 * 1024 * 1024;
+        var unknownSize = !lazer && decodedLength == ulong.MaxValue;
+        if ((!unknownSize && decodedLength > limit) || BinaryPrimitives.ReadUInt32LittleEndian(properties.AsSpan(1)) > limit)
         {
             throw new ReplayCorruptException("The .osr replay frame payload is too large.");
         }
@@ -208,9 +209,9 @@ public static class StableOsrReplayReader
             properties,
             compressedStream,
             compressed.Length - LzmaHeaderLength,
-            (long)decodedLength,
+            unknownSize ? -1 : (long)decodedLength,
             leaveOpen: false);
-        using var output = new MemoryStream((int)decodedLength);
+        using var output = new MemoryStream(unknownSize ? 0 : (int)Math.Min(decodedLength, 65536));
         var buffer = new byte[8192];
         int read;
         while ((read = decoder.Read(buffer, 0, buffer.Length)) > 0)

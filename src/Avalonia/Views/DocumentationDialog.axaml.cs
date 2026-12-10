@@ -112,8 +112,8 @@ public partial class DocumentationDialog : Window
             {
                 var border = new Border
                 {
-                    Background = new SolidColorBrush(Color.Parse("#1A1E2A")),
-                    BorderBrush = new SolidColorBrush(Color.Parse("#2A2E3A")),
+                    Background = (IBrush)this.FindResource("GraphiteCard")!,
+                    BorderBrush = (IBrush)this.FindResource("GraphiteLine")!,
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(10),
@@ -225,7 +225,7 @@ public partial class DocumentationDialog : Window
                 FlushList();
                 var border = new Border
                 {
-                    BorderBrush = new SolidColorBrush(Color.Parse("#3A4156")),
+                    BorderBrush = (IBrush)this.FindResource("GraphiteLine")!,
                     BorderThickness = new Thickness(3, 0, 0, 0),
                     Padding = new Thickness(8, 4, 4, 4),
                     Margin = new Thickness(0, 4, 0, 4)
@@ -241,7 +241,7 @@ public partial class DocumentationDialog : Window
                 ContentPanel.Children.Add(new Border
                 {
                     Height = 1,
-                    Background = new SolidColorBrush(Color.Parse("#2A2E3A")),
+                    Background = (IBrush)this.FindResource("GraphiteLine")!,
                     Margin = new Thickness(0, 8, 0, 8)
                 });
                 continue;
@@ -296,7 +296,7 @@ public partial class DocumentationDialog : Window
                         Padding = new Thickness(0),
                         Background = Brushes.Transparent,
                         BorderThickness = new Thickness(0),
-                        Foreground = new SolidColorBrush(Color.Parse("#6EA8FF")),
+                        Foreground = (IBrush)this.FindResource("GraphiteAccent")!,
                         Cursor = new Cursor(StandardCursorType.Hand),
                         FontSize = 12
                     };
@@ -309,7 +309,7 @@ public partial class DocumentationDialog : Window
                         {
                             Text = linkText,
                             TextDecorations = TextDecorations.Underline,
-                            Foreground = new SolidColorBrush(Color.Parse("#6EA8FF"))
+                            Foreground = (IBrush)this.FindResource("GraphiteAccent")!
                         };
                     }
 
@@ -318,7 +318,7 @@ public partial class DocumentationDialog : Window
                 case InlineType.Code:
                     var codeBorder = new Border
                     {
-                        Background = new SolidColorBrush(Color.Parse("#242836")),
+                        Background = (IBrush)this.FindResource("GraphiteRaised")!,
                         CornerRadius = new CornerRadius(3),
                         Padding = new Thickness(4, 1, 4, 1),
                         Margin = new Thickness(2, 0, 2, 0)

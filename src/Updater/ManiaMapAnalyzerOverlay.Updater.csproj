@@ -6,6 +6,7 @@
     <RootNamespace>ManiaMapAnalyzerOverlay.Updater</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Core\ManiaMapAnalyzerOverlay.Core.csproj" />
     <InternalsVisibleTo Include="ManiaMapAnalyzerOverlay.Avalonia.Tests" />
   </ItemGroup>
 </Project>

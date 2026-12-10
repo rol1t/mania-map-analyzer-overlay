@@ -18,7 +18,7 @@ Each heading is a path from the callback argument, state. Names listed under a p
 
 state — widget context
   schemaVersion        Number, currently 1.
-  source               Integration ID: "tosu", "mania-tracker" or "etterna". Both osu!stable and osu!lazer can use tosu.
+  source               Selected local game library ("lazer", "stable" or "etterna").
   language             "en" or "ru". Use this for user-facing labels.
   overlayMode          Boolean. True in the floating widget, false in the launcher preview.
   analysisPending      Boolean. The selected chart's analysis is loading. Clear stale values when the chart changes and keep the layout stable.
@@ -61,6 +61,7 @@ state.difficulty — last rated play saved for this chart
   performanceAccuracy  Final accuracy as a fraction (0–1). For example, 0.9704 displays as 97.04%.
   performanceRate      Speed multiplier used for that play. It may differ from the currently selected chartRate.
   performanceProvider  Display string identifying the rating method, e.g. "MinaCalc · replay", "MinaCalc · estimate" or "Etterna".
+  performancePassed    Optional boolean for a saved local lazer attempt. False means failed; show accuracy without a full-chart MSD or DAN.
   performanceDan       Optional earned DAN estimate using the rank shape above. Use its value for the displayed tier.
   performanceAccuracyTimeline
                        Array of {timeMs, accuracy} samples for the saved play. Time is in chart milliseconds and accuracy is cumulative, in fractions. A saved rating can exist without a graph.
@@ -83,33 +84,21 @@ SOURCE AVAILABILITY
 
 Read each field defensively, even where a source supports it.
 
-| Data | tosu | ManiaTracker API | Etterna |
-| --- | --- | --- | --- |
-| Chart ID, artist, title, difficulty name | Map metadata | lazer selection | Bridge metadata |
-| Set ID, mapper, BPM label, OD | Map metadata | lazer metadata | Unavailable |
-| Map HP, chart background | When available | Unavailable | No Etterna artwork or HP |
-| Game status | Play, pause and optional focus | isPlaying while connected | Selection, play, results |
-| modeTags | Visible analyzer tags | Empty | Empty |
-| Selected chartRate | Unavailable | Selected lazer rate | Unavailable |
-| Keys, LN%, chart MSD, skills, chart DAN | Local analysis or Tracker enrichment | Tracker chart data | Local chart analysis |
-| msdProvider | MinaCalc, Prism 0.26 for supported 7K charts, or ManiaTracker API | ManiaTracker API when rated | Local calculator name when rated |
-| SR | Analyzer or map | lazer | Local analyzer |
-| Rice/LN difficulty series | Local analyzer | Unavailable | Local analyzer |
-| Last play MSD, accuracy, rate | Rated play | Matched or saved osu! play | Overall SSR, Wife accuracy, rate |
-| Play DAN | Eligible osu! play | Eligible osu! play | Unavailable |
-| Play accuracy graph | Recorded samples | Saved or recovered samples | Unavailable |
-| Live score, offsets, coaching | When telemetry exists | Unavailable | Unavailable |
+| Fields | Local source |
+| --- | --- |
+| `source`, `beatmap`, `gameplay` | Selected library (`lazer`, `stable` or `etterna`), available chart metadata and game state. |
+| `skills`, `ranks`, `difficulty.chartRate`, `msdProvider`, `riceTimeline`, `lnTimeline` | Local chart and calculator output at the selected rate. Availability depends on the chart and calculator. |
+| `difficulty.scrollVelocity`, `difficulty.practice` | Scroll changes from the selected chart and an estimate from the local player profile, when available. |
+| `difficulty.performanceMsd`, `performanceAccuracy`, `performanceRate`, `performanceProvider`, `performanceDan`, `performanceAccuracyTimeline` | Latest matching local result. Timing samples require a compatible replay or previously saved samples. |
 
-In Tracker mode, chart ratings depend on the online chart ID, selected rate and supported mods. A new play result requires a matching submitted lazer score. The launcher can estimate play MSD from judgements when replay timing is unavailable. Supported replay timing recovery covers 4K without long notes or Mirror at OD 0–10.
-
-Etterna needs the result bridge for a new saved result. It supplies final Wife accuracy and Overall SSR. The local analyzer supplies chart ratings separately.
+Chart and play values are optional. Replay timing recovery depends on the saved local score and replay format.
 
 EXAMPLE SNAPSHOT
 
-This is an abbreviated, synthetic ManiaTracker snapshot for testing. The selected chart is at 0.95x. The saved play was at 1.00x. Bind production rendering to subscribe so the user's actual data replaces the fixture.
+This is an abbreviated, synthetic osu!lazer snapshot for testing. The selected chart is at 0.95x. The saved play was at 1.00x. Bind production rendering to subscribe so the user's actual data replaces the fixture.
 
 {
-  "schemaVersion": 1, "source": "mania-tracker", "language": "en",
+  "schemaVersion": 1, "source": "lazer", "language": "en",
   "overlayMode": true, "analysisPending": false, "modeTags": [],
   "beatmap": { "id": "1234567", "title": "Night Drive", "artist": "Example Artist", "version": "Insane", "bpmLabel": "175" },
   "gameplay": { "isPlaying": false },
@@ -119,7 +108,7 @@ This is an abbreviated, synthetic ManiaTracker snapshot for testing. The selecte
   ],
   "ranks": [{ "systemId": "rc-dan", "value": "3++", "numericValue": 3.34, "isPrimary": true }],
   "difficulty": {
-    "chartRate": 0.95, "keys": 4, "lnPercent": 0, "starRating": 3.61, "msdProvider": "ManiaTracker API",
+    "chartRate": 0.95, "keys": 4, "lnPercent": 0, "starRating": 3.61, "msdProvider": "MinaCalc",
     "performanceMsd": 17.12, "performanceAccuracy": 0.9704, "performanceRate": 1, "performanceProvider": "MinaCalc · replay",
     "performanceDan": { "systemId": "rc-dan", "value": "Reform 4", "numericValue": 4.05 },
     "performanceAccuracyTimeline": [{ "timeMs": 1200, "accuracy": 1 }, { "timeMs": 82000, "accuracy": 0.9704 }]
@@ -129,3 +118,10 @@ This is an abbreviated, synthetic ManiaTracker snapshot for testing. The selecte
 DELIVERY
 
 Check a long title, a loading snapshot with empty data, a chart with no saved play, and genuine zero values. Return a ready-to-install folder or ZIP including its assets. In a text-only chat, provide the folder tree and the full contents of each file you create. Give the user the short installation path: Settings → Open skins folder… → place <skin name>/index.html and its files there → Reload skins → select the new name in the skin list.
+
+Optional map guidance inside state.difficulty
+- practice: { "tier": "passable", "margin": -0.6, "skill": "JackSpeed" }. The other tier IDs are clearable and dont-even-try. Margin is player rating minus the limiting substantial skill demand at the selected rate. This is an estimate for 4K with an eligible local player profile and matching chart in the selected offline library.
+- vibro: { "targetKps": 24, "laneKps": 12 }. A present object flags vibro even when both numbers are null. Chart MSD can be unreliable. Target counts physical key presses per real second in a sustained repeated-key section; laneKps counts one key in the same window. Local lazer and headless analysis with note data can supply numbers. A title-only lazer match supplies the flag. Online ratings alone supply no KPS.
+- When analysis is pending or when fields disappear, clear the old map's guidance. Give the vibro warning priority over the playability estimate.
+
+For local game snapshots gameClient identifies lazer, stable or etterna. difficulty.scrollVelocity has level (none, light, hard or memory-like), changes (count) and spread (maximum/minimum speed ratio). A missing object means unknown. A memory-like tag describes timing patterns and remains an estimate.

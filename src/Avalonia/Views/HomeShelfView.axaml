@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:ManiaMapAnalyzerOverlay.Avalonia.Views"
+             x:Class="ManiaMapAnalyzerOverlay.Avalonia.Views.HomeShelfView" x:CompileBindings="False">
+  <UserControl.Styles>
+    <Style Selector="ItemsControl.shelfItems">
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></Setter>
+    </Style>
+    <Style Selector="views|HomeShelfView.strip ItemsControl.shelfItems">
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></Setter>
+    </Style>
+    <Style Selector=":is(Control).skillRow"><Setter Property="MinHeight" Value="19"/></Style>
+    <Style Selector="views|HomeShelfView.wrapSkills :is(Control).skillRow"><Setter Property="MinHeight" Value="38"/></Style>
+  </UserControl.Styles>
+  <Border Classes="graphiteCard" Padding="9,5,9,3">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="2">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <PathIcon Name="GroupIcon" Width="15" Height="15" VerticalAlignment="Center" Foreground="{DynamicResource GraphiteAccent}"/>
+          <TextBlock Grid.Column="1" Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </Grid>
+        <Button Name="More" Grid.Column="1" Padding="5,4" Background="Transparent" BorderThickness="0" FontSize="12" Click="More_Click"/>
+        <Button Name="Dice" Grid.Column="2" Padding="4" MinWidth="26" MinHeight="26" Click="Dice_Click">
+          <Panel Width="17" Height="17" RenderTransform="rotate(-8deg)">
+            <Border CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource GraphiteInk}"/>
+            <Path Fill="{DynamicResource GraphiteInk}" Data="M4,4h2v2h-2z M11,4h2v2h-2z M7.5,7.5h2v2h-2z M4,11h2v2h-2z M11,11h2v2h-2z"/>
+          </Panel>
+        </Button>
+      </Grid>
+      <TextBlock Grid.Row="1" Name="Caption" FontSize="12" Foreground="{DynamicResource GraphiteMuted}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #Caption.Text}"/>
+      <TextBlock Grid.Row="2" Name="Empty" Margin="0,8" FontSize="13" Foreground="{DynamicResource GraphiteMuted}" TextWrapping="Wrap"/>
+      <ItemsControl Grid.Row="2" Name="LoadingCards" Classes="shelfItems" IsVisible="False" IsHitTestVisible="False" Focusable="False">
+        <ItemsControl.ItemTemplate><DataTemplate>
+          <Border Classes="graphiteCard" Margin="2,2,2,3" Padding="6,3">
+            <views:HomeCardHeader MinHeight="{Binding}">
+              <Border Classes="skeleton"/>
+              <StackPanel Spacing="1" VerticalAlignment="Center">
+                <StackPanel MinHeight="43" Spacing="4">
+                  <Border Classes="skeleton" Height="10" HorizontalAlignment="Left" Width="115" Margin="0,4,0,0"/>
+                  <Border Classes="skeleton" Width="66" Height="8" HorizontalAlignment="Left"/>
+                  <Border Classes="skeleton" Width="94" Height="8" HorizontalAlignment="Left"/>
+                </StackPanel>
+                <WrapPanel Classes="skillRow" ItemSpacing="4"><Border Classes="skeleton" Width="85" Height="14" VerticalAlignment="Top"/><Border Classes="skeleton" Width="88" Height="14" VerticalAlignment="Top"/></WrapPanel>
+              </StackPanel>
+            </views:HomeCardHeader>
+          </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl Grid.Row="2" Name="Cards" Classes="shelfItems">
+        <ItemsControl.ItemTemplate><DataTemplate>
+          <views:PracticeMapCard Classes="compact" Margin="2,2,2,3" OpenRequested="Map_Click"/>
+        </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Grid>
+  </Border>
+</UserControl>

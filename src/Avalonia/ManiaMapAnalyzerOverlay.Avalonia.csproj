@@ -3,7 +3,11 @@
     <OutputType Condition="'$(OS)' == 'Windows_NT'">WinExe</OutputType>
     <OutputType Condition="'$(OS)' != 'Windows_NT'">Exe</OutputType>
     <AssemblyName>Mania Map Analyzer Overlay</AssemblyName>
+    <ApplicationIcon>Assets/app-icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <IncludeStableReader Condition="'$(RuntimeIdentifier)' == '' or $(RuntimeIdentifier.StartsWith('win-'))">true</IncludeStableReader>
+    <DefineConstants Condition="'$(IncludeStableReader)' == 'true'">$(DefineConstants);OSU_STABLE_READER</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,7 +23,6 @@
     <Compile Include="..\Services\UiText.cs" Link="Shared\UiText.cs" />
     <None Include="..\..\assets\etterna\**" LinkBase="Assets\etterna" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\overlay\**" LinkBase="Assets\overlay" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-    <None Include="..\..\assets\analyzers\**" LinkBase="Assets\analyzers" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\analyzer-engines\**" LinkBase="Assets\analyzer-engines" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
     <None Include="..\..\assets\localization\**" LinkBase="Assets\localization" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
 
@@ -30,8 +33,6 @@
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/etterna/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\overlay\**"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/overlay/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\..\assets\analyzers\**"
-                      LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzers/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\analyzer-engines\**"
                       LogicalName="ManiaMapAnalyzerOverlay.RuntimeAssets/Assets/analyzer-engines/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\assets\localization\**"
@@ -50,11 +51,24 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.18" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.18" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.18" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.18" />
-    <PackageReference Include="Avalonia.Controls.WebView" Version="11.4.1" />
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="OsuMemoryDataProvider" Version="0.12.3" Condition="'$(IncludeStableReader)' == 'true'" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.12" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
+    <PackageReference Include="Realm" Version="20.1.0" ExcludeAssets="build;buildTransitive;analyzers" />
   </ItemGroup>
+
+  <Target Name="ExcludeNativeGraphicsDebugSymbols" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishSingleFile)' == 'true' and $(RuntimeIdentifier.StartsWith('win-'))">
+    <ItemGroup>
+      <!-- These packages declare their PDBs as native runtime assets. -->
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.RelativePath)' == 'libHarfBuzzSharp.pdb' or '%(ResolvedFileToPublish.RelativePath)' == 'libSkiaSharp.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ru" class="overlay-layout-custom launcher-overlay-host overlay-map-ready">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>osu!lazer compact — предпросмотр виджета</title>
+  <link rel="stylesheet" href="osu-lazer-compact.css">
+  <style>
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+      background: #111119;
+      color: #f5f4f8;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    html.overlay-layout-custom {
+      --overlay-host-width: min(calc(100vw - 56px), 540px);
+      --overlay-preview-width: min(calc(100vw - 56px), 540px);
+    }
+
+    .preview-frame {
+      box-sizing: border-box;
+      display: grid;
+      min-height: 100vh;
+      padding: 28px;
+      place-items: start center;
+      background:
+        radial-gradient(ellipse at 50% 0, rgba(255, 102, 168, .08), transparent 45%),
+        #111119;
+    }
+
+    .preview-content {
+      width: min(100%, 540px);
+    }
+
+    .preview-caption {
+      margin: 0 0 9px 2px;
+      color: #9291a2;
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .dashboard {
+      container-type: inline-size;
+    }
+
+    .status-row {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+    }
+
+    .overlay-comp-summary-rating .overlay-comp-summary-label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .overlay-comp-summary-icon {
+      color: #ffd166;
+    }
+
+    .overlay-comp-summary-method {
+      padding: 2px 5px;
+      color: #c6bfd5;
+      border: 1px solid #51435c;
+      border-radius: 999px;
+      font-size: 8px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-frame">
+    <div class="preview-content">
+      <p class="preview-caption">Предпросмотр · демонстрационные данные</p>
+      <div class="dashboard">
+        <main class="main-card bars-none" data-overlay-host-root aria-busy="false">
+          <div id="overlay-comp-cover-layer" class="overlay-comp-cover-layer" aria-hidden="true"></div>
+
+          <div class="status-row">
+            <span class="status" id="status">Aster Vale - Night Circuit [Afterglow] // Mio</span>
+          </div>
+
+          <div id="overlay-comp-meta" class="overlay-comp-meta">
+            <div class="overlay-comp-map">
+              <span id="overlay-comp-mapper">Mapped by Mio</span>
+              <span id="overlay-comp-version" class="overlay-comp-muted"> · [Afterglow]</span>
+              <span id="overlay-comp-rate" class="overlay-comp-muted"> · 0.95×</span>
+            </div>
+            <div id="overlay-play-result" class="overlay-play-result" role="status">
+              <div class="overlay-play-result-head">
+                <div class="overlay-play-result-rating">
+                  <span id="overlay-play-result-label" class="overlay-play-result-label">Last play MSD</span>
+                  <strong id="overlay-play-result-value">18.3 MSD</strong>
+                  <span id="overlay-play-result-details">97.68% · 1× · MinaCalc</span>
+                </div>
+                <div id="overlay-play-dan" class="overlay-play-dan">
+                  <span id="overlay-play-dan-label" class="overlay-play-result-label">Play DAN</span>
+                  <strong id="overlay-play-dan-value">≈ Reform 5+</strong>
+                </div>
+              </div>
+              <div id="overlay-play-accuracy" class="overlay-play-accuracy" hidden></div>
+            </div>
+          </div>
+
+          <section id="overlay-comp-summary" class="overlay-comp-summary" aria-label="Сводка сложности">
+            <div class="overlay-comp-summary-item overlay-comp-summary-rating">
+              <div class="overlay-comp-overall">
+                <strong id="overlay-summary-overall">21.42</strong>
+                <span id="overlay-summary-overall-caption" class="overlay-comp-overall-label">Overall MSD</span>
+                <span id="overlay-summary-overall-method" class="overlay-comp-overall-method">MinaCalc</span>
+              </div>
+              <span class="overlay-comp-summary-label">
+                <span class="overlay-comp-summary-icon" aria-hidden="true">★</span>
+                <span id="overlay-summary-star-caption">Est. star rating</span>
+                <span id="overlay-summary-star-method" class="overlay-comp-summary-method">Companella</span>
+              </span>
+              <strong id="overlay-summary-star" class="overlay-comp-summary-value">4.82 SR</strong>
+              <small id="overlay-summary-msd" class="overlay-comp-summary-note" hidden>21.42 MSD · MinaCalc</small>
+              <small id="overlay-summary-star-meta" class="overlay-comp-summary-note">LN share 14.2% · Keys 4</small>
+            </div>
+            <div class="overlay-comp-summary-item">
+              <span class="overlay-comp-summary-label">BPM</span>
+              <strong id="overlay-summary-bpm" class="overlay-comp-summary-value">185</strong>
+            </div>
+            <div id="overlay-summary-rc-dan-card" class="overlay-comp-summary-item overlay-comp-summary-dan overlay-comp-summary-rc-dan">
+              <span class="overlay-comp-summary-label">
+                <span class="overlay-comp-summary-dan-chip" aria-hidden="true">RC</span>
+                <span>DAN</span>
+              </span>
+              <strong id="overlay-summary-rc-dan" class="overlay-comp-summary-value">6+</strong>
+              <small id="overlay-summary-rc-dan-value" class="overlay-comp-summary-note">≈ 6.21</small>
+            </div>
+            <div id="overlay-summary-ln-dan-card" class="overlay-comp-summary-item overlay-comp-summary-dan overlay-comp-summary-ln-dan">
+              <span class="overlay-comp-summary-label">
+                <span class="overlay-comp-summary-dan-chip" aria-hidden="true">LN</span>
+                <span>DAN</span>
+              </span>
+              <strong id="overlay-summary-ln-dan" class="overlay-comp-summary-value">4+</strong>
+              <small id="overlay-summary-ln-dan-value" class="overlay-comp-summary-note">LN rating</small>
+            </div>
+          </section>
+
+          <section id="overlay-comp-chart" class="overlay-comp-chart" aria-label="Сложность по скилсетам">
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Overall</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 21.42%; --overlay-color: #ff66a8"><span class="overlay-comp-number overlay-comp-number-outside">21.42</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Technical</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 20.17%; --overlay-color: #68baff"><span class="overlay-comp-number overlay-comp-number-outside">20.17</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Jumpstream</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 19%; --overlay-color: #65d6ce"><span class="overlay-comp-number overlay-comp-number-outside">19.00</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Stream</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 16.53%; --overlay-color: #ffd166"><span class="overlay-comp-number overlay-comp-number-outside">16.53</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Handstream</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 16.24%; --overlay-color: #b69cff"><span class="overlay-comp-number overlay-comp-number-outside">16.24</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Stamina</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 15.57%; --overlay-color: #8ad982"><span class="overlay-comp-number overlay-comp-number-outside">15.57</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">Chordjack</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 12.4%; --overlay-color: #ff9b73"><span class="overlay-comp-number overlay-comp-number-outside">12.40</span></div></div>
+            </div>
+            <div class="overlay-comp-column">
+              <div class="overlay-comp-label">JackSpeed</div>
+              <div class="overlay-comp-barbox"><div class="overlay-comp-bar" style="--overlay-value: 11.71%; --overlay-color: #e991ce"><span class="overlay-comp-number overlay-comp-number-outside">11.71</span></div></div>
+            </div>
+          </section>
+
+          <section id="overlay-difficulty-timeline" class="overlay-difficulty-timeline" aria-label="Изменение сложности карты">
+            <div class="overlay-difficulty-timeline-header">
+              <span class="overlay-difficulty-timeline-title">Difficulty over time</span>
+              <span class="overlay-difficulty-timeline-legend">
+                <span id="overlay-difficulty-timeline-rice-legend" class="overlay-difficulty-timeline-legend-rice">Rice</span>
+                <span id="overlay-difficulty-timeline-ln-legend" class="overlay-difficulty-timeline-legend-ln">LN</span>
+              </span>
+              <span id="overlay-difficulty-timeline-current" class="overlay-difficulty-timeline-current">—</span>
+            </div>
+            <div class="overlay-difficulty-timeline-plot">
+              <svg viewBox="0 0 1000 180" preserveAspectRatio="none" role="img" aria-label="Демо-график сложности">
+                <path id="overlay-difficulty-timeline-area" d="M0 160 L90 80 L190 72 L280 120 L370 32 L460 70 L560 92 L650 28 L740 76 L825 124 L910 80 L1000 158 L1000 180 L0 180 Z"></path>
+                <path id="overlay-difficulty-timeline-line" d="M0 160 L90 80 L190 72 L280 120 L370 32 L460 70 L560 92 L650 28 L740 76 L825 124 L910 80 L1000 158"></path>
+                <path id="overlay-difficulty-timeline-ln-area" d="M0 172 L90 150 L190 110 L280 136 L370 92 L460 112 L560 164 L650 124 L740 84 L825 130 L910 160 L1000 174 Z"></path>
+                <path id="overlay-difficulty-timeline-ln-line" d="M0 172 L90 150 L190 110 L280 136 L370 92 L460 112 L560 164 L650 124 L740 84 L825 130 L910 160 L1000 174"></path>
+                <line id="overlay-difficulty-timeline-cursor" x1="0" y1="0" x2="0" y2="180" hidden></line>
+              </svg>
+            </div>
+            <div class="overlay-difficulty-timeline-footer">
+              <span id="overlay-difficulty-timeline-start">0:00</span>
+              <span>difficulty</span>
+              <span id="overlay-difficulty-timeline-end">1:34</span>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

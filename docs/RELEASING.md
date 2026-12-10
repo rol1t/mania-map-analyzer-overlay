@@ -9,6 +9,10 @@ also keeps the native UI `.dylib` files beside the launcher for code signing.
 The build scripts validate these contents and execute the published binary in
 verification mode to extract and validate its embedded runtime payload and updater helper.
 
+## Local game packages
+
+All platform packages include the local chart calculators. Build Windows x64 with `scripts/build.ps1` or select a runtime with `scripts/build.sh -r osx-arm64` on macOS.
+
 ## Automated checks before a release
 
 Open **Actions → Build launcher → Run workflow** in GitHub and choose the branch
@@ -51,9 +55,7 @@ The desktop check covers native startup and the WebView loading page. See
 CI archives are not Apple-notarized. Developer ID signing and notarization need
 the maintainer's Apple credentials and must happen before public distribution
 that promises normal Gatekeeper acceptance. Publish SHA-256 checksums for both
-architectures. Do not describe these packages as supporting native macOS osu!
-telemetry: upstream tosu currently does not support it. Analysis requires an
-existing compatible API, for example through a loopback SSH tunnel.
+architectures.
 
 ## 2.5.1 release notes
 
@@ -78,7 +80,7 @@ existing compatible API, for example through a loopback SSH tunnel.
 - The desktop overlay can be resized by dragging its edges or corners while osu! is inactive; `Ctrl` + mouse wheel remains available as an alternative.
 
 1. Run `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1` on Windows. On Linux, run `bash ./scripts/build.sh --runtime linux-x64 --output artifacts/payload`.
-2. Confirm that `artifacts\payload` contains only `Mania Map Analyzer Overlay.exe`, then launch it to verify the GUI bootstrap downloads compatible tosu and analyser components. On Linux, confirm and launch the single `artifacts/payload/Mania Map Analyzer Overlay` binary.
+2. Confirm that `artifacts\payload` contains only `Mania Map Analyzer Overlay.exe`, then launch it to verify local chart analysis. On Linux, confirm and launch the single `artifacts/payload/Mania Map Analyzer Overlay` binary.
 3. Test osu!stable, osu!lazer, both UI languages, normal window mode, overlay mode and shutdown.
 4. Package Windows with `powershell -ExecutionPolicy Bypass -File .\scripts\package-installer.ps1 -RuntimeIdentifier win-x64`; package Linux with `bash ./scripts/package.sh --runtime linux-x64`.
 5. Create the platform application archives and publish them as GitHub Release assets.
@@ -88,7 +90,7 @@ existing compatible API, for example through a loopback SSH tunnel.
 
 1. Запустите `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1` в Windows. В Linux используйте `bash ./scripts/build.sh --runtime linux-x64 --output artifacts/payload`.
 2. Убедитесь, что `artifacts\payload` содержит только `Mania Map Analyzer Overlay.exe`, затем запустите его; установка компонентов выполняется внутри GUI. В Linux проверьте и запустите единственный бинарный файл `artifacts/payload/Mania Map Analyzer Overlay`.
-3. Проверьте osu!stable, osu!lazer, оба языка, обычное окно, оверлей и завершение tosu при выходе.
+3. Проверьте osu!stable, osu!lazer, оба языка, обычное окно, оверлей и выход из приложения.
 4. Упакуйте Windows через `powershell -ExecutionPolicy Bypass -File .\scripts\package-installer.ps1 -RuntimeIdentifier win-x64`, Linux через `bash ./scripts/package.sh --runtime linux-x64`.
 5. Создайте архивы приложения для платформ и прикрепите их к GitHub Release.
 6. Публикуйте SHA-256 суммы вместе с каждым выпуском.

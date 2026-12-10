@@ -34,6 +34,8 @@ public sealed record EffectiveAnalysisConfiguration
         "skills.ln"
     ];
 
+    private static readonly string[] _patternMetrics = ["pattern.scroll.level", "pattern.scroll.changes", "pattern.scroll.spread", "pattern.vibro", "pattern.vibro.targetKps", "pattern.vibro.laneKps"];
+
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
     public string DefaultEngineId { get; init; } = "mania-map-analyser-headless";
@@ -145,7 +147,7 @@ public sealed record EffectiveAnalysisConfiguration
         bindings.Add(lnLabelBinding);
         bindings.Add(new EffectiveWidgetBinding("difficulty.keys", [new SourceMetricCandidate(source.SourceId, "difficulty.keys")]));
         bindings.Add(new EffectiveWidgetBinding("difficulty.msdProvider", [new SourceMetricCandidate(source.SourceId, "difficulty.msdProvider")], allowsNull: true));
-        foreach (string metricId in _defaultSkillMetricIds)
+        foreach (string metricId in _defaultSkillMetricIds.Concat(_patternMetrics))
         {
             bindings.Add(new EffectiveWidgetBinding(
                 metricId,
@@ -230,7 +232,7 @@ public sealed record EffectiveAnalysisConfiguration
             new EffectiveWidgetBinding(
                 "dan.ln.label",
                 [new SourceMetricCandidate(sourceId, "dan.ln.label")]));
-        foreach (string metricId in _defaultSkillMetricIds)
+        foreach (string metricId in _defaultSkillMetricIds.Concat(_patternMetrics))
         {
             AppendGeneratedBindingIfMissing(
                 bindings,
@@ -250,6 +252,7 @@ public sealed record EffectiveAnalysisConfiguration
         }
 
         if (binding.AllowsNull && !_defaultSkillMetricIds.Contains(binding.TargetMetricId)
+            && !_patternMetrics.Contains(binding.TargetMetricId)
             && binding.TargetMetricId is not ("difficulty.msdProvider" or "difficulty.timeline"
                 or "difficulty.rice.timeline"
                 or "difficulty.ln.timeline"))
@@ -259,7 +262,7 @@ public sealed record EffectiveAnalysisConfiguration
 
         return binding.TargetMetricId switch
         {
-            "difficulty.keys" or "difficulty.msdProvider" or "difficulty.star" or "difficulty.timeline" or "difficulty.rice.timeline" or "difficulty.ln.timeline" or "difficulty.label" or "dan.rc.label" or "dan.rc.numeric" or "dan.ln.label"
+            "pattern.scroll.level" or "pattern.scroll.changes" or "pattern.scroll.spread" or "pattern.vibro" or "pattern.vibro.targetKps" or "pattern.vibro.laneKps" or "difficulty.keys" or "difficulty.msdProvider" or "difficulty.star" or "difficulty.timeline" or "difficulty.rice.timeline" or "difficulty.ln.timeline" or "difficulty.label" or "dan.rc.label" or "dan.rc.numeric" or "dan.ln.label"
                 => binding.Candidates.Length == 1
                     && string.Equals(binding.Candidates[0].MetricId, binding.TargetMetricId, StringComparison.OrdinalIgnoreCase),
             "difficulty.lnPercent" => binding.Candidates.All(candidate =>

@@ -33,27 +33,6 @@ public sealed class LazerPlayRatingTests
     }
 
     [Fact]
-    public void MatchesSubmittedScoreByAttemptAndRate()
-    {
-        using var scores = JsonDocument.Parse("""
-            [
-              {"id":13,"user_id":99,"ruleset_id":3,"beatmap_id":123,"passed":true,"ended_at":"2026-12-07T14:02:00Z",
-               "mods":[{"acronym":"DT"}],"accuracy":0.98,"statistics":{"perfect":300}},
-              {"id":12,"user_id":99,"ruleset_id":3,"beatmap_id":123,"passed":true,"ended_at":"2026-12-07T14:01:59Z",
-               "mods":[{"acronym":"DT","settings":{"speed_change":1.2}}],"accuracy":0.95,"statistics":{"perfect":280,"great":20},"has_replay":true},
-              {"id":11,"user_id":99,"ruleset_id":3,"beatmap_id":123,"passed":true,"ended_at":"2026-12-07T13:48:00Z",
-               "mods":[{"acronym":"DT","settings":{"speed_change":1.2}}],"accuracy":0.98,"statistics":{"perfect":300}}
-            ]
-            """);
-        var attempt = new LazerCompletedPlay(_map, _start, _start.AddMinutes(2));
-        var matched = Assert.IsType<OsuSubmittedScore>(OsuSubmittedScoreClient.FindMatchingScore(scores.RootElement, 99, attempt, new HashSet<long>()));
-        Assert.Equal(12L, matched.Id);
-        Assert.True(matched.HasReplay);
-        Assert.Equal(300, matched.Judgements.Total);
-        Assert.Null(OsuSubmittedScoreClient.FindMatchingScore(scores.RootElement, 99, attempt, new HashSet<long> { 12 }));
-    }
-
-    [Fact]
     public void UsesReplayTimingOnlyWhenJudgementsMatch()
     {
         var chart = OsuBeatmapParser.Parse("[Difficulty]\nCircleSize:4\n[HitObjects]\n64,192,1000,1,0\n192,192,1500,1,0\n", "chart");
@@ -109,27 +88,6 @@ public sealed class LazerPlayRatingTests
         }
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.NotFound, 2)]
-    [InlineData(HttpStatusCode.Forbidden, 1)]
-    public async Task RetriesAReplayThatIsNotUploadedYetButStopsWhenAccessIsDenied(HttpStatusCode firstStatus, int expectedRequests)
-    {
-        using var handler = new ReplayHandler(firstStatus);
-        using var client = new OsuSubmittedScoreClient(handler, new OsuScoreCredentials(1, 2, "test"));
-
-        var bytes = await client.GetReplayAsync(123, CancellationToken.None);
-
-        Assert.Equal(expectedRequests, handler.Downloads);
-        if (firstStatus == HttpStatusCode.Forbidden)
-        {
-            Assert.Null(bytes);
-        }
-        else
-        {
-            Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
-        }
-    }
-
     private static byte[] CreateReplay(string checksum, DateTimeOffset date)
     {
         var frames = Convert.FromBase64String("XQAAgAApAAAAAAAAAAAYHx8EWDEQ8Pf9oJawXvFM8JgPImnhTmGc+f//kp4AAA==");
@@ -147,26 +105,4 @@ public sealed class LazerPlayRatingTests
         return data.ToArray();
     }
 
-    private sealed class ReplayHandler(HttpStatusCode firstStatus) : HttpMessageHandler
-    {
-        public int Downloads
-        {
-            get; private set;
-        }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            if (request.RequestUri?.AbsolutePath == "/oauth/token")
-            {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("""{"access_token":"test-token","expires_in":3600}""")
-                });
-            }
-
-            Assert.Equal("/api/v2/scores/123/download", request.RequestUri?.AbsolutePath);
-            var status = ++Downloads == 1 ? firstStatus : HttpStatusCode.OK;
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new ByteArrayContent([1, 2, 3]) });
-        }
-    }
 }

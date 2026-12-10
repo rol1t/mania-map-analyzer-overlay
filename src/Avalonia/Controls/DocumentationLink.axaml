@@ -3,6 +3,6 @@
              x:Class="ManiaMapAnalyzerOverlay.Avalonia.Controls.DocumentationLink">
   <Button x:Name="LinkButton" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
           Click="LinkButton_Click">
-    <TextBlock x:Name="LinkText" TextDecorations="Underline" Foreground="#6EA8FF" />
+    <TextBlock x:Name="LinkText" TextDecorations="Underline" Foreground="{DynamicResource GraphiteAccent}" />
   </Button>
 </UserControl>

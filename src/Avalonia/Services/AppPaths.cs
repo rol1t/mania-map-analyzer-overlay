@@ -12,22 +12,14 @@ public static class AppPaths
     public static string ResourceDirectory => _resourceDirectory ?? BaseDirectory;
     /// <summary>
     /// Mutable application data is deliberately kept outside the installation folder.
-    /// This lets a normal (non-administrator) user update tosu and edit CSS even when the
+    /// This lets a normal (non-administrator) user edit settings and CSS even when the
     /// launcher was installed under Program Files or /Applications.
     /// </summary>
     public static string DataDirectory => _dataDirectory ?? Path.Combine(GetDataRoot(), "ManiaMapAnalyzerOverlay");
 
-    // New installs and all updates always use a writable per-user directory.
-    // TosuService still falls back to LegacyTosuDirectory when an offline user
-    // starts an older portable installation before the first successful bootstrap.
-    public static string TosuDirectory => Path.Combine(DataDirectory, "tosu");
-    public static string LegacyTosuDirectory => Path.Combine(BaseDirectory, "tosu");
-    public static string TosuEnvironmentPath => Path.Combine(TosuDirectory, "tosu.env");
     public static string SettingsPath => Path.Combine(DataDirectory, "launcher-settings.json");
     public static string PlayMsdDirectory => Path.Combine(DataDirectory, "play-msd");
-    internal static string ManiaTrackerCacheDirectory => Path.Combine(DataDirectory, "mania-tracker-cache-v1");
     public static string EffectiveAnalysisConfigurationPath => Path.Combine(DataDirectory, "analysis-configuration.json");
-    public static string InstallStatePath => Path.Combine(DataDirectory, "install-state.json");
     public static string RuntimeDirectory => Path.Combine(DataDirectory, "runtime");
     public static string ToolsDirectory => Path.Combine(DataDirectory, "tools");
 

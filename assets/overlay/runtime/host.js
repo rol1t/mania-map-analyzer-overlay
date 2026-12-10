@@ -6,6 +6,7 @@
   }
 
   const config = window.__overlayHostConfig || window._overlayHostConfig || {};
+  const documentId = document.documentElement?.dataset?.maniaDocument;
   const overlayMode = config.overlayMode === true;
   const card = document.querySelector(config.hostSelector || "body");
   const disposers = [];
@@ -22,6 +23,7 @@
   const clampPercent = value => Math.max(50, Math.min(180, Math.round(value)));
 
   function send(message) {
+    if (documentId) message = "overlay:document:" + documentId + ":" + message;
     try {
       if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === "function") {
         window.chrome.webview.postMessage(message);
@@ -164,8 +166,7 @@
     if (reportFrame !== null) cancelAnimationFrame(reportFrame);
     reportFrame = null;
 
-    // offsetWidth/Height are independent of the transform and viewport.
-    // Apply the same transform that we measure, then report viewport CSS px.
+    // Layout dimensions stay in skin units. Report the painted bounds in viewport CSS pixels.
     const width = card.offsetWidth;
     const height = card.offsetHeight;
     if (width <= 0 || height <= 0) return;

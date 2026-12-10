@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using ManiaMapAnalyzerOverlay.Core.Diagnostics;
 using DiagnosticsDebug = global::System.Diagnostics.Debug;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
@@ -68,8 +69,7 @@ public static partial class AppLogger
         {
             lock (_sync)
             {
-                Directory.CreateDirectory(AppPaths.DataDirectory);
-                File.AppendAllText(LogPath, line + Environment.NewLine, new UTF8Encoding(false));
+                BoundedLogFile.Append(LogPath, line + Environment.NewLine);
             }
         }
         catch (Exception loggingException)

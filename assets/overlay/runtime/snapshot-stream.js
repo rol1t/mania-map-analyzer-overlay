@@ -42,29 +42,9 @@
     return value != null && String(value).trim() !== "";
   }
 
-  // Native realtime frames intentionally contain only the beatmap identity.
-  // The browser adapter normally supplies the full background URL, but a
-  // navigation/minimize race can make that frame arrive later (or be absent
-  // altogether). Tosu exposes a stable background endpoint keyed by map id,
-  // so the renderer can keep the image available without waiting for a
-  // second producer.
   function backgroundUrlFor(beatmap) {
-    if (!beatmap) return "";
-    if (hasText(beatmap.backgroundUrl)) {
-      const supplied = String(beatmap.backgroundUrl).trim();
-      // Headless metadata may contain a local filename/path rather than a
-      // browser URL. Do not turn that into a broken relative CSS URL; fall
-      // back to Tosu's HTTP endpoint below.
-      if (/^(?:https?:|data:|blob:|\/)/i.test(supplied)) return supplied;
-    }
-    if (window.__overlayHostConfig?.useManiaTracker) return "";
-    const id = String(beatmap.id || "").trim();
-    const host = typeof location !== "undefined" && location && location.host
-      ? String(location.host)
-      : "";
-    return id && host
-      ? `http://${host}/files/beatmap/background?ts=${encodeURIComponent(id)}`
-      : "";
+    const supplied = String(beatmap?.backgroundUrl || "").trim();
+    return /^(?:https?:|data:|blob:|\/)/i.test(supplied) ? supplied : "";
   }
 
   function mergeBeatmap(previous, current) {
@@ -219,7 +199,7 @@
     // presentation metadata learned by the browser adapter for that same map
     // (especially the background URL), but never carry it across a map
     // transition.
-    const beatmap = producer !== "mania-tracker" && !generationChanged(viewState, previousSnapshot)
+    const beatmap = producer !== "local" && !generationChanged(viewState, previousSnapshot)
       && currentBeatmapKey && currentBeatmapKey === previousBeatmapKey
       ? mergeBeatmap(previousBeatmap, currentBeatmap)
       : currentBeatmap;
@@ -254,7 +234,7 @@
   function mergeSnapshot(snapshot) {
     // Tracker publishes a complete frame for the selected rate, including empty
     // skills and ranks while loading or when the API has no rating at that rate.
-    if (realtimeProducer(snapshot) === "mania-tracker") return snapshot;
+    if (realtimeProducer(snapshot) === "local") return snapshot;
 
     var nativeMarker = isNativePauseCoachSnapshot(snapshot);
     if (nativeMarker) {

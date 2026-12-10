@@ -15,7 +15,7 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
 public sealed partial class AnalyzerEngineScriptBridge : IAnalyzerEngine, IAsyncDisposable
 {
     public const string NativeMessagePrefix = "analyzer-engine:";
-    public const string DefaultUpstreamRoot = "/ManiaMapAnalyser/";
+    public const string DefaultUpstreamRoot = "/vendor/";
 
     private readonly AnalyzerEnginePackage _package;
     private readonly IAnalyzerScriptHost _scriptHost;

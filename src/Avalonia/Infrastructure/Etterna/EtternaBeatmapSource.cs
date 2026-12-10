@@ -12,16 +12,19 @@ using ManiaMapAnalyzerOverlay.Core.Analysis;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Etterna;
 
-internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu, string? etternaRoot = null) : ITosuBeatmapSource, IAsyncDisposable
+internal sealed class EtternaBeatmapSource(string? etternaRoot = null) : IAsyncDisposable
 {
     private static readonly Uri _endpoint = new("ws://127.0.0.1:24061/ws");
     private const int MaximumFrameBytes = 16 * 1024 * 1024;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly string? _etternaRoot = etternaRoot ?? Environment.GetEnvironmentVariable("MMA_ETTERNA_ROOT");
     private TosuBeatmapSnapshot? _current;
+    private volatile bool _connected;
     private bool _playing;
     private bool _showingResult;
     private Task? _listener;
+
+    internal bool IsConnected => _connected;
 
     public TosuBeatmapSnapshot? Current => Volatile.Read(ref _current);
 
@@ -35,7 +38,7 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu, string? ette
         }
         if (Current is not { } etterna)
         {
-            return await tosu.GetCurrentAsync(cancellationToken).ConfigureAwait(false);
+            throw new InvalidOperationException("Etterna has not selected a chart.");
         }
 
         var live = await ReadResultAsync(etterna, "ManiaOverlayResult.txt", true, cancellationToken).ConfigureAwait(false);
@@ -99,6 +102,7 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu, string? ette
             try
             {
                 await socket.ConnectAsync(_endpoint, cancellationToken).ConfigureAwait(false);
+                _connected = true;
                 reportedConnectionError = false;
                 await ReceiveAsync(socket, cancellationToken).ConfigureAwait(false);
             }
@@ -120,6 +124,7 @@ internal sealed class EtternaBeatmapSource(ITosuBeatmapSource tosu, string? ette
             }
             finally
             {
+                _connected = false;
                 Volatile.Write(ref _current, null);
                 Volatile.Write(ref _playing, false);
                 Volatile.Write(ref _showingResult, false);

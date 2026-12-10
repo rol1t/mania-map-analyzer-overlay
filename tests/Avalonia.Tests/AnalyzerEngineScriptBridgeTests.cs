@@ -52,8 +52,9 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         Assert.DoesNotContain("/engines/test-headless/worker.mjs", bootstrap);
         Assert.DoesNotContain("data:text/javascript", bootstrap);
         Assert.Contains("__maniaMapAnalyzerOverlayHeadlessRuntimeModule", bootstrap);
-        Assert.Contains("ManiaMapAnalyser", bootstrap);
-        Assert.Contains("globalThis.location.href", bootstrap);
+        Assert.Contains("/vendor/", bootstrap);
+        Assert.DoesNotContain(":24050", bootstrap);
+        Assert.Contains("globalThis.document.baseURI", bootstrap);
         const string modulesMarker = "const modules = ";
         var start = bootstrap.IndexOf(modulesMarker, StringComparison.Ordinal) + modulesMarker.Length;
         var lineEnd = bootstrap.IndexOf('\n', start);
@@ -257,28 +258,6 @@ public sealed class AnalyzerEngineScriptBridgeTests : IAsyncLifetime
         var result = await analysisTask;
         Assert.Equal(AnalysisOutcome.Cancelled, result.Outcome);
         _host.Publish(ResultMessage(correlationId, "ok", """{"difficulty.star":{"value":99}}"""));
-    }
-
-    [Fact]
-    public void DeployerCopiesAndAtomicallyReplacesValidatedPackage()
-    {
-        var tosuDirectory = Path.Combine(_rootDirectory, "tosu");
-        var firstPackageDirectory = CreatePackage();
-        var firstPackage = Assert.Single(new AnalyzerEngineCatalog(_rootDirectory).Available());
-        var deployer = new AnalyzerEnginePackageDeployer(_diagnosticSink);
-
-        var first = deployer.Deploy(firstPackage, tosuDirectory);
-        Assert.False(first.ReplacedExisting);
-        Assert.Equal(firstPackage.ReadRuntimeScript(), File.ReadAllText(Path.Combine(first.TargetDirectory, "runtime.mjs")));
-
-        File.WriteAllText(Path.Combine(firstPackageDirectory, "runtime.mjs"), "runtime-v2");
-        var secondPackage = Assert.Single(new AnalyzerEngineCatalog(_rootDirectory).Available());
-        var second = deployer.Deploy(secondPackage, tosuDirectory);
-
-        Assert.True(second.ReplacedExisting);
-        Assert.Equal(first.TargetDirectory, second.TargetDirectory);
-        Assert.Equal("runtime-v2", File.ReadAllText(Path.Combine(second.TargetDirectory, "runtime.mjs")));
-        Assert.False(Directory.Exists(second.TargetDirectory + ".staging"));
     }
 
     private AnalysisRequest CreateRequest() => new(

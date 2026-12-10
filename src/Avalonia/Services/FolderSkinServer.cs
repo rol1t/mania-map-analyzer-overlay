@@ -65,7 +65,7 @@ internal sealed class FolderSkinServer : IAsyncDisposable
         string? file = relative == ".mania-skin-diagnostics.js"
             ? FolderSkins.FindFile(_shared, "skin-diagnostics.js")
             : FolderSkins.FindFile(Skin.DirectoryPath, relative);
-        if (file is null && (relative is "skin-api.js" or "skin-input.js" || relative.StartsWith("dan-images/", StringComparison.Ordinal)))
+        if (file is null && (relative is "skin-api.js" or "skin-input.js" or "practice-chip.js" or "practice-chip.css" || relative.StartsWith("dan-images/", StringComparison.Ordinal)))
         {
             file = FolderSkins.FindFile(_shared, relative);
         }

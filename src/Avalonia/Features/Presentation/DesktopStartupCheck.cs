@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using ManiaMapAnalyzerOverlay.Application;
@@ -25,7 +26,16 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             if (document.title === 'Lazer Graphite') {
                 const field = id => document.getElementById(id)?.textContent.replace(',', '.');
                 const card = document.querySelector('.card');
-                return String(card?.offsetWidth === 360 && card.offsetHeight === 164 && field('msd') === '21.42' &&
+                const footer = document.getElementById('last-play');
+                const values = document.getElementById('last-values');
+                const chips = document.querySelector('.practice-chips:not([hidden])');
+                const chipRow = chips ? chips.offsetHeight + parseFloat(getComputedStyle(chips).marginTop) +
+                    parseFloat(getComputedStyle(chips).marginBottom) : 0;
+                const fits = footer && values && footer.offsetHeight >= 33 && values.scrollWidth <= values.clientWidth + 1 &&
+                    values.getBoundingClientRect().bottom <= footer.getBoundingClientRect().bottom + 1 &&
+                    Math.abs(card.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom) <= 2;
+                return String(card?.offsetWidth === 360 && Math.abs(card.offsetHeight - footer.offsetHeight - chipRow - 131) <= 2 &&
+                    fits && field('msd') === '21.42' &&
                     field('rc-level') === 'Gamma+' && field('ln-level') === '4+' &&
                     !document.getElementById('last-play').hidden);
             }
@@ -36,7 +46,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             const dan = document.getElementById('overlay-summary-rc-dan-value');
             const rate = document.getElementById('overlay-comp-rate');
             if (!rating || rating.hidden || rating.getBoundingClientRect().width <= 0 ||
-                rate?.textContent.trim() !== '· 0.95×')
+                rate?.textContent.trim() !== '0.95×')
                 return 'false';
 
             const chart = document.getElementById('overlay-comp-chart');
@@ -58,7 +68,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                 if (result.hidden) return 'false';
                 try {
                     result.hidden = true;
-                    return String(ratingFits && badgesFit && card.offsetHeight < height && rating.textContent === '21.42 MSD · ManiaTracker API');
+                    return String(ratingFits && badgesFit && card.offsetHeight < height && rating.textContent === '21.42 MSD · MinaCalc');
                 } finally {
                     result.hidden = false;
                 }
@@ -68,7 +78,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             const labels = Array.from(chart.querySelectorAll('.overlay-comp-label'), label => label.textContent).join(',');
             const sortedSkills = 'Technical,Stream,Jumpstream,Stamina,Handstream,Chordjack,JackSpeed';
             if (!horizontal)
-                return String(rating.textContent === '21.42 MSD · ManiaTracker API' && labels === 'Overall,' + sortedSkills);
+                return String(rating.textContent === '21.42 MSD · MinaCalc' && labels === (document.documentElement.lang === 'ru' ? 'Общий,' : 'Overall,') + sortedSkills);
 
             const card = chart.closest('[data-overlay-host-root]');
             const result = document.getElementById('overlay-play-result');
@@ -117,20 +127,20 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                 graph.hidden = false;
             }
             return String(rating.textContent === '21.42' &&
-                document.getElementById('overlay-summary-overall-method')?.textContent === 'ManiaTracker API' &&
+                document.getElementById('overlay-summary-overall-method')?.textContent === 'MinaCalc' &&
                 danFits && ranksAreProminent && danCards.every(card => card.querySelector('.has-dan-image')) &&
                 lnRank.textContent === '' &&
                 playDan.textContent === '≈ 5+' && contentFits && slotIsStable);
         })()
         """;
 
-    public static ManiaTrackerFrame TrackerFixture
+    public static LocalGameFrame TrackerFixture
     {
         get;
-    } = new(true, "tracker.ready", new OverlayViewState
+    } = new(true, "tracker.local_ready", new OverlayViewState
     {
         Version = 1,
-        Producer = "mania-tracker",
+        Producer = "local",
         BeatmapId = "123456",
         Beatmap = new() { Id = "123456", Title = "Tracker fixture", Artist = "Mania" },
         Difficulty = new()
@@ -139,7 +149,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             ChartRate = 0.95,
             StarRating = 4.82,
             StarRatingAlgorithm = "Companella",
-            MsdProvider = ManiaTrackerChartRatings.ProviderName,
+            MsdProvider = "MinaCalc",
             PerformanceMsd = 18.30,
             PerformanceAccuracy = 0.97,
             PerformanceDan = new()
@@ -169,7 +179,8 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
     });
 
     public async Task VerifyAsync(
-        Window window, NativeWebView browser, string expectedTitle, Action navigate, Action navigateTracker, Func<Task>? verifyOverlay)
+        MainWindow window, Func<NativeWebView> currentBrowser, string expectedTitle, Action navigate, Action navigateTracker,
+        Func<NativeWebView, Task>? verifyOverlay)
     {
         var loadingPage = $$"""
             (() => {
@@ -179,9 +190,10 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                     getComputedStyle(document.body).display === 'grid');
             })()
             """;
-        await VerifyPageAsync(browser, loadingPage, "loading page", navigate);
+        await VerifyPageAsync(currentBrowser, loadingPage, "loading page", navigate);
 
-        await VerifyTrackerCardAsync(browser, navigateTracker);
+        await VerifyPageAsync(currentBrowser, TrackerCardProbe, "Mania Tracker card", navigateTracker);
+        var browser = currentBrowser();
 
         if (!window.IsVisible || window.ClientSize.Width <= 0 || window.ClientSize.Height <= 0)
         {
@@ -190,28 +202,45 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
 
         VerifyLauncherPanels(window, browser);
 
+        if (window.FindControl<TabStrip>("LibraryClient") is not null)
+        {
+            throw new InvalidOperationException("The osu!mania launcher should open without a game library switcher.");
+        }
+
         if (OperatingSystem.IsWindows())
         {
+            if (window.WindowDecorations != WindowDecorations.BorderOnly || window.ExtendClientAreaToDecorationsHint)
+            {
+                throw new InvalidOperationException("The launcher caption requires a resizable border without system caption buttons.");
+            }
             if (browser.Focusable || browser.Focus() || !browser.IsHitTestVisible)
             {
                 throw new InvalidOperationException("The Windows widget must receive pointer input without taking keyboard focus.");
             }
 
+            // Activation can deliver routed focus events even when Focus() was rejected.
+            browser.RaiseEvent(new FocusChangedEventArgs(InputElement.GotFocusEvent) { NewFocusedElement = browser });
+            browser.RaiseEvent(new FocusChangedEventArgs(InputElement.LostFocusEvent) { OldFocusedElement = browser });
             window.Activate();
         }
 
         if (verifyOverlay is not null)
         {
-            await verifyOverlay();
+            await verifyOverlay(browser);
         }
 
         AppLogger.Info("Desktop startup check", "Launcher window and WebView loaded successfully.");
+        if (OperatingSystem.IsMacOS())
+        {
+            await window.PrepareWebViewShutdownAsync();
+        }
         desktop.Shutdown();
     }
 
     private static void VerifyLauncherPanels(Window window, NativeWebView browser)
     {
-        var settings = window.GetControl<ToggleButton>("SettingsToggle");
+        var tabs = window.GetControl<TabStrip>("LauncherTabs");
+        var settings = window.GetControl<TabStripItem>("SettingsTab");
         var settingsPanel = window.GetControl<ScrollViewer>("SettingsPanel");
         var skins = window.GetControl<ListBox>("SkinSelector");
         var files = window.GetControl<Button>("OpenSkinsFolderButton");
@@ -222,24 +251,26 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             throw new InvalidOperationException($"Unexpected skin panel on startup: skins={skins.IsEffectivelyVisible}, selected={skins.SelectedIndex}, settings={settingsPanel.IsEffectivelyVisible}.");
         }
 
-        settings.IsChecked = true;
+        tabs.SelectedItem = settings;
         window.UpdateLayout();
         if (skins.IsEffectivelyVisible || !settingsPanel.IsEffectivelyVisible || !files.IsEffectivelyVisible || !openOverlay.IsEffectivelyVisible ||
-            !browser.IsEffectivelyVisible)
+            browser.IsEffectivelyVisible)
         {
-            throw new InvalidOperationException("Settings must expose skin management and keep the live preview and overlay action visible.");
+            throw new InvalidOperationException("The settings tab must show skin management and the overlay action in its own panel.");
         }
 
-        settings.IsChecked = false;
+        tabs.SelectedItem = window.GetControl<TabStripItem>("WidgetTab");
+        window.UpdateLayout();
         if (!skins.IsEffectivelyVisible || settingsPanel.IsEffectivelyVisible || skins.SelectedItem != selection)
         {
             throw new InvalidOperationException("Returning from settings must restore the same selected skin.");
         }
     }
 
-    public static Task VerifyTrackerCardAsync(NativeWebView browser, Action navigate) =>
-        VerifyPageAsync(browser, "String(!!document.querySelector('#folder-skin-host[data-skin-ready=true][data-skin-sized] iframe') && window.__overlayLatestViewState?.beatmapId === '123456')",
-            "Mania Tracker card", navigate);
+    private const string TrackerCardProbe = "String(!!document.querySelector('#folder-skin-host[data-skin-ready=true][data-skin-sized] iframe') && window.__overlayLatestViewState?.beatmapId === '123456')";
+
+    public static Task VerifyTrackerCardAsync(NativeWebView browser, Action? navigate = null) =>
+        VerifyPageAsync(() => browser, TrackerCardProbe, "Mania Tracker card", navigate);
 
     public static async Task VerifyFolderSkinAsync(ListBox selector, NativeWebView browser, Action reload)
     {
@@ -262,7 +293,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                 subscribe(state => {
                     const output = document.querySelector("output");
                     output.textContent = state.difficulty.performanceMsd;
-                    if (output.textContent === "18.3" && state.source === "mania-tracker" &&
+                    if (output.textContent === "18.3" && state.source === "lazer" &&
                         getComputedStyle(output).color === "rgb(42, 43, 44)") setSize(371, 173);
                 });
                 """);
@@ -282,6 +313,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                         File.Copy(file, target);
                     }
+                    AppLogger.Info("Desktop startup check", "Checking copied skin " + Path.GetFileName(original));
                     await File.AppendAllTextAsync(Path.Combine(copy, "skin.js"), $$"""
 
                         subscribe(state => {
@@ -316,9 +348,17 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
         async Task WaitForScriptAsync(string script)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            while ((await browser.InvokeScript(script).WaitAsync(timeout.Token))?.Trim('"') != "true")
+            try
             {
-                await Task.Delay(50, timeout.Token);
+                while ((await browser.InvokeScript(script).WaitAsync(timeout.Token))?.Trim('"') != "true")
+                {
+                    await Task.Delay(50, timeout.Token);
+                }
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            {
+                var observed = await browser.InvokeScript("JSON.stringify([document.querySelector('#folder-skin-host iframe')?.title,document.querySelector('#folder-skin-host')?.offsetWidth])");
+                throw new TimeoutException("Skin verification timed out. Expected " + script + "; observed " + observed);
             }
         }
     }
@@ -452,7 +492,7 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
         AppLogger.Info("Desktop startup check", "Custom preview rendered a sample chart and kept deletion limited to saved skins.");
     }
 
-    private static async Task VerifyPageAsync(NativeWebView browser, string script, string pageName, Action navigate)
+    private static async Task VerifyPageAsync(Func<NativeWebView> currentBrowser, string script, string pageName, Action? navigate)
     {
         var navigation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -464,22 +504,47 @@ internal sealed class DesktopStartupCheck(IClassicDesktopStyleApplicationLifetim
             }
         }
 
+        var browser = currentBrowser();
         browser.NavigationCompleted += NavigationCompleted;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            navigate();
-            await navigation.Task.WaitAsync(timeout.Token);
-            if (OperatingSystem.IsWindows() && browser.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle)
+            if (navigate is not null)
             {
-                throw new InvalidOperationException($"The launcher did not initialize WebView2. WebView: {browser.AdapterInfo}");
+                navigate();
+                await navigation.Task.WaitAsync(timeout.Token);
             }
-
             while (true)
             {
-                var result = await browser.InvokeScript(script).WaitAsync(timeout.Token);
-                if (string.Equals(result?.Trim('"'), "true", StringComparison.OrdinalIgnoreCase))
+                var next = currentBrowser();
+                if (!ReferenceEquals(next, browser))
                 {
+                    browser.NavigationCompleted -= NavigationCompleted;
+                    browser = next;
+                    browser.NavigationCompleted += NavigationCompleted;
+                }
+
+                string? result;
+                try
+                {
+                    if (browser.TryGetPlatformHandle() is null)
+                    {
+                        await Task.Delay(50, timeout.Token);
+                        continue;
+                    }
+
+                    result = await browser.InvokeScript(script).WaitAsync(timeout.Token);
+                }
+                catch (InvalidOperationException) when (browser.TryGetPlatformHandle() is null || !ReferenceEquals(browser, currentBrowser()))
+                {
+                    continue;
+                }
+                if (ReferenceEquals(browser, currentBrowser()) && string.Equals(result?.Trim('"'), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (navigate is not null && OperatingSystem.IsWindows() && browser.TryGetPlatformHandle() is not IWindowsWebView2PlatformHandle)
+                    {
+                        throw new InvalidOperationException($"The launcher did not initialize WebView2. WebView: {browser.AdapterInfo}");
+                    }
                     break;
                 }
 

@@ -23,29 +23,27 @@ public sealed class CustomWidgetSkinTests : IDisposable
         Assert.Empty(skins.List());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task NamedSkinSurvivesReloadAndUsesTheDefaultRenderer(bool useManiaTracker)
+    [Fact]
+    public async Task NamedSkinSurvivesReloadAndUsesTheDefaultRenderer()
     {
         const string css = "html.overlay-layout-custom #status { color: hotpink; }";
         var created = await new CustomWidgetSkins(_directory).CreateAsync("  My custom style  ", css);
         var skins = new CustomWidgetSkins(_directory);
-        var service = new OverlayPresentationService(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog(), skins);
+        var service = new OverlayPresentationService(new OverlayPresetCatalog(), skins);
         var settings = new LauncherSettings { OverlayPresetId = created.Id };
 
         Assert.Equal("My custom style", created.Name);
         Assert.Equal(created, Assert.Single(skins.List()));
         Assert.Null(skins.Read("../example"));
         Assert.Null(skins.Read("custom"));
-        var custom = service.Build(settings, overlayMode: false, useManiaTracker: useManiaTracker);
+        var custom = service.Build(settings, overlayMode: false);
         Assert.Contains("classList.toggle('overlay-layout-custom',true)", custom.SetupScript, StringComparison.Ordinal);
         Assert.Contains(css, custom.SetupScript, StringComparison.Ordinal);
         Assert.Contains("overlay-play-result", custom.SetupScript, StringComparison.Ordinal);
 
-        var missing = new OverlayPresentationService(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog(),
+        var missing = new OverlayPresentationService(new OverlayPresetCatalog(),
             new CustomWidgetSkins(Path.Combine(_directory, "missing")));
-        var fallback = missing.Build(settings, overlayMode: false, useManiaTracker: useManiaTracker);
+        var fallback = missing.Build(settings, overlayMode: false);
         Assert.Contains("classList.toggle('overlay-layout-custom',false)", fallback.SetupScript, StringComparison.Ordinal);
         Assert.DoesNotContain(css, fallback.SetupScript, StringComparison.Ordinal);
     }
@@ -66,8 +64,8 @@ public sealed class CustomWidgetSkinTests : IDisposable
         Assert.DoesNotContain(template.StarterCss.TrimEnd(), guide, StringComparison.Ordinal);
         Assert.DoesNotContain("{{elementIds}}", guide, StringComparison.Ordinal);
         Assert.DoesNotContain("{{designBrief}}", guide, StringComparison.Ordinal);
-        Assert.Contains("tosu (osu!stable / osu!lazer)", guide, StringComparison.Ordinal);
-        Assert.Contains("ManiaTracker API", guide, StringComparison.Ordinal);
+        Assert.Contains("osu!stable", guide, StringComparison.Ordinal);
+        Assert.Contains("osu!lazer", guide, StringComparison.Ordinal);
         Assert.Contains("Etterna", guide, StringComparison.Ordinal);
         Assert.Contains("#overlay-play-accuracy", guide, StringComparison.Ordinal);
         Assert.All(Regex.Matches(markup + trackerHost, "id=\"([^\"]+)\"").Select(match => match.Groups[1].Value).Distinct(),
@@ -103,9 +101,9 @@ public sealed class CustomWidgetSkinTests : IDisposable
         var skins = new CustomWidgetSkins(_directory);
         var skin = await skins.CreateAsync("Pink", css);
         var settings = new LauncherSettings { OverlayPresetId = skin.Id };
-        var service = new OverlayPresentationService(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog(), customSkins: null);
+        var service = new OverlayPresentationService(new OverlayPresetCatalog(), customSkins: null);
 
-        var scripts = service.Build(settings, overlayMode: true, useManiaTracker: true);
+        var scripts = service.Build(settings, overlayMode: true);
 
         Assert.Equal(OverlayPresetCatalog.DefaultPresetId, OverlayPresentationService.ResolveLayout(settings));
         Assert.Contains("classList.toggle('overlay-layout-custom',false)", scripts.SetupScript, StringComparison.Ordinal);
@@ -129,8 +127,8 @@ public sealed class CustomWidgetSkinTests : IDisposable
         Assert.Null(skins.Read(deleted.Id));
         Assert.Equal(retained, Assert.Single(new CustomWidgetSkins(_directory).List()));
 
-        var service = new OverlayPresentationService(new OverlayPresetCatalog(), new AnalyzerAdapterCatalog(), skins);
-        var scripts = service.Build(new LauncherSettings { OverlayPresetId = deleted.Id }, overlayMode: false, useManiaTracker: true);
+        var service = new OverlayPresentationService(new OverlayPresetCatalog(), skins);
+        var scripts = service.Build(new LauncherSettings { OverlayPresetId = deleted.Id }, overlayMode: false);
         Assert.Contains("classList.toggle('overlay-layout-custom',false)", scripts.SetupScript, StringComparison.Ordinal);
         Assert.DoesNotContain(deletedCss, scripts.SetupScript, StringComparison.Ordinal);
     }
