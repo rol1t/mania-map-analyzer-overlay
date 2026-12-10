@@ -330,8 +330,19 @@ internal sealed class PlayMsdHistory(string directory)
 
         try
         {
-            await using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var result = await JsonSerializer.DeserializeAsync<PlayResult>(stream, summaryOnly ? _summaryOptions : _jsonOptions, cancellationToken).ConfigureAwait(false);
+            PlayResult? result;
+            if (summaryOnly)
+            {
+                // The summary converter skips a potentially large accuracy trace.
+                // It needs a complete JSON payload because Utf8JsonReader.Skip throws on partial stream buffers.
+                var content = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+                result = JsonSerializer.Deserialize<PlayResult>(content, _summaryOptions);
+            }
+            else
+            {
+                await using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                result = await JsonSerializer.DeserializeAsync<PlayResult>(stream, _jsonOptions, cancellationToken).ConfigureAwait(false);
+            }
             if (result is not null && IsValid(result))
             {
                 if (result.Replay is { } stamp)

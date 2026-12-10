@@ -8,6 +8,36 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
 
 public sealed class PlayMsdHistoryTests
 {
+
+    [Fact]
+    public async Task ArchiveSummarySkipsAccuracyTimelineLargerThanStreamingBuffer()
+    {
+        var directory = Directory.CreateTempSubdirectory("overlay-play-msd-summary-test-");
+        try
+        {
+            var replay = new ReplayStamp(Guid.NewGuid(), "chart-hash", "replay-hash", "v1", "Player", "NM", true,
+                "Song [Insane]", 123);
+            var timeline = Enumerable.Range(0, 20_000)
+                .Select(index => new PlayAccuracyPoint(index * 20, 0.97))
+                .ToArray();
+            var result = new PlayMsdHistory.PlayResult(20, 0.97, 1, "MinaCalc", DateTimeOffset.UtcNow,
+                AccuracyTimeline: timeline, Passed: true, Replay: replay, Chart: "osu-101", Keys: 4);
+            var archive = directory.CreateSubdirectory("lazer-replays");
+            var path = Path.Combine(archive.FullName, replay.Id.ToString("N") + ".json");
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+
+            var restored = Assert.Single(await new PlayMsdHistory(directory.FullName).ReadArchiveAsync(default));
+
+            Assert.Equal(result.Msd, restored.Msd);
+            Assert.Equal(replay.Id, restored.Replay!.Id);
+            Assert.Null(restored.AccuracyTimeline);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task ArchiveReadersShareSummariesAndReceiveWritesWithoutReopeningOldReplays()
     {
