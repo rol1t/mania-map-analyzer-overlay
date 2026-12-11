@@ -90,7 +90,9 @@ function render(state) {
     if (difficulty.performancePassed === false) saved.push(words.failed);
     if (Number.isFinite(difficulty.performanceMsd)) saved.push(numbers.rating.format(difficulty.performanceMsd) + " MSD");
     if (difficulty.performanceDan?.value) saved.push("DAN " + difficulty.performanceDan.value);
-    if (Number.isFinite(difficulty.performanceAccuracy)) saved.push(numbers.rating.format(difficulty.performanceAccuracy * 100) + "%");
+    if (Number.isFinite(difficulty.performanceAccuracy)) {
+        saved.push(numbers.rating.format((difficulty.performanceDisplayAccuracy ?? difficulty.performanceAccuracy) * 100) + "%");
+    }
     if (saved.length && Number.isFinite(difficulty.performanceRate)) saved.push(playback(difficulty.performanceModLabel, difficulty.performanceRate));
     setText("last-label", words.last);
     setText("last-values", saved.join(" · "));

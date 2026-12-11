@@ -61,6 +61,8 @@ internal sealed class PlayMsdHistory(string directory)
     private static readonly ConcurrentDictionary<string, ArchiveIndex> _archives =
         new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     private readonly ArchiveIndex _index = _archives.GetOrAdd(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), static _ => new());
+    private SelectedPlay? _selectedPlay;
+    private sealed record SelectedPlay(PlayResult Summary, PlayResult Full);
 
     // Called under the write gate after the replay has been atomically replaced on disk.
     private void IndexSavedReplay(PlayResult play)
@@ -204,13 +206,17 @@ internal sealed class PlayMsdHistory(string directory)
         {
             var archived = await ReadAsync(ReplayPath(replay.Id), token).ConfigureAwait(false);
             var path = GetPath(beatmap);
-            if (archived?.Replay != replay || archived.CapturedAt != beatmap.CapturedAt ||
+            if (archived is null || !replay.MatchesStoredAnalysis(archived.Replay) || archived.CapturedAt != beatmap.CapturedAt ||
                 archived.Accuracy != beatmap.FinalAccuracy || archived.Rate != beatmap.Rate ||
                 archived.Chart != Path.GetFileNameWithoutExtension(path))
             {
                 return null;
             }
             var original = archived;
+            archived = archived with
+            {
+                Replay = replay
+            };
             if (archived.NeedsVibroCheck)
             {
                 var practice = await PracticeChartCatalog.ReadAsync(replay.ChartHash, beatmap.Rate,
@@ -285,6 +291,23 @@ internal sealed class PlayMsdHistory(string directory)
         return ApplySaved(snapshot, await ReadAsync(string.IsNullOrWhiteSpace(player) ? path : PlayerPath(path, player), token).ConfigureAwait(false));
     }
 
+    internal async Task<AnalysisSnapshot> ApplySelectedPlayAsync(AnalysisSnapshot snapshot, PlayResult? summary, CancellationToken token)
+    {
+        if (summary?.Replay is not { } replay)
+        {
+            return snapshot;
+        }
+        if (Volatile.Read(ref _selectedPlay) is { } selected && ReferenceEquals(selected.Summary, summary))
+        {
+            return ApplySaved(snapshot, selected.Full);
+        }
+        var saved = await ReadAsync(ReplayPath(replay.Id), token).ConfigureAwait(false);
+        var full = saved?.Replay == replay && saved.CapturedAt == summary.CapturedAt && saved.Accuracy == summary.Accuracy &&
+            saved.Msd == summary.Msd && saved.Rate == summary.Rate ? saved : summary;
+        Volatile.Write(ref _selectedPlay, new(summary, full));
+        return ApplySaved(snapshot, full);
+    }
+
     private static AnalysisSnapshot ApplySaved(AnalysisSnapshot analysis, PlayResult? saved)
     {
         return saved is null ? analysis : analysis with
@@ -293,6 +316,11 @@ internal sealed class PlayMsdHistory(string directory)
             {
                 PerformanceMsd = saved.Msd,
                 PerformanceAccuracy = saved.Accuracy,
+                PerformanceDisplayAccuracy = saved.Replay?.Source != "lazer" &&
+                    AttemptOutcomes.AchievementAccuracy(saved) is { } thresholdAccuracy
+                    ? ChartHistory.AccuracyForDisplay(thresholdAccuracy, AttemptOutcomes.ClearAccuracy(saved)) : null,
+                PerformanceStableAccuracy = saved.Replay?.Source == "lazer" && AttemptOutcomes.StableAccuracy(saved) is { } stableAccuracy
+                    ? ChartHistory.AccuracyForDisplay(stableAccuracy, AttemptOutcomes.OsuClear) : null,
                 PerformancePassed = saved.Passed,
                 PerformanceRate = saved.Rate,
                 PerformanceMods = saved.Replay?.Source == "etterna" ? null : saved.Replay?.Mods,
@@ -321,7 +349,8 @@ internal sealed class PlayMsdHistory(string directory)
 
     internal static string LocalChartId(string raw) => "local-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
 
-    private static async Task<PlayResult?> ReadAsync(string path, CancellationToken cancellationToken, bool summaryOnly = false)
+    private static async Task<PlayResult?> ReadAsync(string path, CancellationToken cancellationToken, bool summaryOnly = false,
+        bool logErrors = true)
     {
         if (!File.Exists(path))
         {
@@ -366,11 +395,17 @@ internal sealed class PlayMsdHistory(string directory)
                 } : result;
             }
 
-            AppLogger.Warning("Reading saved play MSD", $"Invalid result in '{path}'.");
+            if (logErrors)
+            {
+                AppLogger.Warning("Reading saved play MSD", $"Invalid result in '{path}'.");
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            AppLogger.Warning("Reading saved play MSD", path, exception);
+            if (logErrors)
+            {
+                AppLogger.Warning("Reading saved play MSD", path, exception);
+            }
         }
 
         return null;
@@ -437,9 +472,15 @@ internal sealed class PlayMsdHistory(string directory)
             old.Profile.Overall == profile.Overall && old.Profile.Skills.SequenceEqual(profile.Skills));
     }
 
-    internal async Task<IReadOnlyList<PlayResult>> ReadArchiveAsync(CancellationToken token, bool reload = false)
+    internal async Task<IReadOnlyList<PlayResult>> ReadArchiveAsync(CancellationToken token, bool reload = false, bool verifyVibro = true)
     {
         token.ThrowIfCancellationRequested();
+        if (!verifyVibro)
+        {
+            // Offline diagnostics use an independent read-only scan. They must
+            // not seed the shared archive cache with partially verified rows.
+            return (await LoadArchiveAsync(token, verifyVibro: false).ConfigureAwait(false)).Values.ToArray();
+        }
         lock (_index)
         {
             if (!reload && _index.Plays is not null)
@@ -485,7 +526,7 @@ internal sealed class PlayMsdHistory(string directory)
         }
     }
 
-    private async Task<Dictionary<Guid, PlayResult>> LoadArchiveAsync(CancellationToken token)
+    private async Task<Dictionary<Guid, PlayResult>> LoadArchiveAsync(CancellationToken token, bool verifyVibro = true)
     {
         var archive = Path.Combine(directory, "lazer-replays");
         var plays = new Dictionary<Guid, PlayResult>();
@@ -495,9 +536,9 @@ internal sealed class PlayMsdHistory(string directory)
             foreach (var file in Directory.EnumerateFiles(archive, "*.json"))
             {
                 token.ThrowIfCancellationRequested();
-                if (await ReadAsync(file, token, summaryOnly: true).ConfigureAwait(false) is { Replay: not null, Keys: > 0 } play)
+                if (await ReadAsync(file, token, summaryOnly: true, logErrors: verifyVibro).ConfigureAwait(false) is { Replay: not null, Keys: > 0 } play)
                 {
-                    if (play.NeedsVibroCheck && play.Replay.Source != "etterna")
+                    if (verifyVibro && play.NeedsVibroCheck && play.Replay.Source != "etterna")
                     {
                         var key = (play.Replay.ChartHash, play.Rate);
                         if (!checkedCharts.TryGetValue(key, out var vibro))
@@ -521,6 +562,26 @@ internal sealed class PlayMsdHistory(string directory)
 internal sealed record ReplayStamp(Guid Id, string ChartHash, string ReplayHash, string Calculator, string Player, string Mods, bool Passed,
     string Title, long TotalScore, string Source = "lazer")
 {
+    public string? BeatmapMd5
+    {
+        get; init;
+    }
+    public string? ModSettingsKey
+    {
+        get; init;
+    }
+    public bool ModsKnown { get; init; } = true;
+
+    internal bool MatchesStoredAnalysis(ReplayStamp? stored) => stored is not null &&
+        (stored.BeatmapMd5 is null || BeatmapMd5 is null || stored.BeatmapMd5.Equals(BeatmapMd5, StringComparison.OrdinalIgnoreCase)) &&
+        (stored.ModSettingsKey is null || ModSettingsKey is null || stored.ModSettingsKey == ModSettingsKey) &&
+        (stored with
+        {
+            BeatmapMd5 = BeatmapMd5,
+            ModSettingsKey = ModSettingsKey,
+            ModsKnown = ModsKnown
+        }) == this;
+
     internal bool HasVibroTitle
     {
         get

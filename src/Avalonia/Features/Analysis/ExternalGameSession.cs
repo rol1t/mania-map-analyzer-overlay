@@ -439,8 +439,10 @@ internal static class ExternalGameSession
 
             skills = axes;
         }
-        var estimate = personalize && practice?.Vibro is null && practice?.Skills is { } demands ? PracticeAdvisor.Estimate(
-            await profile.GetAsync(history, token, native ? LocalLibrary.Etterna : LocalLibrary.OsuMania).ConfigureAwait(false), demands) : null;
+        var personal = personalize
+            ? await profile.GetAsync(history, token, native ? LocalLibrary.Etterna : LocalLibrary.OsuMania).ConfigureAwait(false)
+            : null;
+        var estimate = native && chart.Keys == 4 && practice?.Vibro is null ? PracticeAdvisor.Estimate(personal?.Profile, practice?.Skills) : null;
         var snapshot = new AnalysisSnapshot
         {
             Beatmap = new() { Id = map.Identity.Id, Title = chart.Title },
@@ -462,6 +464,22 @@ internal static class ExternalGameSession
                 ScrollVelocity = practice?.ScrollVelocity
             }
         };
-        return await history.ApplySavedLocalAsync(map, snapshot, token).ConfigureAwait(false);
+        if (native)
+        {
+            return await history.ApplySavedLocalAsync(map, snapshot, token).ConfigureAwait(false);
+        }
+
+        // Stable's selected chart can be known even when its active mods and rate are unverified.
+        var selection = LocalGameSession.BuildFrame(new(true, null, false), snapshot, "practice.stable_preview", 0,
+            client: "stable", fileHash: chart.Hash);
+        var attempts = personal?.History?.Read(selection, personal.Owner);
+        return snapshot with
+        {
+            Difficulty = snapshot.Difficulty with
+            {
+                PersonalPractice = PracticePersonalization.Describe(attempts, estimate,
+                    chart.Keys == 4 ? practice : null, personal?.Profile, practice?.Vibro is null ? skills : null)
+            }
+        };
     }
 }

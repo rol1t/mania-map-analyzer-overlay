@@ -63,7 +63,7 @@ test("the skin switches from personal guidance to vibro and clears both while lo
     const chip = {dataset:{}};
     const difficulty = {practice:{tier:"passable",skill:"JackSpeed"}};
     renderPractice(chip, {difficulty});
-    assert.equal(chip.textContent, "Passable");
+    assert.equal(chip.textContent, "Challenging");
     difficulty.vibro = {targetKps:24,laneKps:12};
     renderPractice(chip, {difficulty, language:"ru"});
     assert.match(chip.textContent, /цель 24 KPS/);
@@ -138,12 +138,38 @@ test("map skill chip distinguishes the player's limit from the strongest chart s
     const state = {skills: [{id:"skills.overall",label:"Overall",value:25},{id:"skills.stream",label:"Stream",value:20}]};
     renderPractice(tier, state, skill);
     assert.equal(skill.textContent, "Stream");
-    assert.match(skill.title, /highest rated/);
+    assert.match(skill.title, /Chart peak.*displayed estimate/);
     renderPractice(tier, {...state,difficulty:{practice:{tier:"passable",skill:"Stamina"}}}, skill);
     assert.equal(skill.textContent, "Stamina");
-    assert.match(skill.title, /Limiting skill/);
+    assert.match(skill.title, /Your limit · Stamina/);
     renderPractice(tier, {...state,analysisPending:true}, skill);
     assert.equal(skill.hidden, true);
+});
+
+test("a confirmed pass stands beside the same Practice peak and limit in both languages", async () => {
+    const {renderPractice} = await import("../../assets/overlay/runtime/practice-chip.js");
+    const chip = {dataset:{}}, skill = {};
+    const state = {difficulty:{
+        keys:4,
+        practice:{tier:"dont-even-try", margin:-2.7165, skill:"Jumpstream"},
+        personalPractice:{achievement:"passed", goal:"clear", peakSkill:"Stamina", peakSource:"minacalc-527", variantAttempts:1,
+            bestDisplayAccuracy:.9461, bestMsd:23.45, pointsToClear:1.39}
+    }, skills:[{id:"skills.technical", label:"Technical", value:30}]};
+    renderPractice(chip, state, skill);
+    assert.equal(chip.textContent, "Passed · Stretch");
+    assert.equal(chip.dataset.achievement, "passed");
+    assert.equal(chip.dataset.tier, "dont-even-try");
+    assert.match(chip.title, /Best pass 94\.61%.*Best passed MSD 23\.45.*1\.39 percentage points/);
+    assert.match(skill.title, /Your limit · Jumpstream.*Chart peak · Stamina/);
+    renderPractice(chip, {...state, language:"ru"}, skill);
+    assert.equal(chip.textContent, "Пройдено · Сложный вызов");
+    assert.match(skill.title, /Ваш лимит · Jumpstream.*Пик карты · Stamina/);
+    renderPractice(chip, {difficulty:{personalPractice:{achievement:"cleared"}}}, skill);
+    assert.equal(chip.textContent, "Cleared");
+    assert.equal(skill.hidden, true);
+    renderPractice(chip, {...state, analysisPending:true}, skill);
+    assert.equal(chip.hidden, true);
+    assert.equal(chip.dataset.achievement, "");
 });
 
 test("widgets display SV independently of personal skill and clear it when the chart changes", async () => {
@@ -161,7 +187,7 @@ test("widgets display SV independently of personal skill and clear it when the c
         assert.equal(sv.hidden, false);
         assert.equal(sv.dataset.level, level);
         assert.equal(sv.textContent, label);
-        assert.equal(tier.textContent, "Passable");
+        assert.equal(tier.textContent, "Challenging");
     }
     const noSv = {level: "none", changes: 0, spread: 1};
     renderPractice(tier, {difficulty: {scrollVelocity: noSv, practice: {tier: "clearable"}}}, skill, sv);
@@ -169,7 +195,7 @@ test("widgets display SV independently of personal skill and clear it when the c
     assert.equal(sv.textContent, "");
     assert.equal(sv.title, "");
     assert.equal(sv.dataset.level, "");
-    assert.equal(tier.textContent, "Clearable");
+    assert.equal(tier.textContent, "Comfortable");
     assert.equal(group.hidden, false);
     renderPractice(tier, {difficulty: {scrollVelocity: noSv}}, skill, sv);
     assert.equal(group.hidden, true);

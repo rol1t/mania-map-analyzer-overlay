@@ -40,6 +40,11 @@ internal sealed record MapChip(string Label, string Fill, string HintKey, string
         {
             yield return Keys(play.Keys.Value);
         }
+        if (stamp.Source != "etterna" && (!stamp.ModsKnown || stamp.Mods is null))
+        {
+            yield return new(UiText.Get("practice.conditions_unknown"), "#494553", "practice.conditions_unknown_hint");
+            yield break;
+        }
         var label = PlaybackModifiers.Label(play.Rate, stamp.Source == "etterna" ? null : stamp.Mods);
         foreach (var token in label.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -47,30 +52,35 @@ internal sealed record MapChip(string Label, string Fill, string HintKey, string
         }
     }
 
-    internal static IEnumerable<MapChip> SelectedMap(LocalGameFrame frame)
+    internal static IEnumerable<MapChip> SelectedMap(LocalGameFrame frame, MapPracticeSnapshot? practice = null, bool personalize = true,
+        bool trustWorkload = true)
     {
         var difficulty = frame.View.Difficulty;
         if (difficulty.Keys is > 0)
         {
             yield return Keys(difficulty.Keys.Value);
         }
-        foreach (var mod in difficulty.ChartModLabel.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        if (frame.ConditionsKnown)
         {
-            yield return Mod(mod);
-        }
-        if (difficulty.Practice is { Tier: "clearable" or "passable" or "dont-even-try" } estimate)
-        {
-            var fill = estimate.Tier switch
+            foreach (var mod in difficulty.ChartModLabel.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                "clearable" => "#354B42",
-                "passable" => "#584838",
-                _ => "#63404A"
-            };
-            yield return new(UiText.Get("practice.tier_" + estimate.Tier), fill, "chip." + estimate.Tier);
+                yield return Mod(mod);
+            }
+        }
+        else
+        {
+            yield return new(UiText.Get("practice.conditions_unknown"), "#494553", "practice.conditions_unknown_hint");
+        }
+        practice ??= difficulty.PersonalPractice;
+        var estimate = personalize && trustWorkload && frame.ConditionsKnown ? difficulty.Practice : null;
+        foreach (var chip in Personal(estimate, personalize ? practice : null, difficulty.Keys == 4 && difficulty.Vibro is null))
+        {
+            yield return chip;
         }
         var peak = frame.View.Skills.Where(s => !IsOverall(s) && s.Value is > 0 && double.IsFinite(s.Value.Value))
             .MaxBy(s => s.Value);
-        foreach (var chip in new ChartSkillChips(peak?.Label, difficulty.Practice?.Skill).Visible)
+        foreach (var chip in new ChartSkillChips(practice?.PeakSkill ?? peak?.Label, estimate?.Skill,
+                     practice?.PeakSource != PracticePersonalization.PracticeSource).Visible)
         {
             yield return chip;
         }
@@ -85,14 +95,49 @@ internal sealed record MapChip(string Label, string Fill, string HintKey, string
         }
     }
 
-    internal static bool IsOverall(SkillMetric skill) => string.Equals(skill.Label, "Overall", StringComparison.OrdinalIgnoreCase)
-        || skill.Id is "skills.overall" or "overall";
+    internal static IEnumerable<MapChip> Personal(PracticeEstimate? estimate, MapPracticeSnapshot? practice, bool includeInsufficient,
+        string? tierOverride = null)
+    {
+        if (practice?.Achievement is "passed" or "almost" or "cleared")
+        {
+            yield return Achievement(practice.Achievement);
+        }
+        var tier = tierOverride ?? estimate?.Tier;
+        if (tier is null && includeInsufficient && practice?.PeakSource is not null)
+        {
+            tier = "insufficient";
+        }
+        if (tier is "clearable" or "passable" or "dont-even-try" or "insufficient")
+        {
+            var fill = tier switch
+            {
+                "clearable" => "#354B42",
+                "passable" => "#584838",
+                "dont-even-try" => "#65546C",
+                _ => "#494553"
+            };
+            yield return new(UiText.Get("practice.tier_" + tier), fill, "practice.hint_verbatim",
+                PracticePresentation.WorkloadHint(tier, estimate, practice,
+                    System.Globalization.CultureInfo.GetCultureInfo(UiText.CurrentLanguage)));
+        }
+    }
+
+    internal static MapChip Achievement(string achievement, string clearTarget = "96% osu!stable") => new(UiText.Get("history." + achievement), achievement switch
+    {
+        "cleared" => "#325D45",
+        "almost" => "#705744",
+        "failed" => "#793B47",
+        _ => "#494553"
+    }, "history." + achievement + "_hint", clearTarget);
+
+    internal static bool IsOverall(SkillMetric skill) => PracticePersonalization.IsOverall(skill);
 }
 
-internal sealed record ChartSkillChips(string? Peak, string? Limit)
+internal sealed record ChartSkillChips(string? Peak, string? Limit, bool DisplayedPeak = false)
 {
     internal static ChartSkillChips For(PracticeSuggestion suggestion) =>
-        new(PracticeAdvisor.MainSkill(suggestion.Variant?.Data ?? suggestion.Entry.Data), suggestion.Estimate?.Skill);
+        new(suggestion.PersonalPractice?.PeakSkill ?? PracticeAdvisor.MainSkill(suggestion.Variant?.Data ?? suggestion.Entry.Data),
+            suggestion.Estimate?.Skill, suggestion.PersonalPractice?.PeakSource == PracticePersonalization.DisplayedSource);
 
     public IEnumerable<MapChip> Visible
     {
@@ -100,7 +145,8 @@ internal sealed record ChartSkillChips(string? Peak, string? Limit)
         {
             if (!string.IsNullOrWhiteSpace(Peak))
             {
-                yield return new(UiText.Format("practice.main_value", Peak), "#394A58", "chip.main_skill");
+                yield return new(UiText.Format(DisplayedPeak ? "practice.displayed_peak" : "practice.main_value", Peak),
+                    "#394A58", DisplayedPeak ? "chip.main_displayed" : "chip.main_skill");
             }
             if (!string.IsNullOrWhiteSpace(Limit))
             {

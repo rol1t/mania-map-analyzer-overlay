@@ -4,7 +4,7 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Services;
 
 internal static class AnalysisCacheFile
 {
-    internal static async Task<T?> ReadAsync<T>(string path, CancellationToken token) where T : class
+    internal static async Task<T?> ReadAsync<T>(string path, CancellationToken token, bool logErrors = true) where T : class
     {
         try
         {
@@ -16,7 +16,10 @@ internal static class AnalysisCacheFile
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            AppLogger.Warning("Reading cached analysis", ex.Message);
+            if (logErrors)
+            {
+                AppLogger.Warning("Reading cached analysis", ex.Message);
+            }
         }
         return null;
     }

@@ -266,7 +266,8 @@ internal sealed class LazerLibrary(string storage, bool useExactStorage = false)
             f.DynamicApi.Get<string>("Filename").EndsWith(".osr", StringComparison.OrdinalIgnoreCase));
         var replayHash = replay?.DynamicApi.Get<IRealmObjectBase?>("File")?.DynamicApi.Get<string>("Hash");
         var score = new OsuSubmittedScore(fields.Get<long>("OnlineID"), fields.Get<DateTimeOffset>("Date"), accuracy,
-            rate, mods, counts, beatmap.DynamicApi.Get<string>("MD5Hash"), replayHash is not null);
+            rate, mods, counts, beatmap.DynamicApi.Get<string>("MD5Hash"), replayHash is not null,
+            LazerBeatmapFeed.ReadModSettingsKey(modsDoc.RootElement), !string.IsNullOrEmpty(modsJson) && LazerBeatmapFeed.ModsKnown(modsDoc.RootElement));
         var player = fields.Get<IRealmObjectBase>("User").DynamicApi.Get<string>("Username");
         var metadata = beatmap.DynamicApi.Get<IRealmObjectBase>("Metadata").DynamicApi;
         var title = metadata.Get<string>("Artist") + " – " + metadata.Get<string>("Title") +

@@ -13,6 +13,8 @@
 .practice-chip[data-tier="dont-even-try"] { --step1: #f39c9c; --step2: #62596a; --step3: #62596a; }
 .practice-chip[data-tier="vibro"] { color: #ffd497; }
 .practice-chip[data-tier="vibro"]::before { display: none; }
+.practice-chip[data-tier="insufficient"]::before { display: none; }
+.practice-chip[data-achievement="cleared"] { color: #a8e1bf; }
 
 html.overlay-layout-companella .main-card .overlay-comp-map {
     display: flex !important; align-items: center; flex-wrap: wrap; gap: 3px 8px;

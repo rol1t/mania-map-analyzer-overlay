@@ -133,6 +133,9 @@ internal sealed class LocalGameSession : IAsyncDisposable
         LazerChartAssets? resolvedAssets = null;
         PracticeChartData? practice = null;
         var profile = new LocalPracticeProfile();
+        Task<PracticeCalibration?>? calibration = null;
+        IReadOnlyList<PlayMsdHistory.PlayResult>? calibrationArchive = null;
+        string? calibrationOwner = null;
 
         async Task<(AnalysisSnapshot Snapshot, string Status, DateTimeOffset? Retry, PracticeChartData? Practice, LazerChartAssets? Assets)> ResolveSelectionAsync(
             LazerSelection map, AnalysisSnapshot pending, CancellationToken token)
@@ -156,7 +159,7 @@ internal sealed class LocalGameSession : IAsyncDisposable
         long version = 0;
         try
         {
-            await foreach (var _ in updates.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            await foreach (var signal in updates.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 if (Volatile.Read(ref latest) is not { } update)
                 {
@@ -192,12 +195,11 @@ internal sealed class LocalGameSession : IAsyncDisposable
                     };
                     if (ShouldShowPending(map))
                     {
-                        var pendingWithHistory = await history.ApplySavedOsuAsync(map.OnlineId, pending, cancellationToken).ConfigureAwait(false);
                         if (update.SelectionChanged.IsCompleted)
                         {
                             continue;
                         }
-                        publish(BuildFrame(state, pendingWithHistory, "tracker.loading", ++version, pending: true));
+                        publish(BuildFrame(state, pending, "tracker.loading", ++version, pending: true));
                     }
 
                     using var requestStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -225,36 +227,66 @@ internal sealed class LocalGameSession : IAsyncDisposable
                     retryTimer.Change(TimeSpan.FromMilliseconds(Math.Ceiling(delayMs)), Timeout.InfiniteTimeSpan);
                 }
 
-                var withHistory = await history.ApplySavedOsuAsync(map.OnlineId, resolved, cancellationToken).ConfigureAwait(false);
+                var withHistory = resolved;
                 var vibro = practice?.Vibro;
                 if (vibro is null && (map.Beatmap.Title + " " + map.Beatmap.Version).Contains("vibro", StringComparison.OrdinalIgnoreCase))
                 {
                     vibro = new(null, null);
                 }
 
-                PracticeEstimate? estimate = null;
-                if (vibro is null && practice?.Skills is { } skills && map.ModKey.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .All(mod => mod is "NM" or "DT" or "NC" or "HT" or "DC" or "MR"))
+                PracticePlayerContext? personal = null;
+                AttemptSummary? attemptsForSelection = null;
+                var requestedPlayer = history.Player;
+                var selection = BuildFrame(state, resolved, "tracker.local_ready", 0, fileHash: resolvedAssets?.Hash);
+                if (personalize)
                 {
                     try
                     {
-                        var playerProfile = personalize ? profile.GetAsync(history, cancellationToken) : Task.FromResult<RatingProfile?>(null);
+                        var playerProfile = profile.GetAsync(history, cancellationToken);
                         if (!playerProfile.IsCompleted && resolvedStatus == "tracker.local_ready" && ReferenceEquals(update, Volatile.Read(ref latest)))
                         {
-                            var chart = withHistory with
+                            var chart = resolved with
                             {
-                                Difficulty = withHistory.Difficulty with
+                                Difficulty = resolved.Difficulty with
                                 {
-                                    ScrollVelocity = practice.ScrollVelocity
+                                    ScrollVelocity = practice?.ScrollVelocity,
+                                    Vibro = vibro
                                 }
                             };
                             publish(BuildFrame(state, chart, resolvedStatus, ++version, fileHash: resolvedAssets?.Hash, artwork: resolvedAssets?.Cover));
                         }
-                        estimate = PracticeAdvisor.Estimate(await playerProfile.ConfigureAwait(false), skills);
+                        personal = await playerProfile.ConfigureAwait(false);
+                        if (ReferenceEquals(update, Volatile.Read(ref latest)))
+                        {
+                            attemptsForSelection = personal.History?.Read(selection, personal.Owner);
+                            withHistory = await history.ApplySelectedPlayAsync(resolved, attemptsForSelection?.Latest, cancellationToken).ConfigureAwait(false);
+                        }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         AppLogger.Warning("Reading player practice profile", ex.Message);
+                    }
+                }
+                var supportsPractice = vibro is null && map.ModsKnown && map.ModSettingsKey is null &&
+                    resolved.Difficulty.Keys == 4 && map.ModKey.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .All(mod => mod is "NM" or "DT" or "NC" or "HT" or "DC" or "MR");
+                var estimate = supportsPractice ? PracticeAdvisor.Estimate(personal?.Profile, practice?.Skills) : null;
+                PracticeForecastSnapshot? forecast = null;
+                if (estimate is not null && personal is { Archive: { } archive, Owner: { } owner })
+                {
+                    if (!state.IsPlaying && (!ReferenceEquals(calibrationArchive, archive) || owner != calibrationOwner || calibration?.IsCanceled == true))
+                    {
+                        calibrationArchive = archive;
+                        calibrationOwner = owner;
+                        calibration = PracticeCalibrationCache.For(archive, owner, LazerReplayImport.InstalledVersion.Value, feedStop.Token);
+                        _ = RefreshAfterCalibrationAsync(calibration, updates.Writer, feedStop.Token);
+                    }
+                    if (ReferenceEquals(calibrationArchive, archive) && owner == calibrationOwner && calibration?.IsCompletedSuccessfully == true)
+                    {
+                        var conditions = AttemptConditions.Create("lazer", resolved.Difficulty.Keys, map.Rate, map.ModKey, map.ModSettingsKey);
+                        var variant = personal.History?.CanonicalVariant(selection.FileHash, selection.BeatmapChecksum, conditions);
+                        forecast = PracticePersonalization.Predict(calibration.Result, variant, map.Beatmap.Artist + " – " + map.Beatmap.Title,
+                            estimate, practice, null, personal.Profile);
                     }
                 }
                 withHistory = withHistory with
@@ -262,11 +294,14 @@ internal sealed class LocalGameSession : IAsyncDisposable
                     Difficulty = withHistory.Difficulty with
                     {
                         Practice = estimate,
+                        PersonalPractice = PracticePersonalization.Describe(attemptsForSelection, estimate,
+                            resolved.Difficulty.Keys == 4 && vibro is null ? practice : null, personal?.Profile,
+                            vibro is null ? resolved.Skills : null, forecast),
                         ScrollVelocity = practice?.ScrollVelocity,
                         Vibro = vibro
                     }
                 };
-                if (ReferenceEquals(update, Volatile.Read(ref latest)))
+                if (ReferenceEquals(update, Volatile.Read(ref latest)) && requestedPlayer == history.Player)
                 {
                     var status = resolvedStatus ?? "tracker.request_failed";
                     var progress = Volatile.Read(ref scoreProgress);
@@ -275,7 +310,11 @@ internal sealed class LocalGameSession : IAsyncDisposable
                         status = progress.StatusKey;
                     }
 
-                    publish(BuildFrame(state, withHistory, status, ++version, fileHash: resolvedAssets?.Hash, artwork: resolvedAssets?.Cover));
+                    publish(BuildFrame(state, withHistory, status, ++version, fileHash: resolvedAssets?.Hash, artwork: resolvedAssets?.Cover)
+                        with
+                    {
+                        PersonalPlayer = personal?.Owner
+                    });
                 }
             }
         }
@@ -289,6 +328,20 @@ internal sealed class LocalGameSession : IAsyncDisposable
             await feedStop.CancelAsync().ConfigureAwait(false);
             attempts.Writer.TryComplete();
             await Task.WhenAll(feed, scores).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task RefreshAfterCalibrationAsync(Task<PracticeCalibration?> fit, ChannelWriter<bool> updates, CancellationToken token)
+    {
+        try
+        {
+            if (await fit.WaitAsync(token).ConfigureAwait(false) is not null)
+            {
+                updates.TryWrite(true);
+            }
+        }
+        catch (OperationCanceledException) when (fit.IsCanceled || token.IsCancellationRequested)
+        {
         }
     }
 
@@ -437,18 +490,25 @@ internal sealed class LocalGameSession : IAsyncDisposable
             {
                 ChartRate = snapshot.Difficulty.ChartRate ?? map.Rate,
                 ChartMods = map.ModKey,
+                ChartConditionsKnown = map.ModsKnown ? null : false,
                 StarRating = snapshot.Difficulty.StarRating ?? map.Stars
-            } : snapshot.Difficulty,
+            } : client == "stable" && snapshot.Difficulty.ChartMods is null
+                ? snapshot.Difficulty with
+                {
+                    ChartConditionsKnown = false
+                } : snapshot.Difficulty,
             Ranks = snapshot.Ranks,
             Skills = snapshot.Skills
-        }, fileHash, state.Map?.BeatmapHash, artwork);
+        }, fileHash, state.Map?.BeatmapHash, artwork, state.Map?.ModSettingsKey,
+            state.Map?.ModsKnown ?? (client != "stable" || snapshot.Difficulty.ChartMods is not null));
 
     private sealed record FeedUpdate(LazerFeedState State, Task SelectionChanged);
     private sealed record ScoreProgress(LazerSelection Map, string StatusKey);
 }
 
 internal sealed record LocalGameFrame(bool Connected, string StatusKey, OverlayViewState View, string? FileHash = null,
-    string? BeatmapChecksum = null, string? Artwork = null)
+    string? BeatmapChecksum = null, string? Artwork = null, string? ModSettingsKey = null, bool ConditionsKnown = true,
+    string? PersonalPlayer = null)
 {
     internal bool HasSelectedMap => Connected && !string.IsNullOrWhiteSpace(View.Beatmap.Title);
 }

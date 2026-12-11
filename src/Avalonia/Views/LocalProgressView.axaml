@@ -148,7 +148,7 @@
             <TabStrip x:Name="Category" Classes="chips" SelectedIndex="0" SelectionChanged="Filter_Changed">
               <TabStrip.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="3" LineSpacing="3"/></ItemsPanelTemplate></TabStrip.ItemsPanel>
               <TabStripItem x:Name="StretchMode"/><TabStripItem x:Name="ClearMode"/>
-              <TabStripItem x:Name="FarmMode"/><TabStripItem x:Name="WarmupMode"/>
+              <TabStripItem x:Name="FarmMode"/><TabStripItem x:Name="WarmupMode"/><TabStripItem x:Name="FirstPassMode"/>
             </TabStrip>
             <WrapPanel>
               <ComboBox x:Name="CatalogKeys" IsVisible="False" MinWidth="65" Margin="0,0,6,0" SelectionChanged="Filter_Changed"/>

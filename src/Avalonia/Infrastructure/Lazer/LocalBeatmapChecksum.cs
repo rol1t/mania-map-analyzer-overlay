@@ -16,4 +16,4 @@ internal static class LocalBeatmapChecksum
 internal sealed record LazerCompletedPlay(LazerSelection Map, DateTimeOffset StartedAt, DateTimeOffset EndedAt);
 
 internal sealed record OsuSubmittedScore(long Id, DateTimeOffset EndedAt, double Accuracy, double Rate, string[] Mods,
-    TosuScoreJudgements Judgements, string BeatmapHash, bool HasReplay);
+    TosuScoreJudgements Judgements, string BeatmapHash, bool HasReplay, string? ModSettingsKey = null, bool ModsKnown = true);

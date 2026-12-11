@@ -329,7 +329,7 @@ public sealed class FarmAccuracyTests
     public void ClearUsesTheAccuracyOfTheCorrectClient(string source, double reported, double? classic, bool expected)
     {
         var play = new PlayMsdHistory.PlayResult(17, reported, 1, "test", DateTimeOffset.UtcNow, Passed: true,
-            Replay: new(Guid.NewGuid(), "map", "", "v", "Me", "NM", true, "Map", 0, source), StableAccuracy: classic);
+            Replay: new(Guid.NewGuid(), "map", "", "v", "Me", "NM", true, "Map", 0, source), Keys: 4, StableAccuracy: classic);
         Assert.Equal(expected, PracticeAdvisor.ClearedAtNormalRate(new("Map", [play], 17)));
         Assert.False(PracticeAdvisor.ClearedAtNormalRate(new("Map", [play with { Rate = 1.5 }], 17)));
         var map = new TosuBeatmapSnapshot(new("1", "hash"), "osu file format v14", new(), 1, [], DateTimeOffset.UtcNow)

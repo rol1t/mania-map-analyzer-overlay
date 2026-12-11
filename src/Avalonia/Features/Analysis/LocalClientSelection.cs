@@ -97,6 +97,8 @@ internal sealed class LocalClientSelection(Action<LocalGameFrame> publish, Local
     private static bool SameFrame(LocalGameFrame? left, LocalGameFrame right) => ReferenceEquals(left, right) ||
         left is not null && left.Connected == right.Connected && left.StatusKey == right.StatusKey &&
         left.FileHash == right.FileHash && left.BeatmapChecksum == right.BeatmapChecksum && left.Artwork == right.Artwork &&
+        left.ModSettingsKey == right.ModSettingsKey && left.ConditionsKnown == right.ConditionsKnown &&
+        left.PersonalPlayer == right.PersonalPlayer &&
         (left.View with
         {
             Version = 0

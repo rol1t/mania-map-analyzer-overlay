@@ -53,7 +53,7 @@ If you analyze plays without preparing the whole catalog, the app processes only
 
 ## Home
 
-The default **Balance** layout pairs the selected difficulty with your latest saved attempt on it. The map card follows your current selection. The attempt keeps the client, mods and speed you actually played.
+The default **Balance** layout pairs the selected difficulty with the latest saved attempt whose chart revision, client, key count, rate and mods can be verified. Results with different or unknown conditions stay separate. The map card follows your current selection, and the attempt retains the client, mods and speed you actually played.
 
 The red **RC** line shows regular-note difficulty over time. The blue **LN** line shows long-note difficulty. Use **Hide chart** to see the cover on its own or **Show chart** to restore the available lines. This choice applies across Home presets and survives a restart.
 
@@ -75,7 +75,7 @@ The 4K comparison considers skills rated at least 70% of the chart peak. A **Vib
 
 **Customize home** offers **Balance**, **What to play**, **After play**, **Compact** and **My board**. Each preset remembers visible sections, order, accent and one to three maps per list. **Reset this preset** only affects the current layout. Sections stack on narrower windows.
 
-Use the dice button to refresh one list. **More** opens the corresponding category in **My progress → Practice maps**. The **For a pass** list opens **At your limit**. To use your chosen widget skin in place of the standard map card, enable **Show widget on Home**.
+Use the dice button to refresh one list. **More** opens the corresponding category in **My progress → Practice maps**. The **For a pass** list opens **At your limit**. The **Warm-up** and **First pass** lists each have an independent **Exclude cleared** toggle; it hides difficulties with a recorded clear for that chart in any client or speed variant. To use your chosen widget skin in place of the standard map card, enable **Show widget on Home**.
 
 ## Practice maps
 
@@ -84,13 +84,15 @@ Open **My progress → Practice maps** to search installed difficulties. For per
 | Category | How to use it |
 | --- | --- |
 | **Warm-up** | Start with a map up to five minutes long where you have a comfortable skill margin. Familiar maps can appear. |
+| **First pass** | Find a chart without a recorded pass under matching play conditions. |
 | **At your limit** | Try a challenge close to your current level. With training filters and too little history, you can browse by chart MSD while you build a profile. |
-| **For a clear** | Pick a manageable map where you have yet to record a qualifying clear. |
+| **For a clear** | Pick a manageable map without a recorded clear at 96% stable-equivalent accuracy. |
 | **PP farm** | Compare installed Ranked and Approved maps at NM (1×), HT (0.75×) and DT (1.5×). Adjust **Minimum PP** and check the predicted accuracy beside each estimate. |
 
-For practice recommendations, a qualifying clear is a passed NM score at 1× with at least 96% accuracy. The app uses osu!stable accuracy when available and falls back to the recorded accuracy otherwise. A map you passed at a slower rate can still be a useful clear target.
+For a clear target, a qualifying result is an NM pass at 1× with at least 96% stable-equivalent accuracy. A confirmed pass at 95% earns **Almost clear**. For lazer plays, the app can show lazer accuracy first and stable-equivalent accuracy alongside it. Progress uses recorded accomplishments independently from the latest attempt and the current workload. A map passed at a slower rate can still be a useful target.
 
 - **Only clearable** narrows PP farm results using your available skill and DAN estimates. Turn it off to browse before your profile is ready. A **Stretch** label marks a more ambitious target.
+- **Exclude cleared** is available separately on Home’s **Warm-up** and **First pass** lists.
 - **Exclude SV** keeps maps with a known constant scroll speed. Use **⋯** to inspect your limiting skill and margin when available. PP farm cards also show available DAN estimates and the SR/MSD ratio there.
 - Click a map with an online difficulty ID to open it in your osu! client. Your system needs an application associated with `osu://` links.
 
@@ -116,7 +118,7 @@ Home compares your attempt with the previous one on the same difficulty, client,
 
 In **My progress → Rating**, select **Overall** or any skill to toggle its history. Use the week arrows to browse daily activity. The 4K skills are Stream, Jumpstream, Handstream, Stamina, JackSpeed, Chordjack and Technical. The 7K chart breakdown uses Prism's Chordstream, Bracket, Jack, Technical, Delay and, when applicable, LN. The seven-skill player rating is specific to 4K.
 
-Chart and play DAN values are estimates. See [how DAN is calculated](docs/DAN_ESTIMATES.md) and the [Russian guide to local analysis](docs/LOCAL_PROGRESS_RU.md) for details.
+Chart and play DAN values are estimates. See [how DAN is calculated](docs/DAN_ESTIMATES.md), the [Russian guide to local analysis](docs/LOCAL_PROGRESS_RU.md) and the [Overall comparison (RU)](docs/OVERALL_COMPARISON_RU.md) for details.
 
 ## Local osu!mania library
 
@@ -339,16 +341,18 @@ Paths start at `state`. In rows that start with `beatmap.`, `gameplay.` or `diff
 | --- | --- |
 | `source`, `beatmap`, `gameplay` | The active osu! client (`lazer` or `stable`), available chart metadata and game state. The shared contract also recognizes `etterna`. |
 | `skills`, `ranks`, `difficulty.chartRate`, `msdProvider`, `riceTimeline`, `lnTimeline` | Local chart and calculator output at the selected rate. Availability depends on the chart and calculator. |
-| `difficulty.scrollVelocity`, `difficulty.practice` | Built-in widgets show an SV chip for light, hard and memory-like speed changes at the selected rate. Its tooltip gives the change count and speed spread. The practice chip uses the local player profile. |
-| `difficulty.performanceMsd`, `performanceAccuracy`, `performanceRate`, `performanceProvider`, `performanceDan`, `performanceAccuracyTimeline` | Latest matching local result. Timing samples require a compatible replay or previously saved samples. |
+| `difficulty.scrollVelocity`, `difficulty.practice`, `difficulty.chartConditionsKnown` | Built-in widgets show SV details and practice workload when available. When `chartConditionsKnown` is false, the active speed and mods are unknown. |
+| `difficulty.personalPractice` | Optional achievement, goal, reference values and forecast for the selected conditions. Fields can be available independently from `difficulty.practice`. |
+| `difficulty.performanceMsd`, `performanceAccuracy`, `performanceDisplayAccuracy`, `performanceStableAccuracy`, `performanceRate`, `performanceProvider`, `performanceDan`, `performanceAccuracyTimeline` | Latest matching local result. Timing samples require a compatible replay or previously saved samples. |
 
 **Reading the values**
 
 - **Skin context.** `source` identifies the integration. For osu!mania, the launcher chooses the active client automatically. The optional `gameClient` field can identify lazer or stable. `language` selects English or Russian, and `overlayMode` distinguishes the floating widget from the preview. Localized text is available in `labels.overallMsdLabel` and `labels.resultLabels` (`label`, `latest`, `latestCompact`, `unavailable`, `dan`, `accuracyTimeline`).
-- **Practice and vibro.** All built-in skins accept optional `difficulty.practice` (`tier` is `clearable`, `passable` or `dont-even-try`, `margin` in skill points, `skill` is the limiting axis). Available with a matched local chart and at least three rated 4K charts for the selected game and player. An optional `difficulty.vibro` object replaces the forecast on gimmick charts. Its nullable `targetKps` counts all key presses in the busiest sustained repeated-key window and `laneKps` counts the busiest key in the same second. Local game libraries and headless analysis can calculate both. A lazer title match alone supplies the warning. Hide absent values and clear the chip on pending states.
+- **Workload and vibro.** In optional `difficulty.practice`, `tier` is `clearable`, `passable` or `dont-even-try`. Built-in skins label these Comfortable, Challenging and Stretch. `margin` is in skill points and `skill` is the limiting axis. This estimate needs a matched chart and at least three rated 4K charts. The optional `difficulty.vibro` object suppresses the forecast. Its nullable `targetKps` counts all presses in the busiest sustained repeated-key window and `laneKps` counts presses on the busiest key in the same second. A title-only match supplies the warning. Hide absent values while loading.
 - **Skills and chart DAN.** Find chart MSD with `state.skills?.find(s => s.id === "skills.overall")?.value`. For 4K, the standard breakdown includes Stream, Jumpstream, Handstream, Stamina, JackSpeed, Chordjack and Technical. For 7K, Prism supplies Chordstream, Bracket, Jack, Technical and Delay, plus LN when the chart qualifies for an LN rating. The IDs are `skills.chordstream`, `skills.bracket`, `skills.jack`, `skills.technical`, `skills.delay` and `skills.ln`. Both modes use `skills.overall`. Iterate the returned entries so partial ratings and mode changes render correctly. Use the numeric `value` to sort or scale bars. Producers use different scales for `normalizedValue`. In `ranks[]`, use `systemId` (`rc-dan` or `ln-dan`) for artwork, `value` for the display name, `numericValue` for the optional numeric estimate and `isPrimary` to identify the chart's main ladder.
-- **Graphs and units.** Chart difficulty series contain `{ durationMs, points: [{ timeMs, value }] }` in the analyzer's own difficulty units. `difficulty.timeline` is the older name for the Rice series. Play accuracy is a separate array of `{ timeMs, accuracy }`. Times are milliseconds from the start of the map. Both `performanceAccuracy` and its graph use fractions, so multiply by 100 for display. `beatmap.bpmLabel` is display text and can contain a range.
-- **Last play.** The launcher restores the last rated play for the selected chart across restarts. Label it with `performanceRate` and `performanceProvider`. The launcher matches the completed score to its chart and replay files in the local lazer library. Timing recovery currently supports 4K Rice without Mirror at OD 0–10. When only hit judgements are usable, the result can show `MinaCalc · estimate` with no accuracy graph.
+- **Personal practice.** `personalPractice.achievement` is `passed`, `almost` or `cleared` when a matching result is recorded. `goal` is `pass` or `clear` when a next goal is known. `bestAccuracy` is the best comparable passed accuracy as a fraction, independent of `bestMsd`. `pointsToClear` is in percentage points. `peakSource` is `minacalc-527` or `displayed-chart`; `workloadSource` is `minacalc-527` when present. `variantAttempts` and `profileCharts` count attempts and charts. An optional `forecast` reports pass and clear estimates plus its evidence counts.
+- **Graphs and units.** Chart difficulty series contain `{ durationMs, points: [{ timeMs, value }] }` in the analyzer's own difficulty units. `difficulty.timeline` is the older name for the Rice series. Play accuracy is a separate array of `{ timeMs, accuracy }`. Times are milliseconds from the start of the map. `performanceAccuracy` stays raw client accuracy. Prefer `performanceDisplayAccuracy` for the main display when present. `performanceStableAccuracy` supplies the optional stable comparison. Accuracy values and samples are fractions. `beatmap.bpmLabel` is display text and can contain a range.
+- **Last play.** The launcher restores the latest saved result for the selected chart and only combines it with the chart card when the chart revision, client, keys, rate and mods match. Label it with `performanceRate` and `performanceProvider`. Timing recovery currently supports 4K Rice without Mirror at OD 0–10. When only hit judgements are usable, the result can show `MinaCalc · estimate` with no accuracy graph.
 - **Optional live fields.** Check availability before rendering any live panels. In `realtime`, read `mapTimeMs`, `score`, `accuracy`, `health`, `combo`, `maxCombo` and `mods`. `timing` contains sample count, mean, median and standard deviation in ms, unstable rate (UR) and early/late percentages. `performance` contains hit and miss counts for the attempt and recent window. `realtimeReplay` summarizes live offsets and is provisional. `pauseCoach` can include section or column summaries and timing insights when enough samples exist. A replay used to rate a submitted lazer score populates `difficulty.performance*`.
 - **Loading and missing data.** Render each snapshot as the current state. Check `analysisPending` for a loading placeholder. Use `Number.isFinite(value)` for numeric fields so a real zero, such as 0% LN, stays visible. Hide an empty series or unavailable metric and clear the previous chart's content on a map change. Reserve space for optional rows or graphs if you want the widget to keep a stable size.
 

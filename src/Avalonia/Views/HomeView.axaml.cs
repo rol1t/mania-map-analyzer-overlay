@@ -1,8 +1,11 @@
 ﻿using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Media;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.LocalClients;
 using ManiaMapAnalyzerOverlay.Avalonia.Models;
@@ -21,13 +24,17 @@ public partial class HomeView : UserControl
     private LocalGameFrame? _frame;
     private HomeCatalog? _catalog;
     private Play? _attempt;
+    private AttemptSummary? _selectedAttempts;
     private ReplayInspection? _inspection;
     private CancellationTokenSource? _inspectionStop;
     private bool _updatingWidgetSkin;
     private bool _showDifficultyChart = true;
+    private bool _bannerUsesInlineRadar;
+    private MapSkillRadarModel _radarModel = MapSkillRadarModel.Empty;
     private static CultureInfo Culture => CultureInfo.GetCultureInfo(UiText.CurrentLanguage);
     internal event Action? CustomizeRequested;
     internal event Action<PracticeCategory>? CategoryRequested;
+    internal event Action<PracticeCategory, bool>? ClearedFilterChanged;
     internal event Action<int>? MapRequested;
     internal event Action<bool>? WidgetSkinRequested;
     internal event Action<bool>? DifficultyChartVisibilityChanged;
@@ -39,10 +46,21 @@ public partial class HomeView : UserControl
     public HomeView()
     {
         InitializeComponent();
+        CoverBanner.SizeChanged += (_, e) =>
+        {
+            var wasInline = MapSkillRadarDisplay.FitsInline(e.PreviousSize);
+            var isInline = MapSkillRadarDisplay.FitsInline(e.NewSize);
+            if (wasInline != isInline && isInline)
+            {
+                CloseSkillsFlyout();
+            }
+            UpdateDifficultyChartVisibility();
+        };
         foreach (var group in Groups)
         {
             group.OpenCategory += category => CategoryRequested?.Invoke(category);
             group.OpenMap += id => MapRequested?.Invoke(id);
+            group.ClearedFilterChanged += (category, enabled) => ClearedFilterChanged?.Invoke(category, enabled);
         }
         LayoutRoot.SizeChanged += (_, e) =>
         {
@@ -70,6 +88,7 @@ public partial class HomeView : UserControl
         ToolTip.SetTip(ProfileRcBlock, UiText.Get("home.player_rc"));
         ToolTip.SetTip(ProfileLnBlock, UiText.Get("home.player_ln"));
         Customize.Content = UiText.Get("home.customize");
+        ShowSkills.Content = UiText.Get("home.map_skills");
         UpdateWidgetInHome.Content = UiText.Get("home.update_widget");
         ToolTip.SetTip(UpdateWidgetInHome, UiText.Get("home.update_widget_hint"));
         WidgetLabel.Text = UiText.Get("home.selected");
@@ -203,6 +222,8 @@ public partial class HomeView : UserControl
     internal void SetContext(HomePracticeContext? context)
     {
         var scopeChanged = _context?.Player != context?.Player || _context?.Keys != context?.Keys;
+        var previous = _selectedAttempts;
+        var personalizationChanged = _context?.Personalize != context?.Personalize;
         _context = context;
         if (scopeChanged)
         {
@@ -216,11 +237,18 @@ public partial class HomeView : UserControl
         }
         DrawProfile();
         RefreshSelectedAttempt();
+        if (previous != _selectedAttempts || personalizationChanged || scopeChanged)
+        {
+            DrawFrame();
+        }
     }
 
     private void RefreshSelectedAttempt(bool selectionStateChanged = false)
     {
-        var attempt = _context?.Attempts?.LatestFor(_frame, _context.Player);
+        var previous = _selectedAttempts;
+        _selectedAttempts = _context is { } context && !string.IsNullOrWhiteSpace(context.Player)
+            ? context.Attempts?.Read(_frame, context.Player) : null;
+        var attempt = _selectedAttempts?.LatestOnChart ?? _selectedAttempts?.Latest ?? _selectedAttempts?.OtherConditions;
         if (_attempt != attempt)
         {
             CancelInspection();
@@ -230,7 +258,7 @@ public partial class HomeView : UserControl
             DrawResult();
             InspectVisibleAttempt();
         }
-        else if (selectionStateChanged && attempt is null)
+        else if (previous != _selectedAttempts || selectionStateChanged && attempt is null)
         {
             DrawResult();
         }
@@ -248,6 +276,7 @@ public partial class HomeView : UserControl
         ToolTip.SetTip(ProfileIdentity, ProfileIdentity.Text);
         Profile.Classes.Set("loading", context.Report is null && _maps is null && _emptyKey == "home.loading");
         ProfileMsd.Text = context.Report?.PlayerRating?.ToString("0.00", Culture) ?? "—";
+        ToolTip.SetTip(ProfileMsdBlock, UiText.Format("progress.rating_charts", context.Report?.RatingCharts ?? 0));
         ProfileRc.Text = context.Report?.Rc?.Value ?? "—";
         ProfileLn.Text = context.Report?.Ln?.Value ?? "—";
     }
@@ -255,6 +284,11 @@ public partial class HomeView : UserControl
     internal void SetFrame(LocalGameFrame? frame)
     {
         var prior = _frame;
+        var previous = _selectedAttempts;
+        if (SelectedChartKey(prior) != SelectedChartKey(frame) || frame?.View.AnalysisPending == true)
+        {
+            CloseSkillsFlyout();
+        }
         _frame = frame;
         RefreshSelectedAttempt(selectionStateChanged: (prior?.HasSelectedMap == true) != (frame?.HasSelectedMap == true));
         if (prior?.View.Gameplay.IsPlaying == true && frame?.View.Gameplay.IsPlaying != true)
@@ -264,7 +298,9 @@ public partial class HomeView : UserControl
         if (prior?.StatusKey != frame?.StatusKey || prior?.Connected != frame?.Connected || prior?.View.Beatmap != frame?.View.Beatmap ||
             prior?.View.Difficulty != frame?.View.Difficulty || prior?.View.Skills != frame?.View.Skills || prior?.View.Ranks != frame?.View.Ranks ||
             prior?.Artwork != frame?.Artwork || prior?.FileHash != frame?.FileHash || prior?.BeatmapChecksum != frame?.BeatmapChecksum ||
-            prior?.View.AnalysisPending != frame?.View.AnalysisPending || frame is null)
+            prior?.View.AnalysisPending != frame?.View.AnalysisPending || prior?.ConditionsKnown != frame?.ConditionsKnown ||
+            prior?.ModSettingsKey != frame?.ModSettingsKey || prior?.PersonalPlayer != frame?.PersonalPlayer ||
+            previous != _selectedAttempts || frame is null)
         {
             DrawFrame();
         }
@@ -279,12 +315,12 @@ public partial class HomeView : UserControl
         SongName.Text = hasMap ? map!.Title : UiText.Get("home.no_map");
         SongMeta.Text = hasMap ? string.Join(" · ", new[] { map!.Artist, map.Version }.Where(s => !string.IsNullOrWhiteSpace(s))) : "";
         ToolTip.SetTip(SongName, SongName.Text);
+        AutomationProperties.SetName(SongTitlePlate, string.Concat(WidgetLabel.Text, ": ", SongName.Text));
         SongArt.Artwork = hasMap ? _frame!.Artwork ?? _catalog?.FindArtwork(_frame) : null;
         CoverDifficulty.SetTimelines(hasMap ? difficulty?.RiceTimeline ?? difficulty?.Timeline : null,
             hasMap ? difficulty?.LnTimeline : null);
         RiceLegend.IsVisible = CoverDifficulty.HasRc;
         LongNoteLegend.IsVisible = CoverDifficulty.HasLn;
-        UpdateDifficultyChartVisibility();
         DifficultyOverTimeLabel.Text = UiText.Get("home.difficulty_over_time");
         ChartMetrics.IsVisible = hasMap;
         var pending = hasMap && view!.AnalysisPending;
@@ -293,11 +329,22 @@ public partial class HomeView : UserControl
         PendingChips.IsVisible = pending;
         var overall = view?.Skills.FirstOrDefault(MapChip.IsOverall);
         Msd.Text = overall?.Value?.ToString("0.00", Culture) ?? "—";
+        var radarSkills = hasMap && !pending ? view?.Skills : null;
+        var radarOverall = radarSkills is null ? null : Msd.Text;
+        if (!_radarModel.Matches(radarSkills, radarOverall, Culture))
+        {
+            _radarModel = MapSkillRadarModel.Create(radarSkills, radarOverall, Culture);
+        }
+        InlineSkillRadar.SetModel(_radarModel);
+        FlyoutSkillRadar.SetModel(_radarModel);
+        UpdateDifficultyChartVisibility();
         Stars.Text = difficulty?.StarRating?.ToString("0.00", Culture) ?? "—";
         Ln.Text = difficulty?.LnPercent is double ln ? ln.ToString("0.#", Culture) + "%" : "—";
         SetChartDan("rc-dan", RcDan);
         SetChartDan("ln-dan", LnDan);
-        var chips = hasMap && !pending ? MapChip.SelectedMap(_frame!).ToArray() : [];
+        var chips = hasMap && !pending
+            ? MapChip.SelectedMap(_frame!, SelectedPractice(), _context?.Personalize != false, TrustLivePersonalization).ToArray()
+            : [];
         if (ChartChips.ItemsSource is not MapChip[] previous || !previous.SequenceEqual(chips))
         {
             ChartChips.ItemsSource = chips;
@@ -314,6 +361,33 @@ public partial class HomeView : UserControl
             ToolTip.SetTip(value, value.Text + " · " + UiText.Get(rank is null ? "home.dan_missing" : rank.IsPrimary ? "home.dan_primary" : "home.dan_reference"));
         }
     }
+
+    private ManiaMapAnalyzerOverlay.Core.Analysis.MapPracticeSnapshot? SelectedPractice()
+    {
+        var live = _frame?.View.Difficulty.PersonalPractice;
+        if (_context is not { Personalize: true })
+        {
+            return live;
+        }
+        if (!TrustLivePersonalization && live is not null)
+        {
+            live = live with
+            {
+                WorkloadSource = null,
+                HasSkillEstimate = false,
+                ProfileCharts = 0,
+                Forecast = null
+            };
+        }
+        if (TrustLivePersonalization && _selectedAttempts is null)
+        {
+            return live;
+        }
+        return PracticePersonalization.WithAttempts(live ?? new(), _selectedAttempts);
+    }
+
+    private bool TrustLivePersonalization => _frame?.PersonalPlayer is not { } owner || _context is null ||
+        string.Equals(owner, _context.Player, StringComparison.OrdinalIgnoreCase);
 
     internal void ShowMaps(HomeCatalog? catalog, HomePools? maps, string emptyKey)
     {
@@ -333,7 +407,8 @@ public partial class HomeView : UserControl
         var compact = _preset == HomePreset.Compact;
         var featured = _preset == HomePreset.Discover;
         var loading = _maps is null && _emptyKey == "home.loading";
-        Warmup.SetMaps(PracticeCategory.Warmup, _maps?.Warmup ?? [], _layout.Count, UiText.Get("home.warm_hint"), profileHint, compact, featured, loading);
+        Warmup.SetMaps(PracticeCategory.Warmup, _maps?.Warmup ?? [], _layout.Count, UiText.Get("home.warm_hint"),
+            profileHint, compact, featured, loading, _context?.ExcludeClearedWarmup == true);
         var farm = _maps?.Farm;
         var caption = (farm?.MinimumTargetPp ?? _context?.Target?.Pp) is { } minimum
             ? UiText.Format("practice.pp_range_from", minimum.ToString("N0", Culture))
@@ -341,20 +416,23 @@ public partial class HomeView : UserControl
         var farmEmpty = farm?.Available is { } available ? UiText.Get("practice.pp_range_empty") + " " +
             UiText.Format("practice.pp_range_available", available.Format(Culture)) : empty;
         Farm.SetMaps(PracticeCategory.Farm, farm?.Maps ?? [], _layout.Count, caption, farmEmpty, compact, featured, loading);
-        Pass.SetMaps(PracticeCategory.Stretch, _maps?.Pass ?? [], _layout.Count, UiText.Get("home.pass_hint"), profileHint, compact, featured, loading);
+        Pass.SetMaps(PracticeCategory.FirstPass, _maps?.Pass ?? [], _layout.Count, UiText.Get("home.pass_hint"),
+            profileHint, compact, featured, loading, _context?.ExcludeClearedPass == true);
     }
 
     private void DrawResult()
     {
         var play = _attempt;
         var native = play?.Replay?.Source == "etterna";
+        var exactVariantAttempt = play is not null && _selectedAttempts?.Latest == play;
+        ResultLabel.Text = UiText.Get(play is null || exactVariantAttempt ? "home.last" : "home.other_variant");
         ResultTitle.Text = play?.Replay?.Title ?? UiText.Get(_frame?.HasSelectedMap == true ? "home.no_attempt" : "home.select_for_attempt");
         ToolTip.SetTip(ResultTitle, ResultTitle.Text);
         ResultChips.ItemsSource = play is null ? null : MapChip.ForReplay(play).ToArray();
-        var stable = play?.StableAccuracy ?? _inspection?.StableAccuracy;
+        var stable = play is null ? null : AttemptOutcomes.StableAccuracy(play);
         ResultAccuracy.Text = play is null ? null : ChartHistory.FormatDisplayAccuracy(play, Culture);
         ResultMsd.Text = play?.Msd?.ToString("0.00", Culture) ?? "—";
-        var previous = play is null ? null : _context?.Attempts?.PreviousFor(_frame, _context.Player, play);
+        var previous = exactVariantAttempt ? _selectedAttempts?.Previous : null;
         var delta = play is null ? null : HomeAttemptDelta.Between(play, previous);
         ResultMsdDelta.Text = delta?.MsdPercent is double msdChange
             ? UiText.Format("home.msd_change", Signed(msdChange)) : "";
@@ -365,24 +443,28 @@ public partial class HomeView : UserControl
         OutcomeBadge.IsVisible = play is not null;
         if (play is not null)
         {
-            var achievement = ChartHistory.Achievement(play);
-            Outcome.Text = UiText.Get("history." + achievement);
-            OutcomeBadge.Background = global::Avalonia.Media.Brush.Parse(achievement switch
-            {
-                "cleared" => "#325D45",
-                "almost" => "#705744",
-                "failed" => "#793B47",
-                _ => "#494553"
-            });
-            ToolTip.SetTip(OutcomeBadge, UiText.Format("history." + achievement + "_hint", native ? "93% Wife" : "96% osu!stable"));
+            var outcome = MapChip.Achievement(ChartHistory.Achievement(play), native ? "93% Wife" : "96% osu!stable");
+            Outcome.Text = outcome.Label;
+            OutcomeBadge.Background = Brush.Parse(outcome.Fill);
+            ToolTip.SetTip(OutcomeBadge, outcome.Hint);
         }
         var misses = _inspection?.Counts?.ElementAtOrDefault(5) ?? play?.Judgements?.Miss;
         var stableAccuracyNote = play is null ? null : ChartHistory.FormatStableAccuracyNote(play, Culture, stable);
         var accuracyFact = native ? "Wife" : stableAccuracyNote ?? (stable.HasValue ? "osu!stable" : UiText.Get("history.accuracy_label"));
-        ResultFacts.Text = play is null ? "" : string.Join("  ·  ", new[] { accuracyFact,
+        var goal = exactVariantAttempt && _selectedAttempts is { } selectedAttempts
+            ? PracticePresentation.Goal(PracticePersonalization.WithAttempts(SelectedPractice() ?? new(), selectedAttempts), Culture)
+            : null;
+        var record = exactVariantAttempt && _selectedAttempts?.BestAccuracy is { } best && best != play &&
+            _selectedAttempts?.BestRelevantAccuracy is { } bestAccuracy
+            ? UiText.Format("practice.best_accuracy", ChartHistory.FormatAchievementAccuracy(bestAccuracy, AttemptOutcomes.ClearAccuracy(best), Culture))
+            : null;
+        var bestMsd = exactVariantAttempt && _selectedAttempts?.BestMsd is { Msd: { } msd } bestMsdPlay && bestMsdPlay != play
+            ? UiText.Get("practice.best_msd") + " " + msd.ToString("0.00", Culture)
+            : null;
+        ResultFacts.Text = string.Join("  ·  ", new[] { play is null ? null : accuracyFact, record, bestMsd, goal,
             misses.HasValue ? $"{UiText.Get("history.miss")} {misses}" : null,
             _inspection?.Timing?.Total.Ur is double ur ? $"{ur.ToString("0", Culture)} UR" : null,
-            play.CapturedAt.ToLocalTime().ToString("g", Culture) }.OfType<string>());
+            play?.CapturedAt.ToLocalTime().ToString("g", Culture) }.OfType<string>());
         Details.IsVisible = play is not null;
         var showTiming = play is not null && _preset is not (HomePreset.Compact or HomePreset.Discover);
         TimingSkeleton.IsVisible = showTiming && _inspection is null;
@@ -458,12 +540,98 @@ public partial class HomeView : UserControl
     private void UpdateDifficultyChartVisibility()
     {
         var hasTimeline = CoverDifficulty.HasRc || CoverDifficulty.HasLn;
-        DifficultyOverArt.IsVisible = _showDifficultyChart && hasTimeline;
-        ToggleDifficultyChart.IsVisible = NativeWidget.IsVisible && _frame?.HasSelectedMap == true;
-        ToggleDifficultyChart.IsEnabled = hasTimeline;
+        var hasMap = _frame?.HasSelectedMap == true;
+        var display = MapSkillRadarDisplay.For(CoverBanner.Bounds.Size, WidgetPanel.IsVisible, NativeWidget.IsVisible,
+            hasMap, _showDifficultyChart, hasTimeline, _radarModel.HasRadar);
+        DifficultyOverArt.IsVisible = display.ShowTimeline;
+        InlineSkillRadar.IsVisible = display.ShowInlineRadar;
+        ShowSkills.IsVisible = display.ShowSkillsButton;
+        ToggleDifficultyChart.IsVisible = display.EnableChartToggle;
+        ToggleDifficultyChart.IsEnabled = display.EnableChartToggle;
         ToggleDifficultyChart.Content = UiText.Get(_showDifficultyChart ? "home.hide_difficulty_chart" : "home.show_difficulty_chart");
+        SetBannerRadarLayout(display.ShowInlineRadar);
+        if (!display.ShowSkillsButton)
+        {
+            CloseSkillsFlyout();
+        }
     }
 
+    private void SetBannerRadarLayout(bool inline)
+    {
+        var columns = BannerColumns.ColumnDefinitions;
+        if (!inline)
+        {
+            if (columns.Count != 1 || columns[0].Width.GridUnitType != GridUnitType.Star)
+            {
+                var fullWidth = new ColumnDefinitions();
+                fullWidth.Add(new ColumnDefinition(GridLength.Star));
+                BannerColumns.ColumnDefinitions = fullWidth;
+            }
+        }
+        else
+        {
+            var radarWidth = MapSkillRadarDisplay.InlineColumnWidth(CoverBanner.Bounds.Width);
+            var needsColumns = columns.Count != 2 || columns[0].Width.GridUnitType != GridUnitType.Star ||
+                columns[1].Width.GridUnitType != GridUnitType.Pixel ||
+                Math.Abs(columns[1].Width.Value - radarWidth) >= 0.5;
+            if (needsColumns)
+            {
+                var split = new ColumnDefinitions();
+                split.Add(new ColumnDefinition(GridLength.Star));
+                split.Add(new ColumnDefinition(new GridLength(radarWidth)));
+                BannerColumns.ColumnDefinitions = split;
+            }
+        }
+
+        Grid.SetColumn(InlineSkillRadar, inline ? 1 : 0);
+        if (_bannerUsesInlineRadar == inline)
+        {
+            return;
+        }
+
+        _bannerUsesInlineRadar = inline;
+        CoverOverlay.Background = inline ? Brush.Parse("#C414121D") : Brush.Parse("#50171419");
+        BannerColumns.Margin = inline ? new Thickness(16, 12) : new Thickness(0);
+        BannerColumns.ColumnSpacing = inline ? 16 : 0;
+        BannerLeft.RowDefinitions = inline
+            ? new RowDefinitions { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
+            : new RowDefinitions { new RowDefinition(GridLength.Star) };
+        Grid.SetRow(SongTitlePlate, 0);
+        Grid.SetRow(DifficultyOverArt, inline ? 1 : 0);
+        SongTitlePlate.HorizontalAlignment = HorizontalAlignment.Left;
+        SongTitlePlate.VerticalAlignment = inline ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        SongTitlePlate.Margin = inline ? new Thickness(0) : new Thickness(8);
+        SongTitlePlate.Padding = inline ? new Thickness(0) : new Thickness(8, 4);
+        SongTitlePlate.Background = inline ? Brushes.Transparent :
+            Brush.Parse("#C818151B");
+        SongTitlePlate.CornerRadius = inline ? new CornerRadius(0) : new CornerRadius(4);
+        WidgetLabel.IsVisible = !inline;
+        SongName.FontSize = inline ? 22 : 21;
+        SongMeta.FontSize = inline ? 13 : 12;
+        SongMeta.Foreground = inline ? Brush.Parse("#E4DDE9") : null;
+        DifficultyOverArt.Margin = inline ? new Thickness(0, 12, 0, 0) : new Thickness(12, 6, 12, 0);
+        DifficultyHeader.Margin = inline ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 0, 3);
+        DifficultyOverTimeLabel.FontSize = 12;
+        RiceLegend.FontSize = inline ? 12 : 11;
+        LongNoteLegend.FontSize = inline ? 12 : 11;
+        RiceLegend.Foreground = inline ? Brush.Parse("#FFA1AB") : Brush.Parse("#FFF87981");
+        LongNoteLegend.Foreground = inline ? Brush.Parse("#FF89C8FF") : Brush.Parse("#FF73B4FF");
+        WidgetMetrics.Margin = inline ? new Thickness(16, 0, 16, 8) : new Thickness(12, 6);
+        ChartBadgeRow.MinHeight = inline ? 0 : 39;
+        InlineSkillRadar.InlineMode = inline;
+    }
+
+    private void CloseSkillsFlyout()
+    {
+        if (ShowSkills.Flyout is { } flyout)
+        {
+            flyout.IsOpen = false;
+        }
+    }
+
+    private static string? SelectedChartKey(LocalGameFrame? frame) => frame?.HasSelectedMap == true
+        ? string.Join('\u001f', frame.View.Beatmap.Id, frame.BeatmapChecksum, frame.View.Beatmap.Title)
+        : null;
     private void ToggleDifficultyChart_Click(object? sender, RoutedEventArgs e)
     {
         SetDifficultyChartVisible(!_showDifficultyChart);

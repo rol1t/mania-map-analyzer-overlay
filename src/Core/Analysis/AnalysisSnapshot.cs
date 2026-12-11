@@ -83,6 +83,11 @@ public sealed record DifficultySnapshot
     {
         get; init;
     }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MapPracticeSnapshot? PersonalPractice
+    {
+        get; init;
+    }
     public string MsdProvider { get; init; } = string.Empty;
 
     public double? ChartRate
@@ -92,6 +97,11 @@ public sealed record DifficultySnapshot
 
     public string PerformanceProvider { get; init; } = string.Empty;
     public string? ChartMods
+    {
+        get; init;
+    }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ChartConditionsKnown
     {
         get; init;
     }
@@ -113,6 +123,16 @@ public sealed record DifficultySnapshot
     }
 
     public double? PerformanceAccuracy
+    {
+        get; init;
+    }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PerformanceDisplayAccuracy
+    {
+        get; init;
+    }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? PerformanceStableAccuracy
     {
         get; init;
     }
@@ -194,6 +214,66 @@ public sealed record ScrollVelocityInfo(string Level, int Changes, double Spread
 public sealed record VibroInfo(double? TargetKps, double? LaneKps);
 
 public sealed record PracticeEstimate(string Tier, double Margin, string Skill);
+
+/// <summary>Local facts and forecast context for this difficulty and play variant.</summary>
+public sealed record MapPracticeSnapshot
+{
+    public string? Achievement
+    {
+        get; init;
+    }
+    public string? Goal
+    {
+        get; init;
+    }
+    public double? BestAccuracy
+    {
+        get; init;
+    }
+    public double? BestDisplayAccuracy
+    {
+        get; init;
+    }
+    public double? BestMsd
+    {
+        get; init;
+    }
+    public double? PointsToClear
+    {
+        get; init;
+    }
+    public string? PeakSkill
+    {
+        get; init;
+    }
+    public string? PeakSource
+    {
+        get; init;
+    }
+    public string? WorkloadSource
+    {
+        get; init;
+    }
+    public bool HasSkillEstimate
+    {
+        get; init;
+    }
+    public int VariantAttempts
+    {
+        get; init;
+    }
+    public int ProfileCharts
+    {
+        get; init;
+    }
+    public PracticeForecastSnapshot? Forecast
+    {
+        get; init;
+    }
+}
+
+/// <summary>Probabilities and conditional accuracy on a 0–1 scale.</summary>
+public sealed record PracticeForecastSnapshot(double Pass, double Clear, double AccuracyOnPass, int Attempts, int Charts);
 
 /// <summary>
 /// A bounded, time-ordered difficulty series used by the overlay presenter.

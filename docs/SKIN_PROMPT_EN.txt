@@ -41,6 +41,7 @@ state.gameplay — game status
 
 state.difficulty — chart ratings
   chartRate            Selected speed multiplier, e.g. 0.95 for 0.95x.
+  chartConditionsKnown Optional flag. False means the client's active mods or rate are unverified. Label them as unknown.
   keys                 Integer key count, e.g. 4 or 7.
   lnPercent            Share of long notes in percent (0–100). A value of 12.5 means 12.5%.
   starRating, starLabel, unit
@@ -56,10 +57,12 @@ state.skills[] — chart MSD and skill breakdown
 state.ranks[] — chart DAN
   Each entry has systemId ("rc-dan" for regular charts or "ln-dan" for long-note charts), label (ladder name), value (display tier including any suffix), numericValue (optional numeric estimate) and isPrimary (the main ladder for this chart). A chart can have one, two or no ranks. Look up by systemId or isPrimary.
 
-state.difficulty — last rated play saved for this chart
-  performanceMsd       Numeric rating earned on the last rated play. It persists across restarts.
+state.difficulty — latest saved attempt under matching conditions
+  performanceMsd       Numeric rating earned on the latest saved play, when available. It persists across restarts.
   performanceAccuracy  Final accuracy as a fraction (0–1). For example, 0.9704 displays as 97.04%.
-  performanceRate      Speed multiplier used for that play. It may differ from the currently selected chartRate.
+  performanceDisplayAccuracy  Optional display-safe primary accuracy fraction.
+  performanceStableAccuracy   Optional stable-equivalent fraction for a lazer attempt. Display it separately.
+  performanceRate      Verified speed multiplier used for that play.
   performanceProvider  Display string identifying the rating method, e.g. "MinaCalc · replay", "MinaCalc · estimate" or "Etterna".
   performancePassed    Optional boolean for a saved local lazer attempt. False means failed; show accuracy without a full-chart MSD or DAN.
   performanceDan       Optional earned DAN estimate using the rank shape above. Use its value for the displayed tier.
@@ -108,7 +111,7 @@ This is an abbreviated, synthetic osu!lazer snapshot for testing. The selected c
   ],
   "ranks": [{ "systemId": "rc-dan", "value": "3++", "numericValue": 3.34, "isPrimary": true }],
   "difficulty": {
-    "chartRate": 0.95, "keys": 4, "lnPercent": 0, "starRating": 3.61, "msdProvider": "MinaCalc",
+    "chartRate": 1, "keys": 4, "lnPercent": 0, "starRating": 3.61, "msdProvider": "MinaCalc",
     "performanceMsd": 17.12, "performanceAccuracy": 0.9704, "performanceRate": 1, "performanceProvider": "MinaCalc · replay",
     "performanceDan": { "systemId": "rc-dan", "value": "Reform 4", "numericValue": 4.05 },
     "performanceAccuracyTimeline": [{ "timeMs": 1200, "accuracy": 1 }, { "timeMs": 82000, "accuracy": 0.9704 }]
@@ -121,6 +124,8 @@ Check a long title, a loading snapshot with empty data, a chart with no saved pl
 
 Optional map guidance inside state.difficulty
 - practice: { "tier": "passable", "margin": -0.6, "skill": "JackSpeed" }. The other tier IDs are clearable and dont-even-try. Margin is player rating minus the limiting substantial skill demand at the selected rate. This is an estimate for 4K with an eligible local player profile and matching chart in the selected offline library.
+- Label the technical tiers as Comfortable, Challenging and Stretch. Show a confirmed achievement independently of the workload when both exist.
+- personalPractice is optional. achievement is passed, almost or cleared for a verified variant. goal is pass or clear when a target exists. bestAccuracy and bestDisplayAccuracy are comparable fractions. bestMsd comes from a passed attempt and can refer to a different play. pointsToClear is in percentage points. peakSkill, peakSource, workloadSource, variantAttempts and profileCharts explain the assessment. forecast.pass and forecast.clear are probabilities of outcomes on the next saved attempt. forecast.accuracyOnPass is conditional on a pass with known stable accuracy. These three forecast values are fractions. forecast.attempts and forecast.charts describe sample sizes.
 - vibro: { "targetKps": 24, "laneKps": 12 }. A present object flags vibro even when both numbers are null. Chart MSD can be unreliable. Target counts physical key presses per real second in a sustained repeated-key section; laneKps counts one key in the same window. Local lazer and headless analysis with note data can supply numbers. A title-only lazer match supplies the flag. Online ratings alone supply no KPS.
 - When analysis is pending or when fields disappear, clear the old map's guidance. Give the vibro warning priority over the playability estimate.
 

@@ -20,6 +20,10 @@ public partial class LocalProgressView : UserControl
     private readonly CancellationTokenSource _closed = new();
     private CultureInfo _culture = CultureInfo.GetCultureInfo(UiText.CurrentLanguage);
     private IReadOnlyList<Play> _archive = [];
+    private IReadOnlyList<Play> _sourceArchive = [];
+    private PracticeCalibration? _calibration;
+    private CancellationTokenSource? _calibrationStop;
+    private (IReadOnlyList<Play> Archive, string Player, string Version)? _calibrationScope;
     private string _calculatorVersion = string.Empty;
     private LocalProgressReport? _report;
     private bool _populating;
@@ -39,7 +43,6 @@ public partial class LocalProgressView : UserControl
         bool Clearable, bool ExcludeSv, double? Rate, SetupPracticeFilters? Setup) _farmFilters;
     private readonly ObservableCollection<PracticeMapCardData> _suggestions = [];
     private int _catalogTotal, _catalogSkipped, _catalogDone;
-    private HashSet<string> _cleared = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _scan;
     private IDisposable? _pendingTargetRefresh;
     private FarmTarget _farmTarget = FarmTarget.Default;
@@ -48,9 +51,9 @@ public partial class LocalProgressView : UserControl
     internal event Action? HomeContextChanged;
     internal event Action<FarmTarget>? FarmTargetChanged;
     private HomeAttemptHistory? _homeAttempts;
+    private readonly ProgressPlayerSelection _playerSelection = new();
     private bool _practiceRequested;
     private InitialSetup? _initialSetup;
-    private static readonly ISet<string> _noClears = new HashSet<string>();
     private Dictionary<int, ISet<string>> _playedCharts = [];
     private InitialSetup? OsuSetup => _client == LocalLibrary.OsuMania ? _initialSetup : null;
     private bool AutomaticFarm => _client == LocalLibrary.OsuMania && (OsuSetup is not { Completed: true } setup ||
@@ -59,12 +62,12 @@ public partial class LocalProgressView : UserControl
     private bool CanPersonalize => OsuSetup is not { } setup || setup.AnalyzePlays &&
         !string.IsNullOrWhiteSpace(setup.Player) && string.Equals(setup.Player, SelectedPlayer, StringComparison.OrdinalIgnoreCase);
     internal HomePracticeContext HomeContext => new(_report, SelectedPlayer,
-        CurrentKeys, CanPersonalize ? _cleared : _noClears,
+        CurrentKeys,
         OnlyClearable.IsChecked == true, WithoutSv.IsChecked == true, PpRange.Default,
         (FarmRate.SelectedItem as TabStripItem)?.Tag as double?, _homeAttempts,
         AutomaticFarm ? AutomaticFarmKeys : OsuSetup?.FarmKeys,
         OsuSetup is { Completed: true } training ? training.TrainingKeys : null,
-        SetupFilters(true), SetupFilters(false), CanPersonalize, UseCatalogFarmKeys: AutomaticFarm, Target: _farmTarget);
+        SetupFilters(true), SetupFilters(false), CanPersonalize, UseCatalogFarmKeys: AutomaticFarm, Target: _farmTarget, Calibration: _calibration);
 
     private int CurrentKeys => (Keys.SelectedItem as KeyMode)?.Keys ?? (CatalogKeys.SelectedItem as KeyMode)?.Keys ?? 4;
 
@@ -191,11 +194,13 @@ public partial class LocalProgressView : UserControl
         ClearMode.Content = UiText.Get("practice.clearable");
         FarmMode.Content = UiText.Get("practice.value");
         WarmupMode.Content = UiText.Get("practice.warmup");
+        FirstPassMode.Content = UiText.Get("practice.first_pass");
         AutomationProperties.SetName(Category, UiText.Get("practice.mode"));
         ToolTip.SetTip(StretchMode, UiText.Get("practice.stretch_hint"));
         ToolTip.SetTip(ClearMode, UiText.Get(ClearHint));
         ToolTip.SetTip(FarmMode, UiText.Get("practice.value_hint"));
         ToolTip.SetTip(WarmupMode, UiText.Get("practice.warm_hint"));
+        ToolTip.SetTip(FirstPassMode, UiText.Get("home.pass_hint"));
         ToolTip.SetTip(AllRatesOption, UiText.Get("chip.all"));
         FarmTargets.Localize();
         AutomationProperties.SetName(FarmRate, UiText.Get("practice.rate_filter"));
@@ -252,15 +257,15 @@ public partial class LocalProgressView : UserControl
             }
 
             _loadedRevision = revision;
+            _sourceArchive = archive;
             _archive = archive.Where(p => _client.Includes(p.Replay?.Source)).ToArray();
             _calculatorVersion = calculatorVersion;
-            var previous = preferred ?? Player.SelectedItem as string;
             var players = _archive.Select(p => p.Replay!.Player).Distinct(StringComparer.OrdinalIgnoreCase)
                 .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+            var selectedPlayer = _playerSelection.Resolve(players, preferred, Player.SelectedItem as string, OsuSetup is null);
             _populating = true;
             Player.ItemsSource = players;
-            Player.SelectedItem = players.FirstOrDefault(p => string.Equals(p, previous, StringComparison.OrdinalIgnoreCase)) ??
-                (players.Length == 1 && OsuSetup is null ? players[0] : null);
+            Player.SelectedItem = selectedPlayer;
             _populating = false;
             PopulateKeys();
         }
@@ -286,6 +291,7 @@ public partial class LocalProgressView : UserControl
             _activityWeekStart = null;
             if (Player.SelectedItem is string player)
             {
+                _playerSelection.Remember(player);
                 PlayerChanged?.Invoke(player);
             }
 
@@ -327,6 +333,7 @@ public partial class LocalProgressView : UserControl
         var generation = ++_reportGeneration;
 
         var archive = _archive;
+        var sourceArchive = _sourceArchive;
         var version = _calculatorVersion;
         var library = _client;
         var owner = SelectedPlayer;
@@ -334,7 +341,7 @@ public partial class LocalProgressView : UserControl
         (LocalProgressReport? report, HomeAttemptHistory? attempts, Dictionary<int, ISet<string>> played) =
             owner is not null && mode is not null
             ? await Task.Run(() => (LocalProgressReport.Build(archive, owner, mode.Keys, TimeZoneInfo.Local, version),
-                new HomeAttemptHistory(archive, owner, library), PlayedCharts(archive, owner)))
+                HomeAttemptHistory.For(sourceArchive, owner, library), PlayedCharts(archive, owner)))
             : (null, null, []);
         if (_closed.IsCancellationRequested || generation != _reportGeneration)
         {
@@ -344,9 +351,9 @@ public partial class LocalProgressView : UserControl
         var firstProfile = _report is null && report is not null;
         _report = report;
         _homeAttempts = attempts;
+        UpdateCalibration(sourceArchive, CanPersonalize && library == LocalLibrary.OsuMania ? owner : null, version);
         _playedCharts = played;
         HistoryBrowser.SetReport(report, _client, Player.SelectedItem as string, (Keys.SelectedItem as KeyMode)?.Keys);
-        _cleared = _report?.Charts.Where(PracticeAdvisor.ClearedAtNormalRate).SelectMany(c => c.Attempts.Select(p => p.Replay!.ChartHash)).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new(StringComparer.OrdinalIgnoreCase);
         TitleLabel.Text = owner is not null ? owner + "  ·  " + LocalGames.Name(_client) : UiText.Get("progress.title");
         Player.IsVisible = Player.ItemCount > 1 || Player.ItemCount == 1 && SelectedPlayer is null;
         Keys.IsVisible = Keys.ItemCount > 1;
@@ -372,6 +379,7 @@ public partial class LocalProgressView : UserControl
             return;
         }
         PersonalMsd.Text = Number(_report.PlayerRating);
+        ToolTip.SetTip(PersonalMsd, UiText.Format("progress.rating_charts", _report.RatingCharts));
         ShowDan(Rc, _report.Rc?.Value);
         ShowDan(Ln, _report.Ln?.Value);
         Summary.Text = UiText.Format("progress.summary", _report.Attempts, _report.Charts.Count) + " " +
@@ -384,6 +392,44 @@ public partial class LocalProgressView : UserControl
         UpdateDailyChart();
         DrawSkills();
         DrawActivityWeek();
+    }
+
+    private async void UpdateCalibration(IReadOnlyList<Play> archive, string? player, string version)
+    {
+        (IReadOnlyList<Play> Archive, string Player, string Version)? scope = player is null ? null : (archive, player, version);
+        if (_calibrationScope == scope)
+        {
+            return;
+        }
+        _calibrationScope = scope;
+        _calibration = null;
+        _calibrationStop?.Cancel();
+        if (player is null)
+        {
+            return;
+        }
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);
+        _calibrationStop = stop;
+        try
+        {
+            var model = await PracticeCalibrationCache.For(archive, player, version, stop.Token);
+            if (!stop.IsCancellationRequested && ReferenceEquals(_calibrationStop, stop) && CanPersonalize)
+            {
+                _calibration = model;
+                RefreshPractice();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_calibrationStop, stop))
+            {
+                _calibrationStop = null;
+            }
+        }
     }
 
     private static void ShowDan(TextBlock level, string? fullName)
@@ -527,7 +573,7 @@ public partial class LocalProgressView : UserControl
         DailyDetails.Text = string.Join("   ·   ",
             $"{UiText.Get("progress.median")} {Number(day.MedianMsd)}", $"{UiText.Get("progress.best")} {Number(day.BestMsd)}",
             $"{UiText.Get("progress.attempts")} {day.Attempts}", $"{UiText.Get("progress.passed")} {day.Passed}",
-            $"{DailyAccuracyOption.Content} {Number(100 * day.BestAccuracy)}%");
+            day.BestAccuracy is { } accuracy ? $"{DailyAccuracyOption.Content} {Number(100 * accuracy)}%" : $"{DailyAccuracyOption.Content} —");
     }
 
     private string ClearHint => _client == LocalLibrary.Etterna ? "practice.clear_hint_etterna" : "practice.clear_hint";
@@ -560,9 +606,10 @@ public partial class LocalProgressView : UserControl
         _catalogDone = _catalogTotal = _catalogSkipped = 0;
         _report = null;
         _homeAttempts = null;
-        _cleared = new(StringComparer.OrdinalIgnoreCase);
         HistoryBrowser.SetReport(null, game, null, null);
         _archive = [];
+        _sourceArchive = [];
+        UpdateCalibration(_sourceArchive, null, _calculatorVersion);
         if (game == LocalLibrary.Etterna && Category.SelectedItem == FarmMode)
         {
             Category.SelectedItem = StretchMode;
@@ -760,9 +807,9 @@ public partial class LocalProgressView : UserControl
             ToolTip.SetTip(BestFarmScore, best.Entry.Chart.Title);
         }
         var values = selection?.Maps ?? PracticeAdvisor.Recommend(_catalog, relevantReport?.Profile,
-            CanPersonalize ? _cleared : _noClears, keys, category, onlyClearable, excludeSv, filters: setupFilters);
+            CanPersonalize ? _homeAttempts : null, keys, category, onlyClearable, excludeSv, filters: setupFilters);
         var needsProfile = category != PracticeCategory.Farm || OnlyClearable.IsVisible && OnlyClearable.IsChecked == true;
-        var hints = new[] { "practice.stretch_hint", ClearHint, "practice.value_hint", "practice.warm_hint" };
+        var hints = new[] { "practice.stretch_hint", ClearHint, "practice.value_hint", "practice.warm_hint", "home.pass_hint" };
         var hasRating = (relevantReport?.RatingCharts ?? 0) >= PracticeAdvisor.MinimumCharts;
         PracticeHint.Text = category == PracticeCategory.Stretch && setupFilters?.BrowseWithoutRating == true && !hasRating
             ? UiText.Get("setup.training_browse")
@@ -787,7 +834,9 @@ public partial class LocalProgressView : UserControl
         {
             PracticeStatus.Text += "  " + UiText.Get("practice.no_farm_variants");
         }
-        var cards = values.Select(map => PracticeMapCardData.From(map, _culture)).ToArray();
+        var cards = values.Select(map => PracticeMapCardData.From(
+            PracticeAdvisor.DescribeSuggestion(map, relevantReport?.Profile, CanPersonalize ? _homeAttempts : null,
+                CanPersonalize ? _calibration : null), _culture)).ToArray();
         // Keep image controls for unchanged results as successive batches arrive.
         for (var i = 0; i < cards.Length; i++)
         {

@@ -140,7 +140,8 @@ internal sealed class LazerBeatmapFeed
         var metadata = Property(beatmap, "metadata");
         var mapId = Text(beatmap, "status") == "LocallyModified" ? 0 : Integer(beatmap, "beatmap_id") ?? 0;
         var setId = Integer(beatmap, "beatmapset_id") ?? 0;
-        var (rate, mods) = ReadMods(Property(message, "mods"));
+        var modList = Property(message, "mods");
+        var (rate, mods) = ReadMods(modList);
         var bpm = Number(beatmap, "bpm");
         var difficulty = Property(beatmap, "difficulty");
         var beatmapHash = Text(beatmap, "beatmap_hash");
@@ -156,7 +157,7 @@ internal sealed class LazerBeatmapFeed
             OverallDifficulty = Number(difficulty, "overall_difficulty")
         };
         return new(beatmapSnapshot, mapId, rate, Number(beatmap, "star_rating"),
-            SupportsMods(mods), beatmapHash, string.Join(',', mods));
+            SupportsMods(mods), beatmapHash, string.Join(',', mods), ReadModSettingsKey(modList), ModsKnown(modList));
     }
 
     internal static (double Rate, string[] Mods) ReadMods(JsonElement modList)
@@ -190,6 +191,48 @@ internal sealed class LazerBeatmapFeed
     internal static JsonElement Property(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var child) ? child : default;
 
+    internal static bool ModsKnown(JsonElement modList) => modList.ValueKind == JsonValueKind.Array &&
+        modList.EnumerateArray().All(mod => Text(mod, "acronym").Length > 0);
+
+    internal static string? ReadModSettingsKey(JsonElement modList)
+    {
+        if (modList.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var settings = new List<string>();
+        foreach (var mod in modList.EnumerateArray())
+        {
+            var acronym = Text(mod, "acronym");
+            var values = Property(mod, "settings");
+            if (acronym is "" or "NM" || values.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+            foreach (var field in values.EnumerateObject())
+            {
+                // Playback speed already has its own normalized identity field.
+                if (field.Name == "speed_change" && acronym is ("DT" or "NC" or "HT" or "DC"))
+                {
+                    continue;
+                }
+                settings.Add(JsonSerializer.Serialize(new[] { acronym, field.Name, CanonicalValue(field.Value) }));
+            }
+        }
+        return settings.Count == 0 ? null : string.Join(',', settings.Order(StringComparer.Ordinal));
+
+        static string CanonicalValue(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.Object => "{" + string.Join(',', value.EnumerateObject().OrderBy(field => field.Name, StringComparer.Ordinal)
+                .Select(field => JsonSerializer.Serialize(field.Name) + ":" + CanonicalValue(field.Value))) + "}",
+            JsonValueKind.Array => "[" + string.Join(',', value.EnumerateArray().Select(CanonicalValue)) + "]",
+            JsonValueKind.Number when value.TryGetDecimal(out var number) => number.ToString("G29", CultureInfo.InvariantCulture),
+            JsonValueKind.String => JsonSerializer.Serialize(value.GetString()),
+            _ => value.GetRawText()
+        };
+    }
+
     internal static string Text(JsonElement value, string name) =>
         Property(value, name) is { ValueKind: JsonValueKind.String } child ? child.GetString() ?? string.Empty : string.Empty;
 
@@ -202,7 +245,7 @@ internal sealed class LazerBeatmapFeed
 }
 
 internal sealed record LazerSelection(BeatmapSnapshot Beatmap, int OnlineId, double Rate, double? Stars, bool SupportedMods,
-    string BeatmapHash = "", string ModKey = "");
+    string BeatmapHash = "", string ModKey = "", string? ModSettingsKey = null, bool ModsKnown = true);
 
 internal sealed record LazerFeedState(bool Connected, LazerSelection? Map, bool IsPlaying);
 

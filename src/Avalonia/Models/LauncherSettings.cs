@@ -50,6 +50,14 @@ public sealed class LauncherSettings
         get; set;
     }
     public bool ShowHomeDifficultyChart { get; set; } = true;
+    public bool ExcludeClearedWarmup
+    {
+        get; set;
+    }
+    public bool ExcludeClearedPass
+    {
+        get; set;
+    }
     public int OverlayScalePercent { get; set; } = 100;
     public int OverlayOpacityPercent { get; set; } = 100;
     public string OverlayVisibilityPolicyOverride { get; set; } = string.Empty;
@@ -104,6 +112,8 @@ public sealed class LauncherSettings
         DefaultWidgetVersion = DefaultWidgetVersion,
         UpdateWidgetOnHome = UpdateWidgetOnHome,
         ShowHomeDifficultyChart = ShowHomeDifficultyChart,
+        ExcludeClearedWarmup = ExcludeClearedWarmup,
+        ExcludeClearedPass = ExcludeClearedPass,
         OverlayScalePercent = OverlayScalePercent,
         OverlayOpacityPercent = OverlayOpacityPercent,
         OverlayVisibilityPolicyOverride = OverlayVisibilityPolicyOverride,

@@ -68,6 +68,180 @@ public sealed class HomeDashboardTests
         new([20, 18, 15, 17, 14, 15, 19], null, 20)), new("passable", -1, "Jumpstream"), id);
 
     [Fact]
+    public async Task Nb4ShowsTheDurablePassAndTheSamePracticeDemandAfterALaterFailure()
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(HomeDashboardTests));
+        await session.Dispatch(() =>
+        {
+            var home = new HomeView();
+            var window = new Window { Content = home, Width = 1400, Height = 810 };
+            window.Show();
+            try
+            {
+                home.Localize();
+                var demands = PracticePersonalizationTests.Nb4Demands();
+                var profile = PracticePersonalizationTests.Nb4Player();
+                var estimate = PracticeAdvisor.Estimate(profile, demands);
+                var data = new PracticeChartData(demands, null, 24.8862);
+                const string title = "DJ Sharpnel – Cyber Inductance (Speed Up Ver.) [NB4]";
+                var hash = new string('a', 64);
+                var recorded = new PlayMsdHistory.PlayResult(23.45, .9382, 1, "MinaCalc", DateTimeOffset.UnixEpoch, Passed: true,
+                    Replay: new(Guid.NewGuid(), hash, "", "", "Player", "", true, title, 0),
+                    Chart: "osu-1938170", Keys: 4, StableAccuracy: .9461, Judgements: new(4400, 400, 131, 0, 0, 22));
+                HomePracticeContext Context(params PlayMsdHistory.PlayResult[] plays) => new(null, "Player", 4,
+                    false, false, PpRange.Default, null, new HomeAttemptHistory(plays, "Player", LocalLibrary.OsuMania));
+                var view = new OverlayViewState
+                {
+                    GameClient = "lazer",
+                    Beatmap = new() { Id = "1938170", Title = title, OverallDifficulty = 8 },
+                    Difficulty = new()
+                    {
+                        Keys = 4,
+                        ChartRate = 1,
+                        ChartMods = "",
+                        LnPercent = 1.01,
+                        Practice = estimate,
+                        PersonalPractice = PracticePersonalization.Describe(null, estimate, data, profile)
+                    },
+                    Gameplay = new() { IsPlaying = true }
+                };
+                var frame = new LocalGameFrame(true, "tracker.local_ready", view, FileHash: hash);
+                home.SetFrame(frame);
+                home.SetContext(Context());
+                var chips = home.FindControl<ItemsControl>("ChartChips")!;
+                Assert.DoesNotContain(chips.Items.Cast<MapChip>(), chip => chip.Label == UiText.Get("history.passed"));
+
+                home.SetContext(Context(recorded));
+                var attained = chips.Items.Cast<MapChip>().ToArray();
+                Assert.Contains(attained, chip => chip.Label == UiText.Get("history.passed"));
+                Assert.Contains(attained, chip => chip.Label == UiText.Get("practice.tier_dont-even-try"));
+                Assert.Contains(attained, chip => chip.Label == UiText.Format("practice.main_value", "Stamina"));
+                Assert.Contains(attained, chip => chip.Label == UiText.Format("practice.limiting_value", "Jumpstream"));
+                var facts = home.FindControl<TextBlock>("ResultFacts")!;
+                var culture = System.Globalization.CultureInfo.GetCultureInfo(UiText.CurrentLanguage);
+                var gap = UiText.Format("practice.goal_points", 1.39.ToString("0.00", culture));
+                Assert.Contains(gap, facts.Text);
+                Assert.Contains(UiText.Format("history.stable_acc", 94.61.ToString("0.00", culture) + "%"), facts.Text);
+                Assert.Equal(93.82.ToString("0.00", culture) + "%", home.FindControl<TextBlock>("ResultAccuracy")!.Text);
+
+                var failed = recorded with
+                {
+                    Passed = false,
+                    Accuracy = .97,
+                    StableAccuracy = .97,
+                    Msd = null,
+                    CapturedAt = recorded.CapturedAt.AddHours(1),
+                    Replay = recorded.Replay! with
+                    {
+                        Id = Guid.NewGuid(),
+                        Passed = false
+                    }
+                };
+                home.SetContext(Context(recorded, failed));
+                Assert.Contains(chips.Items.Cast<MapChip>(), chip => chip.Label == UiText.Get("history.passed"));
+                Assert.Equal(UiText.Get("history.failed"), home.FindControl<TextBlock>("Outcome")!.Text);
+                Assert.Contains(gap, facts.Text);
+                home.SetContext(Context(recorded, failed) with
+                {
+                    Personalize = false
+                });
+                Assert.DoesNotContain(chips.Items.Cast<MapChip>(), chip => chip.Label == UiText.Get("history.passed"));
+
+                var cleared = recorded with
+                {
+                    Accuracy = .97,
+                    StableAccuracy = .97,
+                    Msd = 24.2,
+                    CapturedAt = recorded.CapturedAt.AddHours(2),
+                    Replay = recorded.Replay! with
+                    {
+                        Id = Guid.NewGuid()
+                    }
+                };
+                home.SetContext(Context(cleared) with
+                {
+                    Personalize = false
+                });
+                Assert.DoesNotContain(UiText.Get("practice.goal_pass"), facts.Text);
+                Assert.DoesNotContain(UiText.Get("practice.goal_clear"), facts.Text);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HomeShowsArchivedLazerAccuracyWhenProgressContextAndMapArriveInEitherOrder(bool mapFirst)
+    {
+        using var session = HeadlessUnitTestSession.StartNew(typeof(HomeDashboardTests));
+        await session.Dispatch(() =>
+        {
+            const string title = "you – Texture Garden [illustration.]";
+            const string sha256 = "2575eca3d31abeeb2250f777ddd5ea4cc1307ef102a09be97075c891dee62448";
+            const string md5 = "3DA020A160AD939B7DC27DD28916E542";
+            var archived = new PlayMsdHistory.PlayResult(19.458301544189453, .948390140346739, 1, "MinaCalc",
+                new DateTimeOffset(2026, 11, 27, 11, 41, 56, TimeSpan.Zero), Passed: true,
+                Replay: new(Guid.NewGuid(), sha256, "", "", "Rolit", "", true, title, 809615, "lazer")
+                {
+                    BeatmapMd5 = md5,
+                    ModsKnown = false
+                },
+                Chart: "osu-5615896", Keys: 4, StableAccuracy: .9556354916067147,
+                Judgements: new(1071, 811, 147, 33, 9, 14));
+            PlayMsdHistory.PlayResult[] archive = [archived];
+            var report = LocalProgressReport.Build(archive, "Rolit", 4, TimeZoneInfo.Utc, "test");
+            Assert.Same(archived, Assert.Single(report.Charts).Attempts[0]);
+            var attempts = HomeAttemptHistory.For(archive, "Rolit", LocalLibrary.OsuMania);
+            var context = new HomePracticeContext(report, "Rolit", 4, false, false, PpRange.Default, null,
+                attempts, Personalize: false);
+            var frame = new LocalGameFrame(true, "tracker.local_ready", new OverlayViewState
+            {
+                GameClient = "lazer",
+                Beatmap = new() { Id = "5615896", Title = title },
+                Difficulty = new()
+                {
+                    Keys = 4,
+                    ChartRate = 1,
+                    ChartMods = "",
+                    PersonalPractice = new()
+                    {
+                        Goal = "pass"
+                    }
+                }
+            }, FileHash: sha256, BeatmapChecksum: md5);
+            var home = new HomeView();
+            home.Localize();
+
+            if (mapFirst)
+            {
+                home.SetFrame(frame);
+                home.SetContext(context);
+            }
+            else
+            {
+                home.SetContext(context);
+                home.SetFrame(frame);
+            }
+
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(UiText.CurrentLanguage);
+            Assert.Equal(ChartHistory.FormatDisplayAccuracy(archived, culture), home.FindControl<TextBlock>("ResultAccuracy")!.Text);
+            Assert.Equal(UiText.Get("home.other_variant"), home.FindControl<TextBlock>("ResultLabel")!.Text);
+            Assert.Contains(home.FindControl<ItemsControl>("ResultChips")!.Items.Cast<MapChip>(),
+                chip => chip.Label == UiText.Get("practice.conditions_unknown"));
+            Assert.DoesNotContain(UiText.Get("practice.goal_pass"), home.FindControl<TextBlock>("ResultFacts")!.Text);
+            Assert.True(home.FindControl<Button>("Details")!.IsVisible);
+
+            var otherPlayer = new HomePracticeContext(null, "Guest", 4, false, false, PpRange.Default, null,
+                HomeAttemptHistory.For(archive, "Guest", LocalLibrary.OsuMania), Personalize: false);
+            home.SetContext(otherPlayer);
+            Assert.Null(home.FindControl<TextBlock>("ResultAccuracy")!.Text);
+        }, CancellationToken.None);
+    }
+    [Fact]
     public void CoverChartBridgesBriefDipsAndPreservesLongPauses()
     {
         var points = new DifficultyTimelinePoint[]
@@ -127,7 +301,7 @@ public sealed class HomeDashboardTests
                 var changes = new List<bool>();
                 home.DifficultyChartVisibilityChanged += changes.Add;
                 Assert.True(toggle.IsEffectivelyVisible && toggle.IsEffectivelyEnabled);
-                Assert.True(toggle.Bounds.Bottom <= widget.Bounds.Top);
+                Assert.Same(toggle.Parent, home.FindControl<Button>("Customize")!.Parent);
                 Assert.True(chart.IsEffectivelyVisible);
                 Assert.Equal(artwork, cover.Artwork);
                 var banner = home.FindControl<Border>("CoverBanner")!;
@@ -206,11 +380,12 @@ public sealed class HomeDashboardTests
                     Ranks = [rc, ln],
                     Gameplay = new() { IsPlaying = true }
                 };
-                home.SetFrame(new(true, "tracker.local_ready", view));
-                var play = new PlayMsdHistory.PlayResult(20, .967, 1, "MinaCalc", DateTimeOffset.UnixEpoch, Passed: true,
-                    Replay: new(Guid.Empty, "", "", "", "Player", "NM", true, "Artist – Future Dominators [Example]", 0, "lazer"), Chart: "osu-123", Keys: 4);
+                var hash = new string('a', 64);
+                home.SetFrame(new(true, "tracker.local_ready", view, FileHash: hash));
+                var play = new PlayMsdHistory.PlayResult(20, .967, 1.5, "MinaCalc", DateTimeOffset.UnixEpoch, Passed: true,
+                    Replay: new(Guid.Empty, hash, "", "", "Player", "NC", true, "Artist – Future Dominators [Example]", 0, "lazer"), Chart: "osu-123", Keys: 4);
                 var profile = new RatingProfile(20, Enumerable.Repeat(20f, 7).ToArray(), 5);
-                var context = new HomePracticeContext(new([], [], 10, [new(DateOnly.MinValue, profile)], false, rc, ln), "Player", 4, new HashSet<string>(),
+                var context = new HomePracticeContext(new([], [], 10, [new(DateOnly.MinValue, profile)], false, rc, ln), "Player", 4,
                     false, false, new(300, 450), null, new HomeAttemptHistory([play], "Player", LocalLibrary.OsuMania));
                 home.SetContext(context);
                 var details = home.FindControl<Button>("Details")!;
@@ -220,6 +395,31 @@ public sealed class HomeDashboardTests
                 var maps = Enumerable.Range(1, 9).Select(Suggestion).ToArray();
                 var farmMaps = maps[3..6].Select(map => map with { Pp = 300, PpAccuracy = 97 }).ToArray();
                 home.ShowMaps(null, new(maps[..3], new(farmMaps, new(90, 400)), maps[6..]), "home.empty");
+                var warmupShelf = home.FindControl<HomeShelfView>("Warmup")!;
+                var passShelf = home.FindControl<HomeShelfView>("Pass")!;
+                var farmShelf = home.FindControl<HomeShelfView>("Farm")!;
+                var warmupFilter = warmupShelf.FindControl<CheckBox>("ExcludeCleared")!;
+                var passFilter = passShelf.FindControl<CheckBox>("ExcludeCleared")!;
+                var farmFilter = farmShelf.FindControl<CheckBox>("ExcludeCleared")!;
+                Assert.True(warmupFilter.IsVisible);
+                Assert.True(passFilter.IsVisible);
+                Assert.False(farmFilter.IsVisible);
+                var clearedFilterChanges = new List<(PracticeCategory Category, bool Enabled)>();
+                home.ClearedFilterChanged += (category, enabled) => clearedFilterChanges.Add((category, enabled));
+                warmupFilter.IsChecked = true;
+                passFilter.IsChecked = true;
+                Assert.Equal(new[]
+                {
+                    (PracticeCategory.Warmup, true),
+                    (PracticeCategory.FirstPass, true)
+                }, clearedFilterChanges);
+                home.SetContext(context with
+                {
+                    ExcludeClearedWarmup = true
+                });
+                home.ShowMaps(null, new(maps[..3], new(farmMaps, new(90, 400)), maps[6..]), "home.empty");
+                Assert.True(warmupFilter.IsChecked);
+                Assert.False(passFilter.IsChecked);
                 var requestedMap = 0;
                 home.MapRequested += id => requestedMap = id;
                 using var portrait = new WriteableBitmap(new(600, 1200), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
@@ -352,11 +552,9 @@ public sealed class HomeDashboardTests
                 Assert.Equal(ln.Value, home.FindControl<TextBlock>("LnDan")!.Text);
                 var chips = home.FindControl<ItemsControl>("ChartChips")!.Items.Cast<MapChip>().ToArray();
                 Assert.Contains(chips, c => c.Label == "NC");
-                Assert.Contains(chips, c => c.HintKey == "chip.main_skill" && c.Label.Contains("Technical"));
+                Assert.Contains(chips, c => c.HintKey == "chip.main_displayed" && c.Label.Contains("Technical"));
                 var metrics = home.FindControl<Grid>("ChartMetrics")!;
                 var beforeLoading = metrics.Bounds;
-                var widget = home.FindControl<Border>("Widget")!;
-                var height = widget.Bounds.Height;
                 home.SetFrame(new(true, "tracker.loading", view with
                 {
                     AnalysisPending = true,
@@ -371,7 +569,6 @@ public sealed class HomeDashboardTests
                 window.UpdateLayout();
                 Assert.True(home.FindControl<WrapPanel>("PendingChips")!.IsVisible);
                 Assert.Equal(beforeLoading, metrics.Bounds);
-                Assert.Equal(height, widget.Bounds.Height);
                 home.ShowMaps(null, null, "home.loading");
                 window.UpdateLayout();
                 var shelf = home.FindControl<HomeShelfView>("Warmup")!;
@@ -403,7 +600,7 @@ public sealed class HomeDashboardTests
                 Assert.False(home.FindControl<ReplayOffsetChart>("Timing")!.IsVisible);
                 Assert.False(home.FindControl<Border>("TimingSkeleton")!.IsVisible);
                 Assert.Empty(home.FindControl<ItemsControl>("ResultChips")!.Items);
-                home.SetFrame(new(true, "tracker.local_ready", view));
+                home.SetFrame(new(true, "tracker.local_ready", view, FileHash: hash));
                 Assert.True(details.IsVisible);
                 Assert.Equal(play.Replay.Title, resultTitle.Text);
                 var accuracy = home.FindControl<TextBlock>("ResultAccuracy")!;

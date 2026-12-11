@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using Avalonia;
+using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 using ManiaMapAnalyzerOverlay.Avalonia.Features.Presentation;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 
@@ -16,6 +17,11 @@ sealed class Program
     {
         try
         {
+            if (PracticeCalibrationDiagnostics.TryRun(args, out var diagnosticExitCode))
+            {
+                return diagnosticExitCode;
+            }
+
             if (args.Length == 2 &&
                 string.Equals(args[0], "--verify-runtime-package", StringComparison.Ordinal))
             {

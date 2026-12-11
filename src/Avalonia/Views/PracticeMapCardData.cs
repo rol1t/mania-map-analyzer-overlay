@@ -34,16 +34,7 @@ internal sealed record PracticeMapCardData(string Hash, double Rate, string Titl
                 details.Add(new("LN DAN", ln));
             }
         }
-        if (suggestion.Tier is { } tier)
-        {
-            var fill = tier switch
-            {
-                "clearable" => "#354B42",
-                "passable" => "#584838",
-                _ => "#63404A"
-            };
-            chips.Add(new(UiText.Get("practice.tier_" + tier), fill, (variant is null ? "chip." : "chip.farm_") + tier));
-        }
+        chips.AddRange(MapChip.Personal(suggestion.Estimate, suggestion.PersonalPractice, chart.Keys == 4 && variant is null, suggestion.Tier));
         if (suggestion.Dan is { } dan)
         {
             chips.Add(new(dan.Chart, "#514352", "chip.farm_dan", dan.Player));
@@ -52,6 +43,23 @@ internal sealed record PracticeMapCardData(string Hash, double Rate, string Titl
         {
             details.Add(new(UiText.Get("practice.limiting_skill"), estimate.Skill));
             details.Add(new(UiText.Get("practice.skill_margin"), Number(estimate.Margin)));
+        }
+        if (PracticePresentation.Goal(suggestion.PersonalPractice, culture) is { } goal)
+        {
+            details.Add(new(UiText.Get("practice.goal_label"), goal));
+        }
+        if (suggestion.PersonalPractice is { BestMsd: { } bestMsd })
+        {
+            details.Add(new(UiText.Get("practice.best_msd"), Number(bestMsd)));
+        }
+        if (suggestion.PersonalPractice is { BestAccuracy: { } bestAccuracy })
+        {
+            var record = ChartHistory.FormatAchievementAccuracy(bestAccuracy, AttemptOutcomes.OsuClear, culture);
+            details.Add(new(UiText.Get("progress.best_accuracy"), record));
+        }
+        if (PracticePresentation.Forecast(suggestion.PersonalPractice, culture) is { } forecast)
+        {
+            details.Add(new(UiText.Get("practice.local_forecast"), forecast));
         }
         chips.AddRange(ChartSkillChips.For(suggestion).Visible);
         if (data.ScrollVelocity?.Level is { } sv)

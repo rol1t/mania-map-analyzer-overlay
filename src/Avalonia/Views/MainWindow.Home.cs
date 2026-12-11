@@ -21,6 +21,7 @@ public partial class MainWindow
         HomeScreen.MapRequested += OpenHomeMap;
         HomeScreen.WidgetSkinRequested += UpdateWidgetOnHome;
         HomeScreen.DifficultyChartVisibilityChanged += UpdateHomeDifficultyChart;
+        HomeScreen.ClearedFilterChanged += UpdateHomeClearedFilter;
         HomeScreen.CategoryRequested += category =>
         {
             ProgressView.OpenPractice(category);
@@ -51,6 +52,39 @@ public partial class MainWindow
             AppLogger.Warning("Saving the Home difficulty chart setting", exception.Message, exception);
             await InfoAsync(L("home.title"), L("home.save_error"));
         }
+    }
+
+    private async void UpdateHomeClearedFilter(PracticeCategory category, bool excludeCleared)
+    {
+        if (_model is not { } model || _isClosing)
+        {
+            return;
+        }
+
+        if (category == PracticeCategory.Warmup)
+        {
+            model.Settings.ExcludeClearedWarmup = excludeCleared;
+        }
+        else if (category == PracticeCategory.FirstPass)
+        {
+            model.Settings.ExcludeClearedPass = excludeCleared;
+        }
+        else
+        {
+            return;
+        }
+
+        try
+        {
+            model.SaveSettings();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            AppLogger.Warning("Saving the Home cleared-map filter", exception.Message, exception);
+            await InfoAsync(L("home.title"), L("home.save_error"));
+        }
+
+        RefreshHome();
     }
 
     private async void UpdateWidgetOnHome(bool enabled)
@@ -174,7 +208,11 @@ public partial class MainWindow
         {
             return;
         }
-        var context = ProgressView.HomeContext;
+        var context = ProgressView.HomeContext with
+        {
+            ExcludeClearedWarmup = _model.Settings.ExcludeClearedWarmup,
+            ExcludeClearedPass = _model.Settings.ExcludeClearedPass
+        };
         if (_homeContext == context)
         {
             return;

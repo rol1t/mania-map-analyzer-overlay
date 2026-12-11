@@ -19,11 +19,17 @@ internal sealed record LocalAnalysisVersions(string ManiaMapAnalyser, string Min
     internal static LocalAnalysisVersions Read(string engineDirectory)
     {
         var path = Path.Combine(engineDirectory, "vendor", "versions.json");
-        var versions = JsonSerializer.Deserialize<LocalAnalysisVersions>(File.ReadAllText(path));
+        using var stream = File.OpenRead(path);
+        return Read(stream, path);
+    }
+
+    internal static LocalAnalysisVersions Read(Stream stream, string source)
+    {
+        var versions = JsonSerializer.Deserialize<LocalAnalysisVersions>(stream);
         if (versions is null || new[] { versions.ManiaMapAnalyser, versions.MinaCalc4K, versions.MinaCalcOther,
             versions.MinaCalcProfile4K }.Any(string.IsNullOrWhiteSpace))
         {
-            throw new JsonException("Missing local calculator version in " + path);
+            throw new JsonException("Missing local calculator version in " + source);
         }
         return versions;
     }

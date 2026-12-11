@@ -36,7 +36,7 @@ public partial class ChartHistoryView : UserControl
     internal void SetReport(LocalProgressReport? report, LocalLibrary library, string? player, int? keys)
     {
         var scope = (library, player, keys);
-        var previous = _selected is null ? null : LocalProgressReport.ChartKey(_selected.Attempts[0]);
+        var previous = _selected?.Identity;
         if (_scope != scope)
         {
             previous = null;
@@ -47,7 +47,7 @@ public partial class ChartHistoryView : UserControl
         }
         _scope = scope;
         _report = report;
-        _selected = previous is null ? null : report?.Charts.FirstOrDefault(c => LocalProgressReport.ChartKey(c.Attempts[0]) == previous);
+        _selected = previous is null ? null : report?.Charts.FirstOrDefault(c => c.Identity == previous);
         Find();
         LoadArt();
     }
@@ -159,9 +159,10 @@ public partial class ChartHistoryView : UserControl
 
     private HistoryCard MakeCard(ProgressChart chart, Play? attempt)
     {
-        var play = attempt ?? chart.Attempts[0];
+        var latest = chart.Attempts[0];
+        var play = attempt ?? chart.BestPass ?? latest;
         var stamp = play.Replay!;
-        var date = play.CapturedAt.ToLocalTime().ToString("g", Culture);
+        var date = (attempt ?? latest).CapturedAt.ToLocalTime().ToString("g", Culture);
         var chips = new List<HistoryChip>();
         var level = ChartHistory.Achievement(play);
         var target = stamp.Source == "etterna" ? "93% Wife" : "96% osu!stable";
@@ -173,7 +174,7 @@ public partial class ChartHistoryView : UserControl
             _ => "#494553"
         },
             UiText.Format("history." + level + "_hint", target)));
-        if (ChartHistory.RepeatedFailure(chart, play))
+        if (attempt is not null && ChartHistory.RepeatedFailure(chart, play))
         {
             chips.Add(new(T("too_hard"), "#61454E", T("too_hard_hint")));
         }
@@ -249,6 +250,6 @@ public partial class ChartHistoryView : UserControl
     private sealed record HistoryCard(ProgressChart Chart, Play? Attempt, string Title, string Metrics, string Context,
         IReadOnlyList<HistoryChip> Chips, string? Artwork)
     {
-        public string Accessible => $"{Title} · {Metrics} · {Context}";
+        public string Accessible => string.Join(" · ", new[] { Title, Metrics, Context }.Concat(Chips.Select(chip => chip.Label)));
     }
 }

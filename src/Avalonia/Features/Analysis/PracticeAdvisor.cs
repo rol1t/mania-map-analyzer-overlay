@@ -12,7 +12,7 @@ namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 
 internal enum PracticeCategory
 {
-    Stretch, Clearable, Farm, Warmup
+    Stretch, Clearable, Farm, Warmup, FirstPass
 }
 internal sealed record Simfile(string Path, string Difficulty);
 internal sealed record CatalogChart(InstalledChart Chart, PracticeChartData Data, Simfile? Simfile = null);
@@ -23,7 +23,8 @@ internal readonly record struct FarmPlayerDans(RankEstimate? Rc, RankEstimate? L
 
 internal sealed record FarmDanMatch(string Chart, string Player, double Margin);
 internal sealed record PracticeSuggestion(CatalogChart Entry, PracticeEstimate? Estimate, double Weight, FarmVariant? Variant = null,
-    double? Pp = null, FarmDanMatch? Dan = null, decimal? PpAccuracy = null, double FullAccuracyPp = 0, bool StretchScore = false)
+    double? Pp = null, FarmDanMatch? Dan = null, decimal? PpAccuracy = null, double FullAccuracyPp = 0, bool StretchScore = false,
+    MapPracticeSnapshot? PersonalPractice = null)
 {
     internal string? Tier
     {
@@ -57,7 +58,8 @@ internal static class PracticeAdvisor
     // Margin is measured on MinaCalc 527's skill scale. Only substantial chart demands constrain a prediction.
     internal static PracticeEstimate? Estimate(RatingProfile? profile, double[]? demands)
     {
-        if (profile is not { Charts: >= MinimumCharts } || demands is not { Length: 7 } ||
+        if (profile is not { Charts: >= MinimumCharts, Skills.Length: 7 } || profile.Skills.Any(value => !float.IsFinite(value)) ||
+            demands is not { Length: 7 } ||
             demands.Any(n => !double.IsFinite(n) || n < 0) || demands.Max() is not > 0)
         {
             return null;
@@ -80,13 +82,10 @@ internal static class PracticeAdvisor
         return EtternaPlayerRating.SkillNames[Array.IndexOf(skills, skills.Max())];
     }
 
-    internal static bool ClearedAtNormalRate(ProgressChart chart) => chart.Attempts.Any(p =>
-        p.Passed == true && Math.Abs(p.Rate - 1) < 0.00001 &&
-        (p.Replay?.Source == "etterna" ? p.Accuracy >= 0.93 :
-            p.Replay?.Mods is ("" or "NM") && (p.StableAccuracy ?? p.Accuracy) >= 0.96));
+    internal static bool ClearedAtNormalRate(ProgressChart chart) => chart.Attempts.Any(AttemptOutcomes.ClearedAtNormalRate);
 
     internal static PracticeSuggestion[] Recommend(IEnumerable<CatalogChart> catalog, RatingProfile? profile,
-        ISet<string> cleared, int keys, PracticeCategory category, bool onlyClearable, bool excludeSv,
+        HomeAttemptHistory? history, int keys, PracticeCategory category, bool onlyClearable, bool excludeSv,
         PpRange? ppRange = null, bool lazer = true, double? farmRate = null, FarmPlayerDans playerDans = default,
         SetupPracticeFilters? filters = null)
     {
@@ -114,13 +113,18 @@ internal static class PracticeAdvisor
                 continue;
             }
 
-            var alreadyCleared = cleared.Contains(chart.Hash) || chart.Md5 is { } md5 && cleared.Contains(md5);
+            var attempts = category is PracticeCategory.FirstPass or PracticeCategory.Clearable
+                ? history?.Read(chart, 1, "NM") : null;
             double? weight = category switch
             {
-                PracticeCategory.Stretch when forecast?.Tier == "passable" && !alreadyCleared
+                PracticeCategory.FirstPass when forecast?.Tier == "passable" && attempts?.HasPass != true
+                    => Math.Abs(forecast.Margin + 0.5),
+                PracticeCategory.Stretch when forecast?.Tier == "passable"
                     => Math.Abs(forecast.Margin + 0.5),
                 PracticeCategory.Stretch when forecast is null && filters?.BrowseWithoutRating == true => -data.Msd,
-                PracticeCategory.Clearable when forecast?.Tier == "clearable" && !alreadyCleared
+                PracticeCategory.Clearable when attempts?.Achievement != AttemptAchievement.Cleared &&
+                    attempts?.PointsToClear is { } gap => -1 / (1 + gap),
+                PracticeCategory.Clearable when forecast?.Tier == "clearable" && attempts?.Achievement != AttemptAchievement.Cleared
                     => forecast.Margin,
                 PracticeCategory.Warmup when forecast?.Margin is >= 2 and <= 7 && chart.LengthMs is > 0 and <= 300000
                     => Math.Abs(forecast.Margin - 4),
@@ -132,6 +136,29 @@ internal static class PracticeAdvisor
             }
         }
         return Top(candidates);
+    }
+
+    internal static PracticeSuggestion DescribeSuggestion(PracticeSuggestion suggestion, RatingProfile? profile, HomeAttemptHistory? history,
+        PracticeCalibration? calibration = null)
+    {
+        var data = suggestion.Variant?.Data ?? suggestion.Entry.Data;
+        var rate = suggestion.Variant?.Rate ?? 1;
+        var chart = suggestion.Entry.Chart;
+        var mods = rate switch
+        {
+            .75 => chart.FromStable ? "HT" : "DC",
+            1.5 => chart.FromStable ? "DT" : "NC",
+            _ => "NM"
+        };
+        var attempts = history?.Read(chart, rate, mods);
+        var conditions = AttemptConditions.Create(chart.FromStable ? "stable" : "lazer", chart.Keys, rate, mods);
+        var variant = history?.CanonicalVariant(chart.Hash, chart.Md5, conditions);
+        var forecast = PracticePersonalization.Predict(calibration, variant, chart.Song, suggestion.Estimate, data, chart.LengthMs, profile);
+        return suggestion with
+        {
+            PersonalPractice = PracticePersonalization.Describe(attempts, suggestion.Estimate, chart.Keys == 4 ? data : null,
+                chart.Keys == 4 ? profile : null, forecast: forecast)
+        };
     }
 
     private static IOrderedEnumerable<PracticeSuggestion> Rank(IEnumerable<PracticeSuggestion> candidates) =>
@@ -390,29 +417,34 @@ internal sealed class LocalPracticeProfile
     private long _revision = -1;
     private string? _player;
     private LocalLibrary _library;
-    private RatingProfile? _profile;
+    private PracticePlayerContext _context = new(null, null, null);
 
-    internal async Task<RatingProfile?> GetAsync(PlayMsdHistory history, CancellationToken token, LocalLibrary library = LocalLibrary.OsuMania)
+    internal async Task<PracticePlayerContext> GetAsync(PlayMsdHistory history, CancellationToken token, LocalLibrary library = LocalLibrary.OsuMania)
     {
         var revision = PlayMsdHistory.ArchiveRevision;
         var player = history.Player;
         if (_revision == revision && player == _player && library == _library)
         {
-            return _profile;
+            return _context;
         }
 
-        var plays = (await history.ReadArchiveAsync(token).ConfigureAwait(false)).Where(p => library.Includes(p.Replay?.Source)).ToArray();
+        var archive = await history.ReadArchiveAsync(token).ConfigureAwait(false);
+        var plays = archive.Where(p => library.Includes(p.Replay?.Source)).ToArray();
         var owner = player;
         if (string.IsNullOrWhiteSpace(owner))
         {
             var owners = plays.Select(p => p.Replay!.Player).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
             owner = owners.Length == 1 ? owners[0] : null;
         }
-        _profile = owner is null ? null : EtternaPlayerRating.Current(plays.Where(p =>
-            string.Equals(p.Replay!.Player, owner, StringComparison.OrdinalIgnoreCase)), LazerReplayImport.InstalledVersion.Value);
+        _context = owner is null ? new(null, null, null) : new(owner, EtternaPlayerRating.Current(plays.Where(p =>
+            string.Equals(p.Replay!.Player, owner, StringComparison.OrdinalIgnoreCase)), LazerReplayImport.InstalledVersion.Value),
+            HomeAttemptHistory.For(archive, owner, library), archive);
         _library = library;
         _player = player;
         _revision = revision;
-        return _profile;
+        return _context;
     }
 }
+
+internal sealed record PracticePlayerContext(string? Owner, RatingProfile? Profile, HomeAttemptHistory? History,
+    IReadOnlyList<PlayMsdHistory.PlayResult>? Archive = null);

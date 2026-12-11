@@ -21,7 +21,7 @@
   </UserControl.Styles>
   <ScrollViewer Name="HomeScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <Grid Name="LayoutRoot" RowDefinitions="Auto,*" RowSpacing="9" Margin="10,6">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
         <WrapPanel ItemSpacing="12" VerticalAlignment="Center">
           <TextBlock Name="HomeTitle" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <WrapPanel Name="Profile" VerticalAlignment="Center">
@@ -33,7 +33,16 @@
           </WrapPanel>
         </WrapPanel>
         <CheckBox Name="UpdateWidgetInHome" Grid.Column="1" VerticalAlignment="Center" IsCheckedChanged="UpdateWidgetInHome_Changed"/>
-        <Button Name="Customize" Grid.Column="2" Classes="launcher" VerticalAlignment="Center" Click="Customize_Click"/>
+        <Button Name="ToggleDifficultyChart" Grid.Column="2" Padding="8,3" FontSize="12" VerticalAlignment="Center"
+                IsVisible="False" Click="ToggleDifficultyChart_Click"/>
+        <Button Name="ShowSkills" Grid.Column="3" Padding="8,3" FontSize="12" VerticalAlignment="Center" IsVisible="False">
+          <Button.Flyout>
+            <Flyout Placement="Bottom">
+              <views:MapSkillRadar Name="FlyoutSkillRadar" Width="360" Height="244"/>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Name="Customize" Grid.Column="4" Classes="launcher" VerticalAlignment="Center" Click="Customize_Click"/>
       </Grid>
       <Grid Name="Body" Grid.Row="1" RowSpacing="9" ColumnSpacing="14">
         <Grid Name="Pair" ColumnSpacing="12" RowSpacing="10">
@@ -65,10 +74,8 @@
               </Grid>
             </Grid>
           </Border>
-          <Grid Name="WidgetPanel" RowDefinitions="Auto,*">
-            <Button Name="ToggleDifficultyChart" HorizontalAlignment="Right" Padding="8,3" FontSize="12"
-                    Margin="0,0,0,4" IsVisible="False" Click="ToggleDifficultyChart_Click"/>
-            <Border Grid.Row="1" Name="Widget" Classes="graphiteCard" ClipToBounds="True" Tapped="Widget_Tapped" Cursor="Hand">
+          <Grid Name="WidgetPanel">
+            <Border Name="Widget" Classes="graphiteCard" ClipToBounds="True" Tapped="Widget_Tapped" Cursor="Hand">
               <Grid>
                 <Grid Name="NativeWidget" RowDefinitions="*,Auto">
                   <Border Name="CoverBanner" Background="{DynamicResource GraphiteRaised}" ClipToBounds="True" MinHeight="72">
@@ -76,28 +83,34 @@
                       <Canvas Name="ArtSlot" ClipToBounds="True">
                         <views:PracticeCover Name="SongArt" Width="{Binding #ArtSlot.Bounds.Width}" Height="{Binding #ArtSlot.Bounds.Height}" Stretch="UniformToFill"/>
                       </Canvas>
-                      <Border Background="#50171419"/>
-                      <Grid Name="DifficultyOverArt" RowDefinitions="Auto,*" Margin="12,6,12,0" IsVisible="False" IsHitTestVisible="False">
-                        <DockPanel LastChildFill="False" Margin="0,0,0,3">
-                          <TextBlock Name="DifficultyOverTimeLabel" Classes="muted"/>
-                          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                            <TextBlock Name="RiceLegend" Text="RC" Foreground="#FFF87981" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Name="LongNoteLegend" Text="LN" Foreground="#FF73B4FF" FontSize="11" FontWeight="SemiBold"/>
-                          </StackPanel>
-                        </DockPanel>
-                        <views:CoverDifficultyChart Name="CoverDifficulty" Grid.Row="1"/>
+                      <Border Name="CoverOverlay" Background="#50171419"/>
+                      <Grid Name="BannerColumns" ColumnDefinitions="*">
+                        <Grid Name="BannerLeft" RowDefinitions="*">
+                          <Grid Name="DifficultyOverArt" RowDefinitions="Auto,*" Margin="12,6,12,0" IsVisible="False" IsHitTestVisible="False">
+                            <DockPanel Name="DifficultyHeader" LastChildFill="False" Margin="0,0,0,3">
+                              <TextBlock Name="DifficultyOverTimeLabel" Classes="muted" FontSize="12"/>
+                              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Name="RiceLegend" Text="RC" Foreground="#FFA1AB" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock Name="LongNoteLegend" Text="LN" Foreground="#89C8FF" FontSize="12" FontWeight="SemiBold"/>
+                              </StackPanel>
+                            </DockPanel>
+                            <views:CoverDifficultyChart Name="CoverDifficulty" Grid.Row="1"/>
+                          </Grid>
+                          <Border Name="SongTitlePlate" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                  Margin="8" Padding="8,4" Background="#C818151B" CornerRadius="4">
+                            <StackPanel Spacing="1">
+                              <TextBlock Name="WidgetLabel" Classes="muted"/>
+                              <TextBlock Name="SongName" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Name="SongMeta" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                          </Border>
+                        </Grid>
+                        <views:MapSkillRadar Name="InlineSkillRadar" Grid.Column="0"
+                                             IsVisible="False" IsHitTestVisible="False"/>
                       </Grid>
-                      <Border Name="SongTitlePlate" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                              Margin="8" Padding="8,4" Background="#C818151B" CornerRadius="4">
-                        <StackPanel Spacing="1">
-                          <TextBlock Name="WidgetLabel" Classes="muted"/>
-                          <TextBlock Name="SongName" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                          <TextBlock Name="SongMeta" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
-                      </Border>
                     </Grid>
                   </Border>
-                  <StackPanel Grid.Row="1" Margin="12,6" Spacing="2">
+                  <StackPanel Name="WidgetMetrics" Grid.Row="1" Margin="12,6" Spacing="2">
                     <Grid Name="ChartMetrics" RowDefinitions="Auto,Auto" ColumnSpacing="5" RowSpacing="3">
                       <Grid Name="DifficultyMetrics" ColumnDefinitions="1*,.85*,1*" ColumnSpacing="5" RowDefinitions="Auto,28">
                         <TextBlock Text="MSD" Classes="muted"/><TextBlock Grid.Column="1" Text="SR" Classes="muted"/><TextBlock Grid.Column="2" Text="LN" Classes="muted"/>

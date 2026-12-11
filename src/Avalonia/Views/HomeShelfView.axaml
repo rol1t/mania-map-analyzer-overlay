@@ -13,7 +13,7 @@
   </UserControl.Styles>
   <Border Classes="graphiteCard" Padding="9,5,9,3">
     <Grid RowDefinitions="Auto,Auto,*" RowSpacing="2">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="3">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="3">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
           <PathIcon Name="GroupIcon" Width="15" Height="15" VerticalAlignment="Center" Foreground="{DynamicResource GraphiteAccent}"/>
           <TextBlock Grid.Column="1" Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -25,6 +25,8 @@
             <Path Fill="{DynamicResource GraphiteInk}" Data="M4,4h2v2h-2z M11,4h2v2h-2z M7.5,7.5h2v2h-2z M4,11h2v2h-2z M11,11h2v2h-2z"/>
           </Panel>
         </Button>
+        <CheckBox Name="ExcludeCleared" Grid.Column="3" VerticalAlignment="Center" FontSize="11"
+                  IsVisible="False" IsCheckedChanged="ExcludeCleared_Changed"/>
       </Grid>
       <TextBlock Grid.Row="1" Name="Caption" FontSize="12" Foreground="{DynamicResource GraphiteMuted}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #Caption.Text}"/>
       <TextBlock Grid.Row="2" Name="Empty" Margin="0,8" FontSize="13" Foreground="{DynamicResource GraphiteMuted}" TextWrapping="Wrap"/>

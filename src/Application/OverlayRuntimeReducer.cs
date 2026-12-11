@@ -221,6 +221,8 @@ public static class OverlayRuntimeReducer
                 Difficulty = latestAnalysis.Difficulty with
                 {
                     PerformanceAccuracy = null,
+                    PerformanceDisplayAccuracy = null,
+                    PerformanceStableAccuracy = null,
                     PerformanceRate = null,
                     PerformanceMods = null,
                     PerformanceProvider = string.Empty,

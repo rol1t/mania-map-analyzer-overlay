@@ -326,12 +326,16 @@ function createCardRenderer({ assets, backgroundUrlFor, afterRender }) {
     const mapper = localized("Mapper", "Автор карты");
     text("overlay-comp-mapper", beatmap.mapper ? `${localized("Mapped by", "Автор карты —")} ${beatmap.mapper}` : `${mapper} —`, "");
     text("overlay-comp-version", beatmap.version ? ` · [${beatmap.version}]` : "", "");
-    const mod = playbackLabel(difficulty.chartModLabel, difficulty.chartRate);
+    const mod = difficulty.chartConditionsKnown === false
+      ? localized("Mods unknown", "Моды неизвестны")
+      : playbackLabel(difficulty.chartModLabel, difficulty.chartRate);
     text("overlay-comp-rate", mod, "");
     const speedChip = byId("overlay-comp-rate");
     if (speedChip) {
-      speedChip.setAttribute("data-speed", mod.split(" ")[0]);
-      speedChip.setAttribute("title", localized("Playback modifiers and speed", "Моды и скорость воспроизведения"));
+      speedChip.setAttribute("data-speed", difficulty.chartConditionsKnown === false ? "" : mod.split(" ")[0]);
+      speedChip.setAttribute("title", difficulty.chartConditionsKnown === false
+        ? localized("The client has not confirmed this chart's active mods or speed.", "Клиент не подтвердил моды или скорость этой карты.")
+        : localized("Playback modifiers and speed", "Моды и скорость воспроизведения"));
     }
 
     const backgroundUrl = backgroundUrlFor(beatmap);
@@ -347,7 +351,7 @@ function createCardRenderer({ assets, backgroundUrlFor, afterRender }) {
     const panel = byId("overlay-play-result");
     if (!panel) return;
     const state = String(snapshot.gameplay?.state || "").toLowerCase().replace(/[^a-z]/g, "");
-    const { performanceAccuracy, performanceMsd, performanceProvider, performanceRate, performanceModLabel,
+    const { performanceAccuracy, performanceDisplayAccuracy, performanceStableAccuracy, performanceMsd, performanceProvider, performanceRate, performanceModLabel,
       performanceDan, performanceAccuracyTimeline, performancePassed } = snapshot.difficulty || {};
     const rated = Number.isFinite(performanceMsd) && performanceMsd > 0;
     const hasAccuracy = Number.isFinite(performanceAccuracy);
@@ -359,7 +363,8 @@ function createCardRenderer({ assets, backgroundUrlFor, afterRender }) {
     const labels = snapshot.labels?.resultLabels || {};
     const compact = document.documentElement.classList.contains("overlay-layout-mania-tracker-like");
     const details = [];
-    if (hasAccuracy) details.push(formatNumber(performanceAccuracy * 100, 2) + "%");
+    if (hasAccuracy) details.push(formatNumber((performanceDisplayAccuracy ?? performanceAccuracy) * 100, 2) + "%");
+    if (Number.isFinite(performanceStableAccuracy)) details.push(formatNumber(performanceStableAccuracy * 100, 2) + "% stable");
     if (Number.isFinite(performanceRate)) details.push(playbackLabel(performanceModLabel, performanceRate));
     if (rated && performanceProvider) {
       const providers = { "MinaCalc · estimate": "MinaCalc · оценка по результату", "MinaCalc · replay": "MinaCalc · по реплею" };
@@ -1272,9 +1277,10 @@ function createCardRenderer({ assets, backgroundUrlFor, afterRender }) {
       beatmap: [beatmap.id, beatmap.setId, beatmap.artist, beatmap.title, beatmap.version,
         beatmap.mapper, beatmap.bpmLabel, backgroundUrlFor(beatmap)],
       gameplay: [gameplay.state, gameplay.isPlaying, gameplay.isPaused, gameplay.isFocused],
-      difficulty: [difficulty.chartRate, difficulty.chartModLabel, difficulty.performanceModLabel, difficulty.starRating, difficulty.starLabel, difficulty.unit,
+      difficulty: [difficulty.chartRate, difficulty.chartModLabel, difficulty.chartConditionsKnown, difficulty.performanceModLabel, difficulty.starRating, difficulty.starLabel, difficulty.unit,
         difficulty.starRatingProvider, difficulty.starRatingAlgorithm, difficulty.lnPercent, difficulty.keys,
-        difficulty.msdProvider, difficulty.performanceProvider, difficulty.performanceMsd, difficulty.performanceAccuracy, difficulty.performanceRate,
+        difficulty.msdProvider, difficulty.performanceProvider, difficulty.performanceMsd, difficulty.performanceAccuracy, difficulty.performanceDisplayAccuracy,
+        difficulty.performanceStableAccuracy, difficulty.performanceRate, difficulty.practice, difficulty.personalPractice,
         difficulty.performanceDan?.value, difficulty.performanceAccuracyTimeline, difficulty.performancePassed,
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "rice")),
         timelineSeriesSignature(readDifficultyTimeline(snapshot, "ln")),

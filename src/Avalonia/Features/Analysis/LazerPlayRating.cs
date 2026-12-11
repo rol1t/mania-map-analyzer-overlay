@@ -48,14 +48,19 @@ internal sealed partial class LazerPlayRating(
         var score = local.Score;
         var id = entry.ChartId > 0 ? entry.ChartId.ToString(CultureInfo.InvariantCulture) : string.Empty;
         var map = new LazerSelection(new BeatmapSnapshot { Id = id }, entry.ChartId, score.Rate, null,
-            LazerBeatmapFeed.SupportsMods(score.Mods) && score.Rate is >= 0.5 and <= 2, score.BeatmapHash, string.Join(',', score.Mods));
+            LazerBeatmapFeed.SupportsMods(score.Mods) && score.Rate is >= 0.5 and <= 2, score.BeatmapHash, string.Join(',', score.Mods),
+            score.ModSettingsKey, score.ModsKnown);
         var stamp = Stamp(local, calculatorVersion);
         return RateScoreAsync(new(map, score.EndedAt, score.EndedAt), local, stamp, token);
     }
 
     private static ReplayStamp Stamp(LocalLazerScore local, string version) => new(local.Id, local.ChartHash,
         File.Exists(local.ReplayPath) ? Path.GetFileName(local.ReplayPath)! : string.Empty, version, local.Player,
-        string.Join(',', local.Score.Mods), local.Passed, local.ChartTitle, local.TotalScore);
+        string.Join(',', local.Score.Mods), local.Passed, local.ChartTitle, local.TotalScore)
+    {
+        ModSettingsKey = local.Score.ModSettingsKey,
+        ModsKnown = local.Score.ModsKnown
+    };
 
     private async Task<string> RateScoreAsync(LazerCompletedPlay play, LocalLazerScore local,
         ReplayStamp stamp, CancellationToken cancellationToken, Action<string>? report = null)
@@ -76,6 +81,10 @@ internal sealed partial class LazerPlayRating(
             AppLogger.Warning("Matching lazer score and beatmap", $"osu! returned a different revision for chart {map.OnlineId}.");
             return "tracker.score_map_changed";
         }
+        stamp = stamp with
+        {
+            BeatmapMd5 = checksum
+        };
 
         var raw = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
         if (!ManiaMode().IsMatch(raw))

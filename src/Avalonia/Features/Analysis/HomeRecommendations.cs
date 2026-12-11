@@ -5,128 +5,11 @@ using Play = ManiaMapAnalyzerOverlay.Avalonia.Services.PlayMsdHistory.PlayResult
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
 
-internal sealed record HomePracticeContext(LocalProgressReport? Report, string? Player, int Keys, ISet<string> Cleared,
+internal sealed record HomePracticeContext(LocalProgressReport? Report, string? Player, int Keys,
     bool OnlyClearable, bool ExcludeSv, PpRange FarmRange, double? Rate, HomeAttemptHistory? Attempts = null,
     int? FarmKeys = null, int? TrainingKeys = null, SetupPracticeFilters? FarmFilters = null, SetupPracticeFilters? TrainingFilters = null,
-    bool Personalize = true, bool UseCatalogFarmKeys = false, FarmTarget? Target = null);
-
-internal sealed class HomeAttemptHistory
-{
-    private readonly Dictionary<string, Play> _byId = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, Play> _byHash = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<Play> _plays = [];
-    private readonly string _player;
-    private readonly LocalLibrary _library;
-
-    internal HomeAttemptHistory(IEnumerable<Play> archive, string player, LocalLibrary library)
-    {
-        _player = player;
-        _library = library;
-        foreach (var play in archive)
-        {
-            if (play.Replay is not { } replay || !library.Includes(replay.Source) ||
-                !string.Equals(replay.Player, player, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            _plays.Add(play);
-            KeepNewest(_byHash, replay.ChartHash, play);
-            if (library == LocalLibrary.OsuMania && play.Chart is { } chart)
-            {
-                // Stable and lazer store separate histories for the same difficulty.
-                if (chart.StartsWith("osu-", StringComparison.OrdinalIgnoreCase))
-                {
-                    KeepNewest(_byId, chart["osu-".Length..], play);
-                }
-                else if (chart.StartsWith("stable-", StringComparison.OrdinalIgnoreCase))
-                {
-                    KeepNewest(_byId, chart["stable-".Length..], play);
-                }
-            }
-        }
-    }
-
-    internal Play? PreviousFor(LocalGameFrame? frame, string? player, Play current)
-    {
-        if (frame is not { HasSelectedMap: true } || !_library.Includes(frame.View.GameClient) ||
-            !string.Equals(player, _player, StringComparison.OrdinalIgnoreCase) || current.Replay is not { } currentReplay)
-        {
-            return null;
-        }
-
-        return _plays.Where(play => play.CapturedAt < current.CapturedAt && play.Replay is { } replay &&
-                string.Equals(replay.Source, currentReplay.Source, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(replay.Mods, currentReplay.Mods, StringComparison.OrdinalIgnoreCase) &&
-                Math.Abs(play.Rate - current.Rate) < 0.000001 && MatchesSelectedMap(play, frame))
-            .MaxBy(play => play.CapturedAt);
-    }
-
-    private bool MatchesSelectedMap(Play play, LocalGameFrame frame)
-    {
-        if (play.Replay is not { } replay)
-        {
-            return false;
-        }
-
-        var id = frame.View.Beatmap.Id;
-        if (_library == LocalLibrary.Etterna)
-        {
-            return id.StartsWith("etterna-", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(id["etterna-".Length..], replay.ChartHash, StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (play.Chart is { } chart)
-        {
-            if (chart.StartsWith("osu-", StringComparison.OrdinalIgnoreCase) || chart.StartsWith("stable-", StringComparison.OrdinalIgnoreCase))
-            {
-                chart = chart[(chart.IndexOf('-') + 1)..];
-            }
-
-            if (string.Equals(chart, id, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return new[] { frame.FileHash, frame.BeatmapChecksum }.Any(hash =>
-            !string.IsNullOrWhiteSpace(hash) && string.Equals(hash, replay.ChartHash, StringComparison.OrdinalIgnoreCase));
-    }
-
-    internal Play? LatestFor(LocalGameFrame? frame, string? player)
-    {
-        if (frame is not { HasSelectedMap: true } || !_library.Includes(frame.View.GameClient) ||
-            !string.Equals(player, _player, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-        var id = frame.View.Beatmap.Id;
-        if (_library == LocalLibrary.Etterna)
-        {
-            return id.StartsWith("etterna-", StringComparison.OrdinalIgnoreCase) ? _byHash.GetValueOrDefault(id["etterna-".Length..]) : null;
-        }
-        var latest = _byId.GetValueOrDefault(id);
-        MatchHash(frame.FileHash);
-        MatchHash(frame.BeatmapChecksum);
-        return latest;
-
-        void MatchHash(string? hash)
-        {
-            if (hash is not null && _byHash.TryGetValue(hash, out var play) && (latest is null || play.CapturedAt > latest.CapturedAt))
-            {
-                latest = play;
-            }
-        }
-    }
-
-    private static void KeepNewest(Dictionary<string, Play> index, string? key, Play play)
-    {
-        if (!string.IsNullOrWhiteSpace(key) && key != "0" &&
-            (!index.TryGetValue(key, out var previous) || play.CapturedAt > previous.CapturedAt))
-        {
-            index[key] = play;
-        }
-    }
-}
+    bool Personalize = true, bool UseCatalogFarmKeys = false, FarmTarget? Target = null, PracticeCalibration? Calibration = null,
+    bool ExcludeClearedWarmup = false, bool ExcludeClearedPass = false);
 
 internal sealed record HomeAttemptDelta(double? MsdPercent, double? AccuracyPoints)
 {
@@ -199,9 +82,15 @@ internal sealed class HomeCatalog : IProgress<PracticeSearchResult>
     internal HomePools Recommend(HomePracticeContext context, LocalLibrary library)
     {
         var report = context.Personalize ? context.Report : null;
-        PracticeSuggestion[] Select(PracticeCategory category, int keys, SetupPracticeFilters? filters = null) =>
-            PracticeAdvisor.Recommend(_charts, keys == context.Keys ? report?.Profile : null, context.Cleared,
-                keys, category, onlyClearable: false, context.ExcludeSv, filters: filters);
+        var history = context.Personalize ? context.Attempts : null;
+        var clearHistory = context.Attempts;
+        PracticeSuggestion[] Select(PracticeCategory category, int keys, SetupPracticeFilters? filters = null,
+            bool excludeCleared = false) =>
+            PracticeAdvisor.Recommend(_charts, keys == context.Keys ? report?.Profile : null, history,
+                keys, category, onlyClearable: false, context.ExcludeSv, filters: filters)
+                .Where(map => !excludeCleared || clearHistory?.HasClear(map.Entry.Chart) != true)
+                .Select(map => PracticeAdvisor.DescribeSuggestion(map, keys == context.Keys ? report?.Profile : null, history,
+                    context.Personalize ? context.Calibration : null)).ToArray();
         var farmKeys = context.FarmKeys ?? (context.UseCatalogFarmKeys ? PracticeAdvisor.DefaultFarmKeys(_charts) : context.Keys);
         var farmReport = farmKeys == context.Keys ? report : null;
         FarmSelection? farm = null;
@@ -212,13 +101,18 @@ internal sealed class HomeCatalog : IProgress<PracticeSearchResult>
                 filters: context.FarmFilters, accuracyHistory: farmReport?.FarmAccuracy);
             farm = context.Target is { } target ? PracticeAdvisor.SelectFarmTarget(candidates, target.Pp)
                 : PracticeAdvisor.SelectFarm(candidates, context.FarmRange);
+            farm = farm with
+            {
+                Maps = farm.Maps.Select(map => PracticeAdvisor.DescribeSuggestion(map, farmReport?.Profile, history,
+                    context.Personalize ? context.Calibration : null)).ToArray()
+            };
         }
-        return new(Select(PracticeCategory.Warmup, context.Keys), farm,
-            Select(PracticeCategory.Stretch, context.TrainingKeys ?? context.Keys,
+        return new(Select(PracticeCategory.Warmup, context.Keys, excludeCleared: context.ExcludeClearedWarmup), farm,
+            Select(PracticeCategory.FirstPass, context.TrainingKeys ?? context.Keys,
                 context.TrainingFilters is { } training ? training with
                 {
                     BrowseWithoutRating = false
-                } : null));
+                } : null, context.ExcludeClearedPass));
     }
 }
 

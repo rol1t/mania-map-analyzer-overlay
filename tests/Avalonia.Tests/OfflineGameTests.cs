@@ -167,8 +167,12 @@ public sealed class OfflineGameTests
         }
         CatalogChart[] catalog = [Chart("warm", 16, 3, "none"), Chart("stretch", 21, 9, "light"),
             Chart("hidden", 17, 8, null), Chart("native", 16, null, "none", 0)];
+        var cleared = new Services.PlayMsdHistory.PlayResult(16, .97, 1, "MinaCalc", DateTimeOffset.UnixEpoch,
+            Passed: true, Keys: 4, StableAccuracy: .97,
+            Replay: new(Guid.NewGuid(), "warm", "", "", "Player", "NM", true, "Warm", 0, "lazer"));
+        var history = new HomeAttemptHistory([cleared], "Player", LocalLibrary.OsuMania);
         string[] Find(PracticeCategory cat, bool only = false, bool noSv = false, int pp = 10) =>
-            PracticeAdvisor.Recommend(catalog, profile, new HashSet<string> { "warm" }, 4, cat, only, noSv, new Models.PpRange(pp, null),
+            PracticeAdvisor.Recommend(catalog, profile, history, 4, cat, only, noSv, new Models.PpRange(pp, null),
                 playerDans: new(new()
                 {
                     NumericValue = 5,
@@ -187,7 +191,7 @@ public sealed class OfflineGameTests
                 AwardsPp = false
             }
         };
-        Assert.Empty(PracticeAdvisor.Recommend([unranked], profile, new HashSet<string>(), 4, PracticeCategory.Farm, false, false, new Models.PpRange(1, null)));
+        Assert.Empty(PracticeAdvisor.Recommend([unranked], profile, null, 4, PracticeCategory.Farm, false, false, new Models.PpRange(1, null)));
         Assert.Contains("warm", Find(PracticeCategory.Warmup));
     }
     [Fact]
@@ -209,13 +213,13 @@ public sealed class OfflineGameTests
                 Farm = [variant, variant with { Rate = 0.75, Stars = 2 }]
             });
         var catalog = new[] { Chart("hard rc", hardRc), Chart("hard ln", hardLn), Chart("easy", easy) };
-        var results = PracticeAdvisor.Recommend(catalog, null, new HashSet<string>(), 4, PracticeCategory.Farm, false, false, new Models.PpRange(100, null));
+        var results = PracticeAdvisor.Recommend(catalog, null, null, 4, PracticeCategory.Farm, false, false, new Models.PpRange(100, null));
         Assert.Equal(new[] { "easy", "hard ln", "hard rc" }, results.Select(c => c.Entry.Chart.Hash));
         Assert.All(results, r => Assert.Equal(1.5, r.Variant!.Rate));
         var expected = 8 * Math.Pow(4.85, 2.2) * 0.85 * 1.075;
         Assert.Equal(expected, results[0].Pp!.Value, 8);
         var shown = PracticeAdvisor.DisplayPp(expected);
-        Assert.Empty(PracticeAdvisor.Recommend(catalog, null, new HashSet<string>(), 4, PracticeCategory.Farm, false, false, new Models.PpRange(100, shown - 1)));
+        Assert.Empty(PracticeAdvisor.Recommend(catalog, null, null, 4, PracticeCategory.Farm, false, false, new Models.PpRange(100, shown - 1)));
     }
 
     [Theory]
@@ -233,7 +237,7 @@ public sealed class OfflineGameTests
         var catalog = Enumerable.Range(1, 30).Select(id =>
             new CatalogChart(new($"hash-{id}", $"Map {id}", 4, 5, id, 90000, AwardsPp: true), variants));
 
-        var results = PracticeAdvisor.Recommend(catalog, null, new HashSet<string>(), 4, PracticeCategory.Farm,
+        var results = PracticeAdvisor.Recommend(catalog, null, null, 4, PracticeCategory.Farm,
             onlyClearable: false, excludeSv: false, ppRange: new Models.PpRange(1, null), farmRate: rate);
 
         Assert.Equal(24, results.Length);

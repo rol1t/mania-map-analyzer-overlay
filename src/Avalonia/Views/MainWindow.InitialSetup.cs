@@ -61,7 +61,9 @@ public partial class MainWindow
             ProgressView.ApplyInitialSetup(model.Settings.Setup, model.Settings.CurrentFarmTarget);
             if (_localSession is not null)
             {
-                if (oldSetup?.AutomaticHistory != model.Settings.Setup?.AutomaticHistory || oldPlayer != model.Settings.ReplayPlayerName)
+                if (oldSetup?.AutomaticHistory != model.Settings.Setup?.AutomaticHistory ||
+                    oldSetup?.AnalyzePlays != model.Settings.Setup?.AnalyzePlays ||
+                    oldSetup?.Player != model.Settings.Setup?.Player || oldPlayer != model.Settings.ReplayPlayerName)
                 {
                     await StartLocalSessionAsync();
                 }

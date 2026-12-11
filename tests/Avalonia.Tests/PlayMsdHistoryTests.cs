@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Tosu;
 using ManiaMapAnalyzerOverlay.Avalonia.Services;
 using ManiaMapAnalyzerOverlay.Core.Analysis;
@@ -82,6 +82,38 @@ public sealed class PlayMsdHistoryTests
         }
         finally { dir.Delete(true); }
     }
+
+    [Fact]
+    public async Task ArchiveSummaryPreservesAccuracyWhenReplayModsAreUnknown()
+    {
+        var directory = Directory.CreateTempSubdirectory("overlay-unknown-mods-summary-test-");
+        try
+        {
+            var replay = new ReplayStamp(Guid.NewGuid(), new string('a', 64), "", "v1", "Player", "", true,
+                "Song [Insane]", 809615, "lazer")
+            {
+                BeatmapMd5 = new string('b', 32),
+                ModsKnown = false
+            };
+            var result = new PlayMsdHistory.PlayResult(19.45, .9483, 1, "MinaCalc", DateTimeOffset.UtcNow,
+                Passed: true, Replay: replay, Chart: "osu-5615896", Keys: 4, StableAccuracy: .9556);
+            var archive = directory.CreateSubdirectory("lazer-replays");
+            var path = Path.Combine(archive.FullName, replay.Id.ToString("N") + ".json");
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+
+            var restored = Assert.Single(await new PlayMsdHistory(directory.FullName).ReadArchiveAsync(default, verifyVibro: false));
+
+            Assert.Equal(result.Accuracy, restored.Accuracy);
+            Assert.Equal(result.StableAccuracy, restored.StableAccuracy);
+            Assert.False(restored.Replay!.ModsKnown);
+            Assert.Null(restored.AccuracyTimeline);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task FailedWriteKeepsLiveRatingAndCanBeRetried()
     {

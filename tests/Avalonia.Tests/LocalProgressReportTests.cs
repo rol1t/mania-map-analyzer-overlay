@@ -54,7 +54,8 @@ public sealed class LocalProgressReportTests
             new(msd, passed ? 0.97 : 0, 1, "test", start.AddMinutes(minutes),
                 new RankEstimate { SystemId = family, Value = level.ToString(), NumericValue = level },
                 Passed: passed, Replay: new ReplayStamp(Guid.NewGuid(), chart, "r", "v", player, "", passed, "Same title", 100),
-                Keys: keys, Profile: msd.HasValue ? new(0.97, msd.Value, Enumerable.Repeat(msd.Value, 7).ToArray()) : null, IsVibro: false);
+                Keys: keys, Profile: msd.HasValue ? new(0.97, msd.Value, Enumerable.Repeat(msd.Value, 7).ToArray()) : null,
+                StableAccuracy: passed ? .97 : null, IsVibro: false);
         Play[] plays = [
             Attempt("a", 0, 10, "rc-dan", 3), Attempt("a", 20, 18, "rc-dan", 7),
             Attempt("b", 25, 14, "rc-dan", 5), Attempt("c", 30, 16, "ln-dan", 4),
@@ -78,8 +79,38 @@ public sealed class LocalProgressReportTests
         Assert.Null(failed.Rc);
         Assert.Null(failed.Days[0].BestMsd);
         Assert.Null(failed.Days[0].MedianMsd);
+        Assert.Null(failed.Days[0].BestAccuracy);
         var even = LocalProgressReport.Build([plays[1], plays[2], plays[4]], "Guest", 4, zone, "v");
         Assert.Equal(16, Assert.Single(even.Days).MedianMsd);
+    }
+
+    [Fact]
+    public void HistoryKeepsDistinctRevisionsWhileTheProfileKeepsItsExistingChartGrouping()
+    {
+        var first = new Play(15, .96, 1, "test", DateTimeOffset.UnixEpoch, Passed: true,
+            Replay: new(Guid.NewGuid(), "revision-a", "", "v", "Player", "NM", true, "Chart", 0),
+            Chart: "osu-19", Keys: 4, Profile: new(.97, 15, Enumerable.Repeat(15d, 7).ToArray()), StableAccuracy: .96);
+        var newerRevision = first with
+        {
+            CapturedAt = first.CapturedAt.AddDays(1),
+            Replay = first.Replay! with
+            {
+                Id = Guid.NewGuid(),
+                ChartHash = "revision-b"
+            },
+            Passed = false,
+            Msd = null,
+            Accuracy = .999,
+            StableAccuracy = .999
+        };
+        var report = LocalProgressReport.Build([first, newerRevision], "Player", 4, TimeZoneInfo.Utc, "v");
+        Assert.Equal(2, report.Charts.Count);
+        Assert.Null(report.Charts[0].BestPass);
+        Assert.Same(first, report.Charts[1].BestPass);
+        Assert.NotEqual(report.Charts[0].Identity, report.Charts[1].Identity);
+        Assert.Null(report.Days[0].BestAccuracy);
+        Assert.Equal(1, report.RatingCharts);
+        Assert.Equal(EtternaPlayerRating.Current([first], "v")!.Overall, report.PlayerRating);
     }
 
     [Fact]
