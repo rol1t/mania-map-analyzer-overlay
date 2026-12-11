@@ -2,6 +2,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using ManiaMapAnalyzerOverlay.Avalonia.Analyzers;
+using ManiaMapAnalyzerOverlay.Avalonia.Features.Analysis;
+using ManiaMapAnalyzerOverlay.Avalonia.Infrastructure.Lazer;
 using Xunit;
 
 namespace ManiaMapAnalyzerOverlay.Avalonia.Tests;
@@ -115,6 +117,57 @@ public sealed class LazerCalculatorLifecycleTests
     }
 
     [Fact]
+    public async Task AMalformedRatingSkipsOnlyItsChartDuringCatalogPreparation()
+    {
+        var calculator = new LazerPlayMsdCalculator();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
+        var revision = 0L;
+        var replies = new Dictionary<string, JsonElement>
+        {
+            ["first"] = Rating(20),
+            // JSON.stringify writes a non-finite JavaScript number as null.
+            ["gimmick"] = JsonSerializer.SerializeToElement(new
+            {
+                result = new
+                {
+                    practice = new
+                    {
+                        msd = 21,
+                        scrollVelocity = new
+                        {
+                            level = "memory-like",
+                            changes = 3,
+                            spread = (double?)null
+                        }
+                    }
+                }
+            }),
+            ["last"] = Rating(22)
+        };
+        async Task<PracticeChartData?> Read(InstalledChart chart, CancellationToken ct)
+        {
+            var job = calculator.CalculateAsync(_chart with
+            {
+                RawBeatmap = chart.Hash,
+                PracticeOnly = true
+            }, ct);
+            var current = await calculator.NextAsync(revision, ct);
+            revision = current.Revision;
+            Assert.True(calculator.TryComplete(current.Revision, replies[chart.Hash]));
+            return (await job)?.Practice;
+        }
+
+        var reports = new List<PracticeSearchResult>();
+        InstalledChart[] charts = [.. replies.Keys.Select(hash => new InstalledChart(hash, hash, 4, 5, 1, 60000))];
+        await PracticeSearch.ScanAsync(charts, Read, new CollectingProgress<PracticeSearchResult>(reports), token);
+
+        var last = reports[^1];
+        Assert.Equal((3, 3, 1, 1), (last.Done, last.Total, last.Skipped, last.Issues.Unreadable));
+        Assert.Equal(["first", "last"], reports.SelectMany(report => report.Batch).Select(entry => entry.Chart.Hash));
+    }
+
+    [Fact]
     public async Task LoopbackJobsRequireThePageCapability()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -155,4 +208,9 @@ public sealed class LazerCalculatorLifecycleTests
             }
         }
     });
+
+    private sealed class CollectingProgress<T>(List<T> reports) : IProgress<T>
+    {
+        public void Report(T value) => reports.Add(value);
+    }
 }

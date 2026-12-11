@@ -57,11 +57,13 @@ internal sealed class LazerCalculationPage(Border host, Func<NativeWebView> crea
                 }
                 throw;
             }
-            catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+            catch (OperationCanceledException exception) when (timeout.IsCancellationRequested)
             {
                 AppLogger.Warning("MinaCalc WebView", "The calculator timed out. It will be recreated on the next request.");
                 await ResetAsync();
-                throw new TimeoutException("The local MinaCalc calculation did not finish in 30 seconds.");
+                // Report a per-request calculator failure, which callers skip instead of stopping their whole scan or session.
+                throw new InvalidOperationException("The local MinaCalc calculation did not finish in 30 seconds.",
+                    new TimeoutException("The local MinaCalc calculation timed out.", exception));
             }
             catch (Exception exception)
             {

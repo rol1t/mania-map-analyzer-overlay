@@ -105,9 +105,11 @@ internal sealed class LazerPlayMsdCalculator
                     ? result.Deserialize<LazerPlayMsdResult>(_json) : null;
                 return completion.TrySetResult(new(rating));
             }
-            catch (JsonException)
+            catch (JsonException exception)
             {
-                return completion.TrySetResult(new(null, new InvalidDataException("The local calculator returned an invalid rating.")));
+                // Callers skip a chart or play on InvalidOperationException and keep the calculator running.
+                return completion.TrySetResult(new(null,
+                    new InvalidOperationException("The local calculator returned an invalid rating.", exception)));
             }
         }
 

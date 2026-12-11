@@ -87,6 +87,14 @@ test("SV counts effective speed changes inside play, applying simultaneous BPM a
     assert.equal(analyzeScrollVelocity("[TimingPoints]\n0,500"), null);
 });
 
+test("SV spread stays a JSON number when gimmick BPM stops overflow the speed ratio", async () => {
+    const points = ["1000,1E+308,4,2,1,100,1,0", "1100,0.01,4,2,1,100,1,0", "1200,500,4,2,1,100,1,0"];
+    const beatmap = svChart(points, [500, 3000]);
+    const {practice} = JSON.parse(JSON.stringify(await ratePractice({beatmap, rate: 1})));
+    assert.equal(practice.scrollVelocity.spread, Number.MAX_VALUE);
+    assert.equal(practice.scrollVelocity.changes, 3);
+});
+
 test("SV grades the approaches affected by a pulse sequence in both analysis paths", async () => {
     const starts = Array.from({length: 12}, (_, i) => 2000 + i * 800);
     const pulses = starts.flatMap(t => [svPoint(t, 8), svPoint(t + 100, 1)]);

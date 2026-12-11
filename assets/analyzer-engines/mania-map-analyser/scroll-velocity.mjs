@@ -37,10 +37,13 @@ export function analyzeScrollVelocity(raw, rate = 1) {
         low = Math.min(low, speed);
         high = Math.max(high, speed);
     }
+    // Gimmick stops can use BPMs whose speed ratio overflows a double. JSON has no
+    // Infinity, so report the largest finite spread instead of a missing value.
+    const spread = Math.round(high / low * 100) / 100;
     return {
         level: segments.length === 1 ? "none" : readingLevel(segments, times, rate),
         changes: segments.length - 1,
-        spread: Math.round(high / low * 100) / 100,
+        spread: Number.isFinite(spread) ? spread : Number.MAX_VALUE,
     };
 }
 
